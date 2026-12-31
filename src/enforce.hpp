@@ -2,6 +2,7 @@
 // Everything here is decided by the root service from the kernel's own list of processes, never from
 // what the desktop says it started.
 #pragma once
+#include <climits>
 #include <grp.h>
 #include <linux/cn_proc.h>
 #include <linux/connector.h>
@@ -257,15 +258,30 @@ struct Watch : Quests {
     }
 
     // ---------- the session's own programs ----------
+    // The script that starts the desktop, and starts its bars again after a game or a crash. It is known by the
+    // installed file it runs, so it counts as part of the desktop also while no bars are up: at login during
+    // bedtime, and after an action game. Without this it was frozen or closed there, and the screen stayed blank.
+    const std::string sessionPath = testMode() ? envOr("FEATHER_SESSION", "/usr/local/bin/feather-session") : "/usr/local/bin/feather-session";
+    bool sessionScript(const Proc &p) const {
+        static const std::string sh = [] { char real[PATH_MAX]; return std::string(realpath("/bin/sh", real) ? real : "/bin/sh"); }();
+        return p.path == sh && p.argv.size() > 1 && p.argv[1] == sessionPath;
+    }
     // The desktop itself: what keeps running while everything else is frozen or closed.
     std::set<pid_t> essentials(const std::vector<Proc> &procs) {
         static const std::set<std::string> OWN = {"feather-shell", "openbox", "picom", "dbus-daemon", "dbus-run-session", "dbus-launch",
                                                   "pipewire", "pipewire-pulse", "wireplumber", "pulseaudio", "ssh-agent", "gpg-agent",
                                                   "feather-ctl", "amixer", "wpctl", "pactl"};  // the keyboard shortcuts, Super+Esc and the volume keys among them
         static const std::set<std::string> TOOLS = {"xprop", "xdotool", "wmctrl", "amixer", "wpctl", "pactl", "sleep", "pgrep", "feather-ctl", "picom"};
+        // what the session script itself runs while it starts the desktop and watches it
+        static const std::set<std::string> SESSION = {"xprop", "sleep", "pgrep", "feather-ctl", "picom", "id", "date", "cat", "mkdir", "chmod",
+                                                      "mv", "wc", "xsetroot", "xmessage", "openbox"};
         std::map<pid_t, const Proc *> by;
         for (auto &p : procs) by[p.pid] = &p;
-        std::set<pid_t> out, chain;
+        std::set<pid_t> out, chain, script;
+        for (auto &p : procs)
+            if (sessionScript(p)) { script.insert(p.pid); out.insert(p.pid); }
+        for (auto &p : procs)
+            if (script.count(p.ppid) && SESSION.count(p.exe)) out.insert(p.pid);
         for (auto &p : procs) {
             bool gone = false;
             if (!rootFile("/proc/" + std::to_string(p.pid) + "/exe", gone)) continue;

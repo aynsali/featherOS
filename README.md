@@ -1,6 +1,12 @@
-# Feather OS 3.0.0, for antiX 26
+# Feather OS 3.0.1, for antiX 26
 
 A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures.
+
+## Fixed in 3.0.1
+
+- **Plain green screen after a game, or at login:** quitting an action game, or logging in during bedtime, with no screen time left or while locked by you, left a bare screen instead of the desktop or the lock screen. It happened in version 2 as well. The desktop now stays up in all of these, and if it ever cannot start, a message says so.
+
+To move from 3.0.0, run `install.sh` as below, or publish 3.0.1 to your repository and press **Settings > Update** if you set that up. Log out and in (or restart) afterwards.
 
 ## New in 3.0.0
 

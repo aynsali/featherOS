@@ -54,25 +54,40 @@ effects() {
     picom --config /usr/share/feather/config/picom.conf >/dev/null 2>&1 &
     sleep 1
 }
-( # keep the Feather bars and the effects running if one of them ever crashes, and bring them back after a game
-  sleep 1
-  while xprop -root >/dev/null 2>&1; do
-      # game mode: the bars and effects stay down until featherd says the game is over
-      if /usr/local/bin/feather-ctl --game-on 2>/dev/null; then sleep 1; continue; fi
-      effects
-      /usr/share/feather/bin/feather-shell >>"$LOG" 2>&1 &
-      shell=$!
-      while kill -0 "$shell" 2>/dev/null; do
-          sleep 3
-          /usr/local/bin/feather-ctl --game-on 2>/dev/null || effects
-      done
-      wait "$shell"
-      sleep 1
-  done ) &
-BARS=$!
-openbox --config-file "$RC"
+openbox --config-file "$RC" &
+WM=$!
+# The bars are kept up, and brought back after a game, by this script itself: the one openbox hangs from, which
+# the rules service never closes or freezes. It ends when openbox ends, which is logging out.
+sleep 1
+fails=0
+told=""
+while kill -0 "$WM" 2>/dev/null && xprop -root >/dev/null 2>&1; do
+    # game mode: the bars and effects stay down until featherd says the game is over
+    if /usr/local/bin/feather-ctl --game-on 2>/dev/null; then sleep 1; continue; fi
+    effects
+    started=$(date +%s)
+    /usr/share/feather/bin/feather-shell >>"$LOG" 2>&1 &
+    shell=$!
+    game=""
+    while kill -0 "$shell" 2>/dev/null && kill -0 "$WM" 2>/dev/null; do
+        sleep 2
+        if /usr/local/bin/feather-ctl --game-on 2>/dev/null; then game=1; else effects; fi
+    done
+    kill -0 "$WM" 2>/dev/null || break
+    wait "$shell"
+    code=$?
+    /usr/local/bin/feather-ctl --game-on 2>/dev/null && game=1   # a game that started since the last look
+    # Stopping at once, again and again, means something is broken: say so instead of showing a bare screen.
+    if [ -z "$game" ] && [ $(($(date +%s) - started)) -lt 15 ]; then fails=$((fails + 1)); else fails=0; fi
+    echo "$(date '+%F %T') the desktop stopped (code $code), starting it again" >>"$LOG"
+    if [ "$fails" -ge 3 ] && [ -z "$told" ]; then
+        told=1
+        xmessage -center "Feather cannot show the desktop. Please tell your parent. The reason is written in the file .cache/feather.log" >/dev/null 2>&1 &
+    fi
+    sleep 1
+done
 # Logged out: stop the bars too, whatever the login manager does with the screen afterwards.
-kill "$BARS" 2>/dev/null
+kill "$WM" 2>/dev/null
 pkill -u "$(id -u)" -x feather-shell 2>/dev/null
 pkill -u "$(id -u)" -x feather-browser 2>/dev/null
 pkill -u "$(id -u)" -x picom 2>/dev/null
