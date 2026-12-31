@@ -1,0 +1,434 @@
+[
+ {
+  "id": "ty1",
+  "track": "Typing",
+  "level": 1,
+  "title": "F and J",
+  "xp": 15,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Feel the small bumps on F and J. Put your first fingers there and your thumbs on the space bar. Look at the screen, not the keys."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "fff jjj fff jjj",
+    "wpm": 6,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "fj jf fj jf fj",
+    "wpm": 6,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "ff jj fjf jfj",
+    "wpm": 6,
+    "acc": 90
+   }
+  ],
+  "chapter": "Home row"
+ },
+ {
+  "id": "ty2",
+  "track": "Typing",
+  "level": 1,
+  "title": "The home row",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Left hand: A S D F. Right hand: J K L and ;. Each finger goes back home after every key."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "asdf jkl; asdf jkl;",
+    "wpm": 8,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "sad dad ask lad",
+    "wpm": 8,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "a fall; a flask; all fall",
+    "wpm": 8,
+    "acc": 90
+   }
+  ],
+  "chapter": "Home row"
+ },
+ {
+  "id": "ty3",
+  "track": "Typing",
+  "level": 1,
+  "title": "G and H",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Stretch each first finger one key towards the middle, then bring it home."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "fgf jhj fgf jhj",
+    "wpm": 8,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "a glad lass has a flag",
+    "wpm": 8,
+    "acc": 90
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "half a glass; a sad gash",
+    "wpm": 8,
+    "acc": 90
+   }
+  ],
+  "chapter": "Home row"
+ },
+ {
+  "id": "ty4",
+  "track": "Typing",
+  "level": 2,
+  "title": "E and I",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "E is above D, I is above K. Use the middle fingers."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "ded kik ded kik",
+    "wpm": 10,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "his side; like a field",
+    "wpm": 10,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "she likes his sleek shed",
+    "wpm": 10,
+    "acc": 92
+   }
+  ],
+  "chapter": "Top row"
+ },
+ {
+  "id": "ty5",
+  "track": "Typing",
+  "level": 2,
+  "title": "R, U, T and Y",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "R and T belong to the left first finger, U and Y to the right."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "frf juj ftf jyj",
+    "wpm": 11,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "true fruit; dry turf",
+    "wpm": 11,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "the hard dirty trail ahead",
+    "wpm": 11,
+    "acc": 92
+   }
+  ],
+  "chapter": "Top row"
+ },
+ {
+  "id": "ty6",
+  "track": "Typing",
+  "level": 2,
+  "title": "W, O, Q and P",
+  "xp": 25,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "W and Q are for the left ring and little fingers, O and P for the right."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "sws lol aqa ;p;",
+    "wpm": 12,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "two powerful owls",
+    "wpm": 12,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "people who help others will go far",
+    "wpm": 12,
+    "acc": 92
+   }
+  ],
+  "chapter": "Top row"
+ },
+ {
+  "id": "ty7",
+  "track": "Typing",
+  "level": 3,
+  "title": "V, M, C and comma",
+  "xp": 25,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Reach down with the same finger and come back home."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "fvf jmj dcd k,k",
+    "wpm": 13,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "give me five, come via a cave",
+    "wpm": 13,
+    "acc": 92
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "the calm camel tasted cold milk",
+    "wpm": 13,
+    "acc": 92
+   }
+  ],
+  "chapter": "Bottom row"
+ },
+ {
+  "id": "ty8",
+  "track": "Typing",
+  "level": 3,
+  "title": "Z, X, B, N and full stop",
+  "xp": 25,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "The last letters. N and B are for the first fingers."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "aza sxs fbf jnj l.l",
+    "wpm": 14,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "a brown box. a lazy zebra.",
+    "wpm": 14,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "seven clever bees buzz by the barn.",
+    "wpm": 14,
+    "acc": 93
+   }
+  ],
+  "chapter": "Bottom row"
+ },
+ {
+  "id": "ty9",
+  "track": "Typing",
+  "level": 4,
+  "title": "Capital letters",
+  "xp": 30,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Hold Shift with the little finger of the other hand, then press the letter."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "Amir and Sara. Dhaka and Delhi.",
+    "wpm": 14,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "On Friday we met Mr. Rahman.",
+    "wpm": 14,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "Every Child Can Learn To Type.",
+    "wpm": 14,
+    "acc": 93
+   }
+  ],
+  "chapter": "Capitals and numbers"
+ },
+ {
+  "id": "ty10",
+  "track": "Typing",
+  "level": 4,
+  "title": "Numbers",
+  "xp": 30,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Reach up from the home row and return. 1 to 5 are the left hand, 6 to 0 the right."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "1 2 3 4 5 6 7 8 9 0",
+    "wpm": 12,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "12 pens, 34 books, 56 pages.",
+    "wpm": 12,
+    "acc": 93
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "The bus 78 leaves at 9 and 10.",
+    "wpm": 12,
+    "acc": 93
+   }
+  ],
+  "chapter": "Capitals and numbers"
+ },
+ {
+  "id": "ty11",
+  "track": "Typing",
+  "level": 5,
+  "title": "Whole sentences",
+  "xp": 35,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Keep a steady beat. Accuracy first, speed follows."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "The quick brown fox jumps over the lazy dog.",
+    "wpm": 18,
+    "acc": 95
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "Pack my box with five dozen liquor jugs.",
+    "wpm": 18,
+    "acc": 95
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "Practice every day and your fingers will remember.",
+    "wpm": 18,
+    "acc": 95
+   }
+  ],
+  "chapter": "Speed"
+ },
+ {
+  "id": "ty12",
+  "track": "Typing",
+  "level": 5,
+  "title": "Speed run",
+  "xp": 40,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "The same rules, a higher mark. Sit straight and breathe."
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "How quickly daft jumping zebras vex.",
+    "wpm": 25,
+    "acc": 95
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "A good friend tells the truth, even when it is hard to hear.",
+    "wpm": 25,
+    "acc": 95
+   },
+   {
+    "type": "drill",
+    "q": "Type this line.",
+    "text": "Small steps taken daily carry you farther than one big leap.",
+    "wpm": 25,
+    "acc": 95
+   }
+  ],
+  "chapter": "Speed"
+ }
+]

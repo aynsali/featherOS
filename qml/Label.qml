@@ -6,7 +6,7 @@ Text {
     property real tight: 0
     color: Theme.text
     textFormat: Text.PlainText
-    font.family: "Geist"
+    font.family: "Roboto"
     font.pixelSize: Math.round(size)
     font.letterSpacing: tight * size
     renderType: Text.NativeRendering

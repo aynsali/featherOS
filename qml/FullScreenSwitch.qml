@@ -1,7 +1,7 @@
-// Full screen: the thin border goes, the corners stay round.
+// Full screen: the shelf hides until the pointer reaches the bottom edge.
 SwitchRow {
     label: "Full screen"
-    hint: "Hide the border · Super+F"
-    on: M.fs
+    hint: "Hide the shelf · Super+F"
+    on: M.fsUser
     onClicked: sh.fullscreen()
 }

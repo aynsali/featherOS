@@ -21,7 +21,7 @@ class Side:
         json.dump({"salt": salt.hex(), "key": hashlib.scrypt(b"a-long-password", salt=salt, n=2**14, r=8, p=1, dklen=32).hex()},
                   open(self.dir + "/etc/parent.json", "w"))
         self.env = dict(os.environ, FEATHER_TEST="1", FEATHER_ETC=self.dir + "/etc", FEATHER_VAR=self.dir + "/var", FEATHER_RUN=self.dir + "/run",
-                        FEATHER_MEDIA=self.dir + "/classes", FEATHER_MONITOR="0")
+                        FEATHER_MEDIA=self.dir + "/classes", FEATHER_MONITOR="0", FEATHER_BOARD="0")
         self.proc = subprocess.Popen(cmd, env=self.env)
         self.sock = self.dir + "/run/featherd.sock"
         for _ in range(50):
@@ -41,9 +41,9 @@ class Side:
         return out
 
 PYOLD = [sys.executable, "-I", os.path.dirname(os.path.realpath(__file__)) + "/pyold.py", OLD]
-probe = Side([NEW], "probe")
-os.environ["PICKS"] = ",".join(q["id"] for q in probe.ask("kid", "state", {})["data"]["daily_quests"][1:])
-probe.proc.terminate(); probe.proc.wait()
+# The C++ quests are a board of their own now, so the Python side gets two fixed daily picks and what quests pay
+# (coins in the chest, their XP and the log lines) is left out of the comparison.
+os.environ["PICKS"] = "lesson,code"
 sides = [Side(PYOLD, "py"), Side([NEW], "cpp")]
 VOLATILE = {"item_id", "at", "used", "parent_online", "online", "key", "args", "py", "deadline", "game_left"}
 def clean(v):
@@ -57,7 +57,10 @@ def clean(v):
         v = {k: x for k, x in v.items() if not (k == "hours" or (k == "mode" and x == "dark"))}
         # newer than the Python version: the study apps, updates, backups, game mode and the diary of openings
         v = {k: x for k, x in v.items() if k not in ("learn", "update", "backups", "health", "launches", "games", "game_running", "install",
-                                                      "only_installed", "game_minutes", "game_used", "free_used", "monitor", "content", "net_service")}
+                                                      "only_installed", "game_minutes", "game_used", "free_used", "monitor", "content", "net_service",
+                                                      "streaks", "streak_today", "links",
+                                                      "board", "league", "month", "trophies", "calendar", "by_app", "freezes", "goals", "screen_owed", "daily_quests", "big_chest", "ready", "events", "messages",
+                                                      "plan", "curriculum", "day", "puzzles")}   # streaks, class links, the quest board, goals
         if set(v) == {"used", "xp", "apps"}: v.pop("apps")
         if "track" in v and "stars" in v: v = {k: x for k, x in v.items() if k != "cards"}
         return {k: clean(x) for k, x in v.items() if k not in VOLATILE}

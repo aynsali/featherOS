@@ -1,0 +1,1079 @@
+[
+ {
+  "id": "ar1",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Alif, baa, taa, thaa",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nBaa, taa and thaa share a shape. Count the dots: one below, two above, three above."
+   },
+   {
+    "type": "learn",
+    "text": "This is alif. It sounds like a long 'aa', or carries a vowel.",
+    "big": "ا"
+   },
+   {
+    "type": "learn",
+    "text": "This is baa. It sounds like b.",
+    "big": "ب"
+   },
+   {
+    "type": "learn",
+    "text": "This is taa. It sounds like t.",
+    "big": "ت"
+   },
+   {
+    "type": "learn",
+    "text": "This is thaa. It sounds like th as in 'think'.",
+    "big": "ث"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "alif",
+     "baa",
+     "taa",
+     "daal"
+    ],
+    "answer": "alif",
+    "big": "ا"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is baa?",
+    "options": [
+     "ب",
+     "ا",
+     "ت",
+     "ذ"
+    ],
+    "answer": "ب"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "taa",
+     "alif",
+     "baa",
+     "raa"
+    ],
+    "answer": "taa",
+    "big": "ت"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is thaa?",
+    "options": [
+     "ث",
+     "ا",
+     "ب",
+     "ز"
+    ],
+    "answer": "ث"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar2",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Jeem, haa, khaa",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nOne shape, told apart by the dot: inside, none, or above."
+   },
+   {
+    "type": "learn",
+    "text": "This is jeem. It sounds like j.",
+    "big": "ج"
+   },
+   {
+    "type": "learn",
+    "text": "This is haa. It sounds like a breathy h from the throat.",
+    "big": "ح"
+   },
+   {
+    "type": "learn",
+    "text": "This is khaa. It sounds like kh, like a soft rasp.",
+    "big": "خ"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "jeem",
+     "haa",
+     "khaa",
+     "raa"
+    ],
+    "answer": "jeem",
+    "big": "ج"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is haa?",
+    "options": [
+     "ح",
+     "ج",
+     "خ",
+     "ز"
+    ],
+    "answer": "ح"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "khaa",
+     "jeem",
+     "haa",
+     "seen"
+    ],
+    "answer": "khaa",
+    "big": "خ"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar3",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Daal to zaay",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nThese letters never join to the letter after them."
+   },
+   {
+    "type": "learn",
+    "text": "This is daal. It sounds like d.",
+    "big": "د"
+   },
+   {
+    "type": "learn",
+    "text": "This is dhaal. It sounds like th as in 'this'.",
+    "big": "ذ"
+   },
+   {
+    "type": "learn",
+    "text": "This is raa. It sounds like a rolled r.",
+    "big": "ر"
+   },
+   {
+    "type": "learn",
+    "text": "This is zaay. It sounds like z.",
+    "big": "ز"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "daal",
+     "dhaal",
+     "raa",
+     "saad"
+    ],
+    "answer": "daal",
+    "big": "د"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is dhaal?",
+    "options": [
+     "ذ",
+     "د",
+     "ر",
+     "ض"
+    ],
+    "answer": "ذ"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "raa",
+     "daal",
+     "dhaal",
+     "taa (heavy)"
+    ],
+    "answer": "raa",
+    "big": "ر"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is zaay?",
+    "options": [
+     "ز",
+     "د",
+     "ذ",
+     "ظ"
+    ],
+    "answer": "ز"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar4",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Seen to daad",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nSeen and sheen have small teeth. Saad and daad have a loop."
+   },
+   {
+    "type": "learn",
+    "text": "This is seen. It sounds like s.",
+    "big": "س"
+   },
+   {
+    "type": "learn",
+    "text": "This is sheen. It sounds like sh.",
+    "big": "ش"
+   },
+   {
+    "type": "learn",
+    "text": "This is saad. It sounds like a heavy s.",
+    "big": "ص"
+   },
+   {
+    "type": "learn",
+    "text": "This is daad. It sounds like a heavy d.",
+    "big": "ض"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "seen",
+     "sheen",
+     "saad",
+     "zaa (heavy)"
+    ],
+    "answer": "seen",
+    "big": "س"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is sheen?",
+    "options": [
+     "ش",
+     "س",
+     "ص",
+     "ع"
+    ],
+    "answer": "ش"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "saad",
+     "seen",
+     "sheen",
+     "ghayn"
+    ],
+    "answer": "saad",
+    "big": "ص"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is daad?",
+    "options": [
+     "ض",
+     "س",
+     "ش",
+     "ف"
+    ],
+    "answer": "ض"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar5",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Taa to ghayn",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nTwo pairs. In each, a single dot makes the difference."
+   },
+   {
+    "type": "learn",
+    "text": "This is taa (heavy). It sounds like a heavy t.",
+    "big": "ط"
+   },
+   {
+    "type": "learn",
+    "text": "This is zaa (heavy). It sounds like a heavy dh.",
+    "big": "ظ"
+   },
+   {
+    "type": "learn",
+    "text": "This is ayn. It sounds like a tight sound from deep in the throat.",
+    "big": "ع"
+   },
+   {
+    "type": "learn",
+    "text": "This is ghayn. It sounds like gh, like gargling.",
+    "big": "غ"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "taa (heavy)",
+     "zaa (heavy)",
+     "ayn",
+     "faa"
+    ],
+    "answer": "taa (heavy)",
+    "big": "ط"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is zaa (heavy)?",
+    "options": [
+     "ظ",
+     "ط",
+     "ع",
+     "ق"
+    ],
+    "answer": "ظ"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "ayn",
+     "taa (heavy)",
+     "zaa (heavy)",
+     "kaaf"
+    ],
+    "answer": "ayn",
+    "big": "ع"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is ghayn?",
+    "options": [
+     "غ",
+     "ط",
+     "ظ",
+     "ل"
+    ],
+    "answer": "غ"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar6",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Faa to laam",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nFaa has one dot above, qaaf has two."
+   },
+   {
+    "type": "learn",
+    "text": "This is faa. It sounds like f.",
+    "big": "ف"
+   },
+   {
+    "type": "learn",
+    "text": "This is qaaf. It sounds like a k from far back.",
+    "big": "ق"
+   },
+   {
+    "type": "learn",
+    "text": "This is kaaf. It sounds like k.",
+    "big": "ك"
+   },
+   {
+    "type": "learn",
+    "text": "This is laam. It sounds like l.",
+    "big": "ل"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "faa",
+     "qaaf",
+     "kaaf",
+     "ghayn"
+    ],
+    "answer": "faa",
+    "big": "ف"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is qaaf?",
+    "options": [
+     "ق",
+     "ف",
+     "ك",
+     "م"
+    ],
+    "answer": "ق"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "kaaf",
+     "faa",
+     "qaaf",
+     "noon"
+    ],
+    "answer": "kaaf",
+    "big": "ك"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is laam?",
+    "options": [
+     "ل",
+     "ف",
+     "ق",
+     "ه"
+    ],
+    "answer": "ل"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar7",
+  "track": "Arabic",
+  "level": 1,
+  "title": "Meem to yaa",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Arabic is read from right to left. Say each letter out loud.\nThe last five letters. After this you know all twenty-eight."
+   },
+   {
+    "type": "learn",
+    "text": "This is meem. It sounds like m.",
+    "big": "م"
+   },
+   {
+    "type": "learn",
+    "text": "This is noon. It sounds like n.",
+    "big": "ن"
+   },
+   {
+    "type": "learn",
+    "text": "This is haa (light). It sounds like h.",
+    "big": "ه"
+   },
+   {
+    "type": "learn",
+    "text": "This is waaw. It sounds like w or a long 'oo'.",
+    "big": "و"
+   },
+   {
+    "type": "learn",
+    "text": "This is yaa. It sounds like y or a long 'ee'.",
+    "big": "ي"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "meem",
+     "noon",
+     "haa (light)",
+     "kaaf"
+    ],
+    "answer": "meem",
+    "big": "م"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is noon?",
+    "options": [
+     "ن",
+     "م",
+     "ه",
+     "ل"
+    ],
+    "answer": "ن"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "haa (light)",
+     "meem",
+     "noon",
+     "alif"
+    ],
+    "answer": "haa (light)",
+    "big": "ه"
+   },
+   {
+    "type": "choice",
+    "q": "Which one is waaw?",
+    "options": [
+     "و",
+     "م",
+     "ن",
+     "ب"
+    ],
+    "answer": "و"
+   },
+   {
+    "type": "choice",
+    "q": "What is this letter called?",
+    "options": [
+     "yaa",
+     "meem",
+     "noon",
+     "taa"
+    ],
+    "answer": "yaa",
+    "big": "ي"
+   }
+  ],
+  "chapter": "The alphabet"
+ },
+ {
+  "id": "ar8",
+  "track": "Arabic",
+  "level": 2,
+  "title": "Short vowels (harakat)",
+  "xp": 25,
+  "mins": 9,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Small marks give a letter its short vowel. A stroke above is fatha and says 'a'.",
+    "big": "بَ"
+   },
+   {
+    "type": "learn",
+    "text": "A stroke below is kasra and says 'i'.",
+    "big": "بِ"
+   },
+   {
+    "type": "learn",
+    "text": "A small waw shape above is damma and says 'u'.",
+    "big": "بُ"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "ba",
+     "bi",
+     "bu"
+    ],
+    "answer": "ba",
+    "big": "بَ"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "tu",
+     "ta",
+     "ti"
+    ],
+    "answer": "tu",
+    "big": "تُ"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "si",
+     "sa",
+     "su"
+    ],
+    "answer": "si",
+    "big": "سِ"
+   },
+   {
+    "type": "choice",
+    "q": "Which one says 'ma'?",
+    "options": [
+     "مَ",
+     "مِ",
+     "مُ"
+    ],
+    "answer": "مَ"
+   },
+   {
+    "type": "choice",
+    "q": "Which mark sits below the letter?",
+    "options": [
+     "kasra",
+     "fatha",
+     "damma"
+    ],
+    "answer": "kasra"
+   }
+  ],
+  "chapter": "Vowel marks"
+ },
+ {
+  "id": "ar9",
+  "track": "Arabic",
+  "level": 2,
+  "title": "Sukun and shadda",
+  "xp": 25,
+  "mins": 9,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "A small circle above is sukun: the letter has no vowel. Join it to the sound before it.",
+    "big": "مِنْ"
+   },
+   {
+    "type": "learn",
+    "text": "The mark like a small w is shadda: say the letter twice, once to close and once to open.",
+    "big": "أُمّ"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "min",
+     "mina",
+     "man"
+    ],
+    "answer": "min",
+    "big": "مِنْ"
+   },
+   {
+    "type": "choice",
+    "q": "Which mark means no vowel?",
+    "options": [
+     "sukun",
+     "shadda",
+     "fatha"
+    ],
+    "answer": "sukun"
+   },
+   {
+    "type": "choice",
+    "q": "Which mark doubles a letter?",
+    "options": [
+     "shadda",
+     "sukun",
+     "kasra"
+    ],
+    "answer": "shadda"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "umm",
+     "um",
+     "amm"
+    ],
+    "answer": "umm",
+    "big": "أُمّ"
+   },
+   {
+    "type": "choice",
+    "q": "How do you read this?",
+    "options": [
+     "qul",
+     "qala",
+     "qil"
+    ],
+    "answer": "qul",
+    "big": "قُلْ"
+   }
+  ],
+  "chapter": "Vowel marks"
+ },
+ {
+  "id": "ar10",
+  "track": "Arabic",
+  "level": 3,
+  "title": "Joining letters",
+  "xp": 30,
+  "mins": 10,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Inside a word most letters join and change their shape a little. Baa at the start, middle and end:",
+    "big": "بـ ـبـ ـب"
+   },
+   {
+    "type": "learn",
+    "text": "Six letters join only to the letter before them: alif, daal, dhaal, raa, zaay and waaw.",
+    "big": "ا د ذ ر ز و"
+   },
+   {
+    "type": "choice",
+    "q": "Which letter does not join to the one after it?",
+    "options": [
+     "د",
+     "ب",
+     "س"
+    ],
+    "answer": "د"
+   },
+   {
+    "type": "order",
+    "q": "Tap the letters to build 'baab' (door), starting with the first sound.",
+    "tiles": [
+     "ب",
+     "ا",
+     "ب"
+    ],
+    "sep": "",
+    "answer": "باب",
+    "big": "بَاب"
+   },
+   {
+    "type": "order",
+    "q": "Build 'qalam' (pen).",
+    "tiles": [
+     "ق",
+     "ل",
+     "م"
+    ],
+    "sep": "",
+    "answer": "قلم",
+    "big": "قَلَم"
+   },
+   {
+    "type": "order",
+    "q": "Build 'walad' (boy).",
+    "tiles": [
+     "و",
+     "ل",
+     "د"
+    ],
+    "sep": "",
+    "answer": "ولد",
+    "big": "وَلَد"
+   },
+   {
+    "type": "choice",
+    "q": "Which word is made of ب ي ت?",
+    "options": [
+     "بيت",
+     "تيب",
+     "بنت"
+    ],
+    "answer": "بيت"
+   }
+  ],
+  "chapter": "Words"
+ },
+ {
+  "id": "ar11",
+  "track": "Arabic",
+  "level": 3,
+  "title": "At home",
+  "xp": 30,
+  "mins": 10,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Read each word from right to left, then say its meaning."
+   },
+   {
+    "type": "learn",
+    "text": "'bayt' means house.",
+    "big": "بَيْت"
+   },
+   {
+    "type": "learn",
+    "text": "'baab' means door.",
+    "big": "بَاب"
+   },
+   {
+    "type": "learn",
+    "text": "'kursiyy' means chair.",
+    "big": "كُرْسِيّ"
+   },
+   {
+    "type": "learn",
+    "text": "'maa'' means water.",
+    "big": "مَاء"
+   },
+   {
+    "type": "learn",
+    "text": "'tuffaah' means apples.",
+    "big": "تُفَّاح"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "house",
+     "door",
+     "chair"
+    ],
+    "answer": "house",
+    "big": "بَيْت"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means door?",
+    "options": [
+     "بَاب",
+     "كُرْسِيّ",
+     "مَاء"
+    ],
+    "answer": "بَاب"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "chair",
+     "water",
+     "apples"
+    ],
+    "answer": "chair",
+    "big": "كُرْسِيّ"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means water?",
+    "options": [
+     "مَاء",
+     "تُفَّاح",
+     "بَيْت"
+    ],
+    "answer": "مَاء"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "apples",
+     "house",
+     "door"
+    ],
+    "answer": "apples",
+    "big": "تُفَّاح"
+   }
+  ],
+  "chapter": "Words"
+ },
+ {
+  "id": "ar12",
+  "track": "Arabic",
+  "level": 3,
+  "title": "School and family",
+  "xp": 30,
+  "mins": 10,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Read each word from right to left, then say its meaning."
+   },
+   {
+    "type": "learn",
+    "text": "'kitaab' means book.",
+    "big": "كِتَاب"
+   },
+   {
+    "type": "learn",
+    "text": "'qalam' means pen.",
+    "big": "قَلَم"
+   },
+   {
+    "type": "learn",
+    "text": "'madrasa' means school.",
+    "big": "مَدْرَسَة"
+   },
+   {
+    "type": "learn",
+    "text": "'ab' means father.",
+    "big": "أَب"
+   },
+   {
+    "type": "learn",
+    "text": "'umm' means mother.",
+    "big": "أُمّ"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "book",
+     "pen",
+     "school"
+    ],
+    "answer": "book",
+    "big": "كِتَاب"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means pen?",
+    "options": [
+     "قَلَم",
+     "مَدْرَسَة",
+     "أَب"
+    ],
+    "answer": "قَلَم"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "school",
+     "father",
+     "mother"
+    ],
+    "answer": "school",
+    "big": "مَدْرَسَة"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means father?",
+    "options": [
+     "أَب",
+     "أُمّ",
+     "كِتَاب"
+    ],
+    "answer": "أَب"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "mother",
+     "book",
+     "pen"
+    ],
+    "answer": "mother",
+    "big": "أُمّ"
+   }
+  ],
+  "chapter": "Words"
+ },
+ {
+  "id": "ar13",
+  "track": "Arabic",
+  "level": 3,
+  "title": "People and sky",
+  "xp": 30,
+  "mins": 10,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Read each word from right to left, then say its meaning."
+   },
+   {
+    "type": "learn",
+    "text": "'walad' means boy.",
+    "big": "وَلَد"
+   },
+   {
+    "type": "learn",
+    "text": "'bint' means girl.",
+    "big": "بِنْت"
+   },
+   {
+    "type": "learn",
+    "text": "'shams' means sun.",
+    "big": "شَمْس"
+   },
+   {
+    "type": "learn",
+    "text": "'qamar' means moon.",
+    "big": "قَمَر"
+   },
+   {
+    "type": "learn",
+    "text": "'najm' means star.",
+    "big": "نَجْم"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "boy",
+     "girl",
+     "sun"
+    ],
+    "answer": "boy",
+    "big": "وَلَد"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means girl?",
+    "options": [
+     "بِنْت",
+     "شَمْس",
+     "قَمَر"
+    ],
+    "answer": "بِنْت"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "sun",
+     "moon",
+     "star"
+    ],
+    "answer": "sun",
+    "big": "شَمْس"
+   },
+   {
+    "type": "choice",
+    "q": "Which word means moon?",
+    "options": [
+     "قَمَر",
+     "نَجْم",
+     "وَلَد"
+    ],
+    "answer": "قَمَر"
+   },
+   {
+    "type": "choice",
+    "q": "What does this word mean?",
+    "options": [
+     "star",
+     "boy",
+     "girl"
+    ],
+    "answer": "star",
+    "big": "نَجْم"
+   }
+  ],
+  "chapter": "Words"
+ }
+]

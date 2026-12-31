@@ -12,9 +12,10 @@ Rectangle {
     function take() { input.forceActiveFocus() }
     implicitHeight: 44
     implicitWidth: 220
-    radius: 14
-    color: Theme.s2
-    border.color: input.activeFocus ? Theme.accent : Theme.line
+    radius: height / 2
+    color: Theme.s3
+    border.width: input.activeFocus ? 2 : 0
+    border.color: Theme.accent
     Gl { visible: !!f.icon; x: 15; anchors.verticalCenter: parent.verticalCenter; size: 17; name: f.icon || "search"; color: Theme.text2 }
     TextInput {
         id: input
@@ -29,7 +30,7 @@ Rectangle {
         clip: true
         activeFocusOnTab: true
         echoMode: f.secret ? TextInput.Password : TextInput.Normal
-        font.family: "Geist"
+        font.family: "Roboto"
         font.pixelSize: 15
         renderType: Text.NativeRendering
         onAccepted: f.accepted()

@@ -19,7 +19,7 @@ Item {
         width: tabs.pill ? tabs.pill.width : 0
         height: 30
         radius: 15
-        color: Theme.s2
+        color: Theme.tonal
         Behavior on x { NumberAnimation { duration: 450; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring } }
         Behavior on width { NumberAnimation { duration: 450; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring } }
     }
@@ -37,7 +37,7 @@ Item {
                 onClicked: tabs.picked(modelData[0])
                 onEntered: if (tabs.hover) tabs.picked(modelData[0])
                 Gl { visible: !!parent.icon; x: 13; anchors.verticalCenter: parent.verticalCenter; size: 15; name: parent.icon || "spark"; color: t.color }
-                Label { id: t; anchors.centerIn: parent; anchors.horizontalCenterOffset: parent.icon ? 11 : 0; text: modelData[1]; size: 13; color: tabs.current === modelData[0] ? Theme.text : Theme.text2; Behavior on color { ColorAnimation { duration: 200 } } }
+                Label { id: t; anchors.centerIn: parent; anchors.horizontalCenterOffset: parent.icon ? 11 : 0; text: modelData[1]; size: 13; color: tabs.current === modelData[0] ? Theme.tonalText : Theme.text2; Behavior on color { ColorAnimation { duration: 200 } } }
             }
         }
     }

@@ -1,6 +1,7 @@
 // Every emblem, icon, medal and wallpaper frame, drawn at the size it is shown.
 #include "art.h"
 #include "apps_art.hpp"
+#include "packages.hpp"
 #include "art_json.hpp"
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -58,27 +59,17 @@ static QImage render(const QString &viewBox, const QString &body, int w, int h) 
 }
 
 static QImage appIcon(const QString &id, int size) {
-    QJsonObject art = data()["ART"].toObject();
-    QJsonArray a = art.contains(id) ? art[id].toArray() : studyArt(id);
-    if (a.isEmpty()) a = art["files"].toArray();
-    QString body = QString("<defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\".35\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/>"
-                           "</linearGradient></defs><rect width=\"100\" height=\"100\" fill=\"url(#g)\"/>"
-                           "<ellipse cx=\"50\" cy=\"-12\" rx=\"74\" ry=\"48\" fill=\"#ffffff\" fill-opacity=\".14\"/>%3")
-                       .arg(a[0].toString(), a[1].toString(), a[2].toString());
-    QImage flat = render("0 0 100 100", body, size, size), out(size, size, QImage::Format_ARGB32_Premultiplied);
-    out.fill(Qt::transparent);
-    // continuous-corner tile (superellipse)
-    QPainterPath tile;
-    for (int i = 0; i < 96; ++i) {
-        double t = i / 96.0 * 2 * M_PI, c = std::cos(t), s = std::sin(t);
-        QPointF at((.5 + .5 * std::copysign(std::pow(std::abs(c), .4), c)) * size, (.5 + .5 * std::copysign(std::pow(std::abs(s), .4), s)) * size);
-        i ? tile.lineTo(at) : tile.moveTo(at);
+    for (auto &p : scanPackages(appsRoot())) {   // a package brings its own mark
+        if (QString::fromStdString(p.id) != id) continue;
+        QSvgRenderer mark(QString::fromStdString(p.dir + "/icon.svg"));
+        if (!mark.isValid()) break;
+        QImage img = render("0 0 100 100", "<circle cx=\"50\" cy=\"50\" r=\"50\" fill=\"#ffffff\"/>", size, size);
+        QPainter paint(&img);
+        paint.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+        mark.render(&paint, QRectF(0, 0, size, size));
+        return img;
     }
-    tile.closeSubpath();
-    QPainter p(&out);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.fillPath(tile, QBrush(flat));
-    return out;
+    return render("0 0 100 100", "<circle cx=\"50\" cy=\"50\" r=\"50\" fill=\"#ffffff\"/>" + appMark(id), size, size);
 }
 
 static QImage coin(const QString &k, int size) {
@@ -108,7 +99,7 @@ static QImage medal(const QString &metal, const QString &label, int size) {
     QPainter p(&img);
     p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
     p.scale(size / 200.0, size / 200.0);
-    QFont f("Geist");
+    QFont f("Roboto");
     f.setPixelSize(14);
     f.setWeight(QFont::Bold);
     p.setFont(f);

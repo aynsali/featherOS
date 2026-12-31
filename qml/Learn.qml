@@ -92,7 +92,15 @@ Item {
                 Label { text: "Class"; size: 16; font.weight: Font.DemiBold }
                 Muted { width: parent.width; text: !learn.shown ? "" : learn.shown.class_done ? "You watched the whole class." : "You have watched " + (learn.shown.watched || 0) + "%. Parts you skip over do not count." }
                 Bar { width: parent.width; value: learn.shown ? (learn.shown.class_done ? 1 : (learn.shown.watched || 0) / 100) : 0 }
+                ClassDownload {
+                    visible: !!learn.shown && learn.shown.link === true
+                    width: parent.width
+                    topic: learn.topic
+                    busy: visible && !!learn.shown.download && learn.shown.download.busy; got: busy ? learn.shown.download.percent : 0
+                    error: visible && learn.shown.download ? learn.shown.download.error : ""
+                }
                 Cta {
+                    visible: !(learn.shown && learn.shown.link === true)
                     enabled: M.playing === ""
                     label: M.playing !== "" ? "Playing" : learn.shown && learn.shown.class_done ? "Watch again" : learn.shown && learn.shown.watched > 0 ? "Carry on watching" : "Watch the class"
                     onClicked: Theme.act("sys.class", {id: learn.topic})

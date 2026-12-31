@@ -199,7 +199,7 @@ for p in $PROGRAMS; do
     fi
 done
 TRY=$(mktemp -d)
-cp -r "$SRC/qml" "$SRC/bin" "$TRY/"
+cp -r "$SRC/qml" "$SRC/bin" "$SRC/apps" "$TRY/"
 chmod -R a+rX "$TRY"
 FEATHER_TEST=1 FEATHER_SHARE="$TRY" HOME="$TRY" "$TRY/bin/feather-shell" --self-test || die "the screens cannot load on this system. Keep the lines above."
 rm -rf "$TRY"
@@ -232,7 +232,7 @@ id feather-web >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr
 say "Copying Feather to /usr/share/feather"
 rm -rf /usr/share/feather.new
 mkdir -p /usr/share/feather.new
-cp -r "$SRC/bin" "$SRC/qml" "$SRC/data" "$SRC/ui" "$SRC/web" "$SRC/config" "$SRC/tools" "$SRC/VERSION" /usr/share/feather.new/
+cp -r "$SRC/bin" "$SRC/qml" "$SRC/data" "$SRC/ui" "$SRC/web" "$SRC/config" "$SRC/tools" "$SRC/apps" "$SRC/VERSION" /usr/share/feather.new/
 chown -R root:root /usr/share/feather.new
 chmod -R u=rwX,go=rX /usr/share/feather.new
 rm -rf /usr/share/feather
@@ -241,6 +241,11 @@ install -m 755 "$SRC/config/feather-session" "$SRC/bin/feather-ctl" "$SRC/config
 install -D -m 644 "$SRC/config/98feather-session" /etc/X11/Xsession.d/98feather-session
 install -D -m 755 "$SRC/tools/feather-update" /usr/local/sbin/feather-update
 install -d -m 755 /etc/feather
+say "Installing the learning apps and games (each is its own package)"
+DEBS=$(mktemp -d)
+bash /usr/share/feather/apps/build.sh "$DEBS" || die "the app packages could not be built. Keep the lines above."
+dpkg -i "$DEBS"/*.deb || die "the app packages could not be installed. Keep the lines above."
+rm -rf -- "${DEBS:?}"
 # private data is made (and moved from older versions' place) by featherd itself
 [ -e /etc/feather/content-dir ] || { echo /featherOS > /etc/feather/content-dir; chmod 644 /etc/feather/content-dir; }
 printf '{"child": "%s", "web_user": "feather-web"}\n' "$CHILD" > /etc/feather/config.json
@@ -278,18 +283,36 @@ if [ -n "$LOGIN_CONF" ] && [ -e "$LOGIN_CONF" ]; then
             *) BLOCK="$KEY   exec /usr/local/bin/feather-login %sessiontype" ;;
         esac
     fi
+    add_line() { BLOCK="$BLOCK${BLOCK:+$'\n'}$1"; }
     if [ "$AUTO" = true ] || [ "$AUTO" = yes ]; then
-        if [ "$AUTO_USER" != "$CHILD" ]; then
-            echo "This computer logs ${AUTO_USER:-someone} in without a password, so your child would get that account."
-            if ask "Turn automatic login off?" y; then
-                BLOCK="$BLOCK${BLOCK:+$'\n'}$([ "$DM" = slim ] && echo 'auto_login   no' || echo 'autologin_enabled   false')"
-            fi
+        echo "This computer logs ${AUTO_USER:-someone} in without a password, so the login screen never shows."
+        if ask "Turn automatic login off, so a password is asked for?" y; then
+            add_line "$([ "$DM" = slim ] && echo 'auto_login   no' || echo 'autologin_enabled   false')"
         fi
     fi
-    if [ "$DM" = slimski ] && [ -n "$AUTO_USER" ] && [ "$AUTO_USER" != "$CHILD" ]; then
-        echo "The login screen fills in the name '$AUTO_USER' by itself."
-        if ask "Leave the name box empty, so your child can type their own?" y; then
-            BLOCK="$BLOCK${BLOCK:+$'\n'}default_user"
+    # Feather's login screen: the child's picture and name, with the password box ready to type in
+    if [ "$DM" = slimski ] && [ -d /usr/share/slimski/themes ]; then
+        SIZE=$(cat /sys/class/drm/card*-*/modes 2>/dev/null | head -n 1 || true)
+        [[ $SIZE =~ ^[0-9]+x[0-9]+$ ]] || SIZE=1366x768
+        SHOWN=$(getent passwd "$CHILD" | cut -d: -f5 | cut -d, -f1)
+        [ -n "$SHOWN" ] || SHOWN=$CHILD
+        THEME_DIR=/usr/share/slimski/themes/feather
+        rm -rf "$THEME_DIR"
+        mkdir -p "$THEME_DIR" /usr/local/share/fonts/feather
+        cp /usr/share/feather/ui/fonts/Roboto-*.ttf /usr/local/share/fonts/feather/
+        chmod 644 /usr/local/share/fonts/feather/*.ttf
+        fc-cache -f /usr/local/share/fonts/feather >/dev/null 2>&1 || true
+        if /usr/share/feather/bin/feather-shell --render-login "$THEME_DIR" "$SIZE" "$SHOWN" >/dev/null 2>&1; then
+            cp /usr/share/feather/config/login/slimski.theme "$THEME_DIR/"
+            chmod 755 "$THEME_DIR"
+            chmod 644 "$THEME_DIR"/*
+            add_line "current_theme   feather"
+            add_line "default_user   $CHILD"
+            add_line "passwdfocus_enabled   true"
+            echo "  Login screen drawn for $SIZE with the name $SHOWN."
+        else
+            rm -rf "$THEME_DIR"
+            echo "WARNING: the login screen pictures could not be drawn, so the usual login screen stays. Keep this line."
         fi
     fi
     if [ -n "$BLOCK" ]; then
@@ -299,6 +322,27 @@ if [ -n "$LOGIN_CONF" ] && [ -e "$LOGIN_CONF" ]; then
     fi
     printf '%s\n' "$LOGIN_CONF" > /etc/feather/login-conf
 fi
+
+# ---------- YouTube classes ----------
+# Feather's service fetches a class with yt-dlp, as an account of its own that can do nothing else. This part
+# is extra: if it cannot be set up, everything else still works.
+say "Setting up the YouTube class downloader"
+youtube_setup() {
+    local plan yt=/var/lib/feather-ytdlp
+    local packages=(python3-venv quickjs ffmpeg)
+    plan=$(LC_ALL=C apt-get install -s --no-remove --no-install-recommends "${packages[@]}" 2>&1) || { tail -n 5 <<<"$plan"; return 1; }
+    ! grep -qE '^(Remv |Inst (systemd|systemd-sysv|libpam-systemd|systemd-shim|elogind|libpam-elogind|dbus-user-session) )' <<<"$plan" || return 1
+    apt-get install -y --no-remove --no-install-recommends "${packages[@]}" || return 1
+    id feather-dl >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin feather-dl || return 1
+    # root keeps the folder itself; the download account may write only inside its own two
+    install -d -m 755 -o root -g root "$yt" || return 1
+    install -d -m 755 -o feather-dl "$yt/venv" "$yt/cache" || return 1
+    [ -x "$yt/venv/bin/python3" ] || runuser -u feather-dl -- python3 -m venv "$yt/venv" || return 1
+    runuser -u feather-dl -- env HOME="$yt" "$yt/venv/bin/python3" -m pip install --quiet --upgrade --no-cache-dir \
+        --disable-pip-version-check "yt-dlp[default]" || return 1
+    touch "$yt/renewed"
+}
+youtube_setup || echo "WARNING: YouTube classes are not set up, so the Download button will not work. Keep the lines above."
 
 if [ "$TAILSCALE" = 1 ] && ! command -v tailscale >/dev/null; then
     say "Installing Tailscale from tailscale.com"

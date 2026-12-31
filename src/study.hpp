@@ -2,6 +2,7 @@
 // Answers never leave this service except to the signed-in parent.
 #pragma once
 #include "storage.hpp"
+#include "ytclass.hpp"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -10,6 +11,11 @@ static std::string MEDIA, OLD_MEDIA;  // the lesson folder, and where older vers
 
 struct Study : Game {
     std::map<std::string, double> watching;  // topic id -> when its player last reported
+    std::string downloading;                 // the topic whose YouTube class is being fetched
+    int downloaded = 0;                      // percent of it
+    std::map<std::string, std::string> downloadError;
+    // a YouTube link the child has not downloaded yet
+    static bool pendingLink(const json &t) { return t.contains("link") && t["link"].is_object() && !t["video"].is_object(); }
 
     static constexpr int TOPIC_XP = 15, EXAM_XP = 30;
 
@@ -48,15 +54,60 @@ struct Study : Game {
     }
 
     // The built-in paths, then one path per subject, in the order the parent wrote it.
+    // Curriculum > module > chapter > topic, the topic being optional. Chapters stay in one list per curriculum
+    // and name their module. Material saved by earlier versions gets one module, and keeps all its progress.
+    void shapeCurriculum() {
+        for (auto &x : s["subjects"]) {
+            if (!x.contains("modules") || !x["modules"].is_array()) x["modules"] = json::array();
+            if (x["modules"].empty() && !x["chapters"].empty()) {
+                x["modules"].push_back({{"id", "m" + x["id"].get<std::string>()}, {"title", "Module 1"}});
+                dirty = true;
+            }
+            for (auto &c : x["chapters"]) {
+                bool placed = false;
+                for (auto &m : x["modules"]) placed |= c.value("module", "") == m["id"];
+                if (!placed && !x["modules"].empty()) c["module"] = x["modules"][0]["id"], dirty = true;
+            }
+        }
+    }
+    json *module(const std::string &id, json **owner = nullptr) {
+        for (auto &x : s["subjects"])
+            if (x.contains("modules"))
+                for (auto &m : x["modules"])
+                    if (m["id"] == id) { if (owner) *owner = &x; return &m; }
+        return nullptr;
+    }
+    // ---------- what the parent has locked: modules and chapters, nothing by default ----------
+    // Progress stays as it is; locked material just cannot be opened, and does not hold back what follows it.
+    bool lockedId(const std::string &id) const { return s.contains("locks") && s["locks"].contains(id); }
+    bool closedChapter(const json &c) const { return lockedId(c.value("id", "")) || lockedId(c.value("module", "")); }
+    bool closed(const std::string &id) override {
+        if (!s.contains("locks") || s["locks"].empty()) return false;
+        for (auto &x : s["subjects"])
+            for (auto &c : x["chapters"])
+                for (auto &t : c["topics"])
+                    if (t["id"] == id) return closedChapter(c);
+        for (auto &l : lessons())
+            if (l["id"] == id) {
+                const std::string base = "path-" + l["track"].get<std::string>(), level = std::to_string(l.value("level", 1));
+                return lockedId(base + "-" + level) || lockedId(base + "-m" + level);
+            }
+        return false;
+    }
+    bool examClosed(const json &e) {
+        json *c = e.value("chapter", "").empty() ? nullptr : chapter(e.value("chapter", ""));
+        return c && closedChapter(*c);
+    }
     void rebuild() override {
+        shapeCurriculum();
         all = lessons();
         for (auto &x : s["subjects"])
             for (auto &c : x["chapters"])
                 for (auto &t : c["topics"]) {
-                    bool video = t["video"].is_object();
+                    const bool link = pendingLink(t), video = t["video"].is_object() || link;
                     if (t["cards"].empty() && !video) continue;  // nothing to do in it yet
                     all.push_back({{"id", t["id"]}, {"track", x["id"]}, {"title", t["title"]}, {"xp", TOPIC_XP}, {"mins", std::max(3, (int)t["cards"].size())},
-                                   {"cards", t["cards"]}, {"subject", x["title"]}, {"kind", x["kind"]}, {"chapter", c["title"]}, {"video", video}});
+                                   {"cards", t["cards"]}, {"subject", x["title"]}, {"kind", x["kind"]}, {"chapter", c["title"]}, {"video", video}, {"link", link}});
                 }
     }
 
@@ -161,6 +212,7 @@ struct Study : Game {
         if (!t) { if (video.is_object()) dropMedia(video["file"].get<std::string>()); throw Refused{"That topic is gone."}; }
         std::string old = (*t)["video"].is_object() ? (*t)["video"]["file"].get<std::string>() : "";
         (*t)["video"] = video;
+        t->erase("link");
         s["watch"].erase(topicId);  // a new class has not been watched
         if (!video.is_object() || old != video["file"]) dropMedia(old);
         changed();
@@ -170,17 +222,52 @@ struct Study : Game {
         std::string id = word(a, "id", 40), title = word(a, "title", 70);
         if (op == "subject_save") {
             std::string kind = word(a, "kind", 10);
-            if (title.empty()) throw Refused{"Give the subject a name."};
+            if (title.empty()) throw Refused{"Give the curriculum a name."};
             if (kind != "academic" && kind != "deeni" && kind != "extra") throw Refused{"Pick academic, deeni or extra-curricular."};
             if (id.empty()) {
-                if (s["subjects"].size() >= 12) throw Refused{"Twelve subjects at most."};
-                s["subjects"].push_back({{"id", "s" + randomHex(4)}, {"title", title}, {"kind", kind}, {"chapters", json::array()}});
-                log("Parent added a subject: " + title);
+                if (s["subjects"].size() >= 12) throw Refused{"Twelve curriculums at most."};
+                s["subjects"].push_back({{"id", "s" + randomHex(4)}, {"title", title}, {"kind", kind}, {"modules", json::array()}, {"chapters", json::array()}});
+                made = s["subjects"].back()["id"];
+                log("Parent added a curriculum: " + title);
             } else if (json *x = subject(id)) {
                 (*x)["title"] = title;
                 (*x)["kind"] = kind;
             } else
-                throw Refused{"That subject is gone."};
+                throw Refused{"That curriculum is gone."};
+            changed();
+        } else if (op == "module_save") {
+            if (title.empty()) throw Refused{"Give the module a name."};
+            if (!id.empty()) {
+                json *m = module(id);
+                if (!m) throw Refused{"That module is gone."};
+                (*m)["title"] = title;
+            } else {
+                json *x = subject(word(a, "subject", 40));
+                if (!x) throw Refused{"That curriculum is gone."};
+                if ((*x)["modules"].size() >= 20) throw Refused{"Twenty modules at most."};
+                made = "m" + randomHex(4);
+                (*x)["modules"].push_back({{"id", made}, {"title", title}});
+            }
+            changed();
+        } else if (op == "chapter_direct") {   // the chapter's own class, note and questions, for a chapter without topics
+            json *owner = nullptr, *c = chapter(word(a, "chapter", 40), &owner);
+            if (!c) throw Refused{"That chapter is gone."};
+            made.clear();
+            for (auto &t : (*c)["topics"])
+                if (t.value("direct", false)) made = t["id"];
+            if (made.empty()) {
+                made = "t" + randomHex(6);
+                (*c)["topics"].insert((*c)["topics"].begin(), json{{"id", made}, {"title", (*c)["title"]}, {"cards", json::array()}, {"video", nullptr}, {"direct", true}});
+            }
+            changed();
+        } else if (op == "module_delete") {
+            json *owner = nullptr;
+            if (!module(id, &owner)) throw Refused{"That is already gone."};
+            for (auto &c : (*owner)["chapters"])
+                if (c.value("module", "") == id) throw Refused{"Remove or move its chapters first."};
+            json &list = (*owner)["modules"];
+            for (size_t i = 0; i < list.size(); ++i)
+                if (list[i]["id"] == id) { list.erase(i); break; }
             changed();
         } else if (op == "subject_delete" || op == "chapter_delete" || op == "topic_delete") {
             std::vector<std::string> topics, files;
@@ -217,14 +304,26 @@ struct Study : Game {
         } else if (op == "chapter_save") {
             if (title.empty()) throw Refused{"Give the chapter a name."};
             if (!id.empty()) {
-                json *c = chapter(id);
+                json *owner = nullptr, *c = chapter(id, &owner);
                 if (!c) throw Refused{"That chapter is gone."};
                 (*c)["title"] = title;
+                for (auto &t : (*c)["topics"])
+                    if (t.value("direct", false)) t["title"] = title;
+                const std::string to = word(a, "module", 40);
+                json *home = nullptr;
+                if (!to.empty()) {
+                    if (!module(to, &home) || home != owner) throw Refused{"That module is not in the curriculum."};
+                    (*c)["module"] = to;
+                }
             } else {
-                json *x = subject(word(a, "subject", 40));
-                if (!x) throw Refused{"That subject is gone."};
-                if ((*x)["chapters"].size() >= 30) throw Refused{"Thirty chapters at most."};
-                (*x)["chapters"].push_back({{"id", "h" + randomHex(4)}, {"title", title}, {"topics", json::array()}});
+                const std::string to = word(a, "module", 40);
+                json *home = nullptr;
+                if (!to.empty() && !module(to, &home)) throw Refused{"That module is gone."};
+                json *x = home ? home : subject(word(a, "subject", 40));
+                if (!x) throw Refused{"That curriculum is gone."};
+                if ((*x)["chapters"].size() >= 60) throw Refused{"Sixty chapters at most."};
+                made = "h" + randomHex(4);
+                (*x)["chapters"].push_back({{"id", made}, {"title", title}, {"module", to}, {"topics", json::array()}});
             }
             changed();
         } else if (op == "topic_save") {
@@ -268,7 +367,25 @@ struct Study : Game {
             std::string file = word(a, "file", 150);
             if (mediaPaths(file).empty()) throw Refused{"That file is not in the classes folder."};
             setVideo(word(a, "topic", 40), {{"file", file}, {"name", file}});
+        } else if (op == "class_link") {   // a YouTube video the child may download; an empty address takes it away
+            const std::string topicId = word(a, "topic", 40), url = word(a, "url", 200);
+            json *t = topic(topicId);
+            if (!t) throw Refused{"That topic is gone."};
+            if (url.empty()) t->erase("link");
+            else {
+                if ((*t)["video"].is_object()) throw Refused{"Remove the current class first."};
+                const std::string vid = yt::videoId(url);
+                if (vid.empty()) throw Refused{"That is not the address of a YouTube video."};
+                (*t)["link"] = {{"url", yt::canonical(vid)}, {"vid", vid}};
+                downloadError.erase(topicId);
+                if (!s["links"].is_array()) s["links"] = json::array();
+                prepend(s["links"], {{"topic", topicId}, {"title", (*t)["title"]}, {"url", yt::canonical(vid)}, {"added", (long)nowSec()}, {"downloaded", 0}}, 100);
+                message("A class is ready to download: " + (*t)["title"].get<std::string>(), "info");
+                log("Parent added a YouTube class link to " + (*t)["title"].get<std::string>());
+            }
+            changed();
         } else if (op == "class_remove") {
+            if (json *t = topic(word(a, "topic", 40))) t->erase("link");
             setVideo(word(a, "topic", 40), nullptr);
         } else if (op == "exam_save") {
             if (title.empty()) throw Refused{"Give the exam a name."};
@@ -307,6 +424,50 @@ struct Study : Game {
         return true;
     }
     std::string made;  // id of the topic just written
+
+    json downloadState(const std::string &id) {
+        const bool busy = downloading == id;
+        return {{"busy", busy}, {"percent", busy ? downloaded : 0}, {"error", downloadError.count(id) ? downloadError[id] : ""}};
+    }
+    // The child pressed Download. Only the topic is named: the address is the parent's.
+    std::pair<std::string, std::string> downloadStart(const std::string &id) {   // the video id and the app's folder
+        json *t = topic(id);
+        if (!t || !pendingLink(*t)) throw Refused{"There is nothing to download for this topic."};
+        if (!downloading.empty()) throw Refused{"Another class is downloading. Wait for it to finish."};
+        const std::string app = folderOfTopic(id), vid = yt::videoId((*t)["link"].value("url", ""));
+        if (vid.empty()) throw Refused{"That link is not usable. Ask your parent to add it again."};
+        if (contentMissing(MEDIA, app)) throw Refused{"The classes disk is not connected. Ask your parent."};
+        downloading = id;
+        downloaded = 0;
+        downloadError.erase(id);
+        return {vid, app};
+    }
+    void downloadDone(const std::string &id, const std::string &app, const yt::Result &got) {
+        downloading.clear();
+        json *t = topic(id);
+        std::string error = got.error;
+        if (error.empty() && (!t || !pendingLink(*t))) error = "The parent removed this class.";
+        const std::string url = t && t->contains("link") && (*t)["link"].is_object() ? (*t)["link"].value("url", "") : "";
+        std::string file, to;
+        if (error.empty()) {
+            file = "class-" + randomHex(6) + got.file.substr(got.file.rfind('.'));
+            to = MEDIA + "/" + app + "/videos/" + file;
+            if (contentMissing(MEDIA, app) || !storage::moveFile(got.file, to)) error = "The computer could not keep that file.";
+            else if (lchown(to.c_str(), geteuid(), getegid()) != 0 || chmod(to.c_str(), 0644) != 0) { unlink(to.c_str()); error = "The computer could not keep that file."; }
+        }
+        if (!got.file.empty()) unlink(got.file.c_str());
+        if (!error.empty()) {
+            downloadError[id] = error;
+            log("A class download failed: " + error);
+            return;
+        }
+        const std::string title = got.title.empty() ? std::string((*t)["title"]) : cut(got.title, 120);
+        for (auto &l : s["links"])
+            if (l.value("topic", "") == id && l.value("url", "") == url) { l["downloaded"] = (long)nowSec(); break; }
+        setVideo(id, {{"file", file}, {"name", title}, {"from", url}});
+        message("Your class has downloaded: " + title, "info");
+        log("Downloaded a class from " + url);
+    }
 
     static json classFiles() {
         std::set<std::string> names;
@@ -390,6 +551,7 @@ struct Study : Game {
         if (!done && d > 0 && covered(w["spans"]) >= d - std::max(d * 0.05, std::min(3.0, d * 0.2))) {
             done = true;
             w["done"] = todayDate();
+            tally(appOfTopic(id), "classes", 1, id);
             w["took"] = w["spent"];
             const json *les = find(all, id);
             if (les) {
@@ -445,7 +607,8 @@ struct Study : Game {
         if (first && total) {
             xp = (EXAM_XP * score + total / 2) / total;
             if (score * 5 >= total * 4) coins = chest("Exam: " + title, {{"s", 2}});
-            if (xp) award(xp, "Exam: " + title);
+            if (score * 2 >= total) tally(x ? appFolder((*x)["kind"]) : "academic", "exams", 1, id);
+            if (xp) award(xp, "Exam: " + title, x ? appFolder((*x)["kind"]) : "academic");
         }
         log("Exam finished: " + title + ", " + std::to_string(score) + " of " + std::to_string(total));
         checkBadges();
@@ -460,6 +623,7 @@ struct Study : Game {
         expireExam();
         json *e = exam(id);
         if (!e) throw Refused{"That exam is gone."};
+        if (examClosed(*e)) throw Refused{"Your parent has locked this for now."};
         if (s["sitting"].is_object()) {
             if (s["sitting"]["id"] == id) return sittingView();
             json *other = exam(s["sitting"]["id"]);
@@ -505,7 +669,7 @@ struct Study : Game {
             exams.push_back({{"id", id}, {"title", e["title"]}, {"subject", x ? (*x)["title"] : json("")}, {"track", e["subject"]},
                              {"kind", x ? (*x)["kind"] : json("academic")}, {"chapter", c ? (*c)["title"] : json("")}, {"topic", t ? (*t)["title"] : json("")},
                              {"minutes", e["minutes"]}, {"total", e["questions"].size()}, {"left", std::max(0, e["tries"].get<int>() - taken(id))},
-                             {"best", best}, {"running", s["sitting"].is_object() && s["sitting"]["id"] == id}});
+                             {"best", best}, {"running", s["sitting"].is_object() && s["sitting"]["id"] == id}, {"closed", examClosed(e)}});
         }
         v["exams"] = exams;
         json scores = json::array();   // what the child got, without the questions, for Screen Time
@@ -519,6 +683,7 @@ struct Study : Game {
         for (auto &row : v["lessons"]) {
             std::string id = row["id"];
             if (!row.value("video", false)) continue;
+            if (row.value("link", false)) row["download"] = downloadState(id);
             row["watched"] = s["watch"].contains(id) ? percentOf(s["watch"][id]) : 0;
             row["class_done"] = s["watch"].contains(id) && !s["watch"][id]["done"].get<std::string>().empty();
             row["class_spent"] = s["watch"].contains(id) ? (int)(s["watch"][id]["spent"].get<double>() / 60) * 60 : 0;   // whole minutes
@@ -533,5 +698,6 @@ struct Study : Game {
                          {"done", w["done"]}, {"took", (int)w["took"].get<double>()}};
         v["watch"] = watch;
         v["class_files"] = classFiles();
+        v["links"] = s["links"].is_array() ? s["links"] : json::array();
     }
 };

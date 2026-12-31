@@ -123,7 +123,7 @@ static void serve(int fd, sockaddr_in peer, in_addr self) {
         if (!testMode() && peer.sin_addr.s_addr == self.s_addr)  // say why, or it looks broken
             return respond(fd, 403, "Open this page on your phone or another computer in your Tailscale. It stays closed on this computer.", "text/plain");
         static const std::map<std::string, std::pair<std::string, std::string>> files = {
-            {"/", {"index.html", "text/html; charset=utf-8"}}, {"/app.js", {"app.js", "text/javascript"}}, {"/subjects.js", {"subjects.js", "text/javascript"}}, {"/apps.js", {"apps.js", "text/javascript"}}, {"/monitor.js", {"monitor.js", "text/javascript"}},
+            {"/", {"index.html", "text/html; charset=utf-8"}}, {"/app.js", {"app.js", "text/javascript"}}, {"/subjects.js", {"subjects.js", "text/javascript"}}, {"/apps.js", {"apps.js", "text/javascript"}}, {"/goals.js", {"goals.js", "text/javascript"}}, {"/monitor.js", {"monitor.js", "text/javascript"}},
             {"/style.css", {"style.css", "text/css"}}, {"/geist.woff2", {"geist.woff2", "font/woff2"}}};
         auto it = files.find(path.substr(0, path.find('?')));
         std::string content;

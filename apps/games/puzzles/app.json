@@ -1,0 +1,8 @@
+{
+ "id": "puzzles",
+ "name": "Puzzles",
+ "note": "Three logic puzzles a day",
+ "type": "game",
+ "qml": "Main.qml",
+ "version": "1.0.0"
+}

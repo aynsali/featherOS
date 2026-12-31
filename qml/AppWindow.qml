@@ -1,4 +1,4 @@
-// One Feather window: 30 px corners, a hairline edge and its own title bar with the three lights.
+// One Feather window: its own title bar with minimise, maximise and close at the top right.
 import QtQuick
 import "."
 
@@ -6,17 +6,21 @@ Item {
     id: win
     property string app
     property string pending
-    property string sub: ""
+    property bool maxed: false
     function openArg(a) { if (page.item && page.item.openArg) page.item.openArg(a); else pending = a }
+    function setMaxed(on) { maxed = on }
     readonly property bool study: ["academic", "ilm", "build"].indexOf(app) >= 0
     readonly property bool active: Window.active
+    readonly property int corner: maxed ? 0 : 16
 
-    Rectangle { anchors.fill: parent; radius: 30; color: Theme.frame; antialiasing: true }
+    Rectangle { anchors.fill: parent; radius: win.corner; color: Theme.frame; antialiasing: true }
 
     Item {
         id: bar
         width: parent.width
-        height: 58
+        height: 44
+        Rectangle { anchors.fill: parent; radius: win.corner; color: Theme.s1; antialiasing: true }
+        Rectangle { y: win.corner; width: parent.width; height: parent.height - y; color: Theme.s1 }
         MouseArea {
             anchors.fill: parent
             property point down
@@ -26,74 +30,76 @@ Item {
             onDoubleClicked: sh.winMax(win.app)
         }
         Row {
-            id: lights
             x: 14; anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
-            HoverHandler { id: over }
+            spacing: 10
+            opacity: win.active ? 1 : 0.6
+            Art { anchors.verticalCenter: parent.verticalCenter; size: 22; source: Theme.img("app", win.app || "files") }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: (Theme.apps[win.app] || ["", ""])[0]; size: 14; font.weight: Font.Medium }
+        }
+        Row {
+            anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
             Repeater {
-                model: [["#ff5f57", "x"], ["#febc2e", "min"], ["#28c840", "max"]]
-                Item {
-                    width: 22; height: 30
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 14; height: 14; radius: 7; antialiasing: true
-                        color: !win.active && !over.hovered ? Theme.line2 : press.pressed ? Qt.darker(modelData[0], 1.2) : modelData[0]
-                        // what the light does, shown while the pointer is over the three
-                        Item {
-                            visible: over.hovered
-                            anchors.centerIn: parent
-                            width: 8; height: 8
-                            Repeater {
-                                model: modelData[1] === "x" ? [45, -45] : modelData[1] === "min" ? [0] : [0, 90]
-                                Rectangle { anchors.centerIn: parent; width: 8; height: 1.4; radius: 0.7; rotation: modelData; color: "#99000000"; antialiasing: true }
-                            }
-                        }
-                    }
-                    MouseArea {
-                        id: press
-                        anchors.fill: parent
-                        onClicked: modelData[1] === "x" ? sh.winClose(win.app) : modelData[1] === "min" ? sh.winMin(win.app) : sh.winMax(win.app)
-                    }
+                model: ["min", "max", "close"]
+                Tap {
+                    width: 32; height: 32
+                    opacity: win.active ? 1 : 0.6
+                    onClicked: modelData === "close" ? sh.winClose(win.app) : modelData === "min" ? sh.winMin(win.app) : sh.winMax(win.app)
+                    Rectangle { anchors.fill: parent; radius: 16; color: parent.hovered ? (modelData === "close" ? "#c5352b" : Theme.s3) : "transparent" }
+                    Gl { anchors.centerIn: parent; size: 17; name: modelData === "max" && win.maxed ? "restore" : modelData; color: parent.hovered && modelData === "close" ? "#ffffff" : Theme.text }
                 }
             }
         }
-        Row {
-            x: 96; anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-            Label { id: name; text: (Theme.apps[win.app] || ["", ""])[0]; size: 17; font.weight: Font.DemiBold }
-            Muted { anchors.baseline: name.baseline; text: (Theme.apps[win.app] || ["", ""])[1]; size: 13; wrapMode: Text.NoWrap }
-        }
     }
-    Rectangle { y: 58; width: parent.width; height: 1; color: Theme.line }
 
-    Enter { item: body; rise: 14; from: 0.98; time: 500 }
+    readonly property var pack: app ? sh.package(app) : ({})
+    readonly property bool lesson: pack.type === "learning"
+    // what a game package is given: the theme, the day, game time, and a way to say a puzzle is solved
+    QtObject {
+        id: host
+        readonly property color text: Theme.text
+        readonly property color muted: Theme.text2
+        readonly property color surface: Theme.s1
+        readonly property color surface2: Theme.s2
+        readonly property color accent: Theme.accent
+        readonly property real gameLeft: S.game_left || 0
+        readonly property string day: S.day || ""
+        readonly property var solved: S.puzzles || ({})
+        function done(puzzle, seconds) { Theme.act("puzzle_solved", {puzzle: puzzle, seconds: seconds}) }
+    }
+    Enter { item: body; rise: 8; time: 200 }
     Item {
         id: body
-        y: 59
+        y: 44
         width: parent.width
         height: parent.height - y
         Loader {
             id: page
             anchors.fill: parent
-            anchors.margins: win.study ? 0 : 20
+            anchors.margins: win.study || win.pack.type ? 0 : 16
             focus: true
-            source: win.app ? ({academic: "Academic", ilm: "Ilm", build: "Build", learn: "Learn", arena: "Arena", rewards: "Rewards", quran: "Quran", code: "Code", notes: "Notes", parent: "ParentPage", settings: "Settings", screentime: "ScreenTime", games: "Games", files: "Files"})[win.app] + ".qml" : ""
-            onLoaded: { if (win.pending && item.openArg) item.openArg(win.pending); win.pending = "" }
+            source: !win.app ? "" : win.lesson ? "LangApp.qml" : win.pack.qml ? win.pack.qml : ({academic: "Academic", ilm: "Ilm", build: "Build", learn: "Learn", arena: "Arena", rewards: "Rewards", quran: "Quran", code: "Code", notes: "Notes", parent: "ParentPage", settings: "Settings", screentime: "ScreenTime", games: "Games", files: "Files", music: "Music"})[win.app] + ".qml"
+            onLoaded: {
+                if (win.lesson) item.kind = win.app
+                else if (win.pack.qml) item.host = host
+                if (win.pending && item.openArg) item.openArg(win.pending)
+                win.pending = ""
+            }
         }
     }
 
     // the edge: a hairline all round
-    Rectangle { anchors.fill: parent; radius: 30; color: "transparent"; border.width: 1; border.color: Theme.line2; antialiasing: true }
+    Rectangle { visible: !win.maxed; anchors.fill: parent; radius: win.corner; color: "transparent"; border.width: 1; border.color: Theme.line2; antialiasing: true }
 
     // resizing from the edges and corners (Qt.TopEdge 1, Left 2, Right 4, Bottom 8)
     Repeater {
-        model: [[2, 0, 30, 4, -60], [4, 1, 30, 4, -60], [8, 2, 0, -60, 4], [1, 3, 0, -60, 3], [10, 4, 0, 18, 18], [12, 5, 0, 18, 18]]
+        model: win.maxed ? [] : [[2], [4], [8], [1], [10], [12]]
         MouseArea {
             readonly property int e: modelData[0]
-            width: e === 2 || e === 4 ? 5 : e === 8 || e === 1 ? win.width - 60 : 18
-            height: e === 2 || e === 4 ? win.height - 60 : e === 8 || e === 1 ? 4 : 18
-            x: (e & 2) ? 0 : (e & 4) ? win.width - width : 30
-            y: (e & 8) ? win.height - height : (e & 1) ? 0 : 30
+            width: e === 2 || e === 4 ? 5 : e === 8 || e === 1 ? win.width - 40 : 14
+            height: e === 2 || e === 4 ? win.height - 40 : e === 8 || e === 1 ? 4 : 14
+            x: (e & 2) ? 0 : (e & 4) ? win.width - width : 20
+            y: (e & 8) ? win.height - height : (e & 1) ? 0 : 20
             cursorShape: e === 2 || e === 4 ? Qt.SizeHorCursor : e === 8 || e === 1 ? Qt.SizeVerCursor : e === 10 ? Qt.SizeBDiagCursor : Qt.SizeFDiagCursor
             onPressed: sh.winResize(win.app, e)
         }

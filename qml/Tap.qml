@@ -10,8 +10,8 @@ Item {
     signal entered()
     signal exited()
     activeFocusOnTab: enabled
-    property real dip: area.pressed ? 0.95 : 1
-    Behavior on dip { NumberAnimation { duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring } }
+    property real dip: area.pressed ? 0.98 : 1
+    Behavior on dip { NumberAnimation { duration: 90 } }
     transform: Scale { origin.x: tap.width / 2; origin.y: tap.height / 2; xScale: tap.dip; yScale: tap.dip }
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()

@@ -1,0 +1,36 @@
+# Feather's login screen. The pictures (background.png, panel.png) are drawn by the installer for this screen's size.
+background_style        stretch
+background_color        #0f1511
+input_panel_x           50%
+input_panel_y           50%
+
+input_name_x            60
+input_name_y            243
+input_pass_x            60
+input_pass_y            311
+input_font              Roboto:size=13:dpi=96
+input_color             #dee4dd
+input_cursor_height     20
+input_maxlength_name    20
+input_maxlength_passwd  40
+
+# the card already says which box is which
+username_msg
+password_msg
+welcome_msg
+sessiontype_msg
+F1_msg
+cust1_msg
+cust2_msg
+cust3_msg
+cust4_msg
+cust5_msg
+
+msg_color               #ffb4ab
+msg_font                Roboto:size=12:dpi=96
+msg_x                   50%
+msg_y                   84%
+sessiontype_x           -2000
+sessiontype_y           -2000
+sessiontype_font        Roboto:size=1
+sessiontype_color       #0f1511

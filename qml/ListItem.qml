@@ -1,3 +1,4 @@
+// A row in a list: its mark in a circle, a title and a line under it.
 import QtQuick
 import "."
 
@@ -7,27 +8,26 @@ Tap {
     property string title
     property string sub
     property bool on: false
-    implicitHeight: 44
-    ringRadius: 14
+    implicitHeight: 48
+    ringRadius: 16
     Rectangle {
         anchors.fill: parent
-        radius: 14
-        color: li.hovered && li.enabled ? Theme.line : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        radius: 16
+        color: li.on ? Theme.tonal : li.hovered && li.enabled ? Theme.tint(Theme.text, 0.08) : "transparent"
     }
     Rectangle {
         visible: !!li.icon
-        x: 6; anchors.verticalCenter: parent.verticalCenter
-        width: 32; height: 32; radius: 11
-        color: li.on ? Theme.accent : Theme.s2
-        Gl { anchors.centerIn: parent; size: 15; name: li.icon || "spark"; color: li.on ? Theme.accentText : Theme.text }
+        x: 8; anchors.verticalCenter: parent.verticalCenter
+        width: 32; height: 32; radius: 16
+        color: li.on ? Theme.accent : Theme.s3
+        Gl { anchors.centerIn: parent; size: 16; name: li.icon || "spark"; color: li.on ? Theme.accentText : Theme.text }
     }
     Column {
-        x: li.icon ? 48 : 10
-        width: li.width - x - (li.on ? 30 : 8)
+        x: li.icon ? 52 : 12
+        width: li.width - x - (li.on ? 34 : 8)
         anchors.verticalCenter: parent.verticalCenter
-        Label { width: parent.width; text: li.title; size: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
-        Label { width: parent.width; visible: !!li.sub; text: li.sub; size: 11.5; elide: Text.ElideRight; color: Theme.text2 }
+        Label { width: parent.width; text: li.title; size: 14; font.weight: Font.Medium; elide: Text.ElideRight; color: li.on ? Theme.tonalText : Theme.text }
+        Label { width: parent.width; visible: !!li.sub; text: li.sub; size: 12; elide: Text.ElideRight; color: li.on ? Theme.tonalText : Theme.text2 }
     }
-    Gl { visible: li.on; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; size: 14; name: "check"; color: Theme.accent }
+    Gl { visible: li.on; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: "check"; color: Theme.tonalText }
 }

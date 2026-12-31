@@ -42,7 +42,7 @@ static bool interpreter(const std::string &name) {
     return false;
 }
 
-struct Watch : Apps {
+struct Watch : Quests {
     uid_t childUid = 0;
     std::string appDirs = "/usr/local/share/applications:/usr/share/applications";
     std::vector<App> apps;

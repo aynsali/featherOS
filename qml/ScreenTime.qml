@@ -12,7 +12,8 @@ ColumnLayout {
     readonly property var cats: [["Study", Theme.ringReading], ["Create", Theme.accent], ["Play", Theme.lesson], ["Web", Theme.streak], ["Other", Theme.text3]]
     function cat(name) {
         var n = name.toLowerCase()
-        if (n === "learn" || n === "academic" || n === "ilm" || n === "build" || n === "class" || n === "qur'an") return 0
+        if (n === "learn" || n === "academic" || n === "ilm" || n === "build" || n === "class" || n === "qur'an" || n === "english" || n === "arabic" || n === "typing") return 0
+        if (n === "puzzles") return 2
         if (n === "code" || n === "notes" || n.indexOf("term") >= 0) return 1
         if (n === "arena" || n === "rewards" || n === "music" || (S.settings.games || []).indexOf(n) >= 0) return 2
         if (n === "browser" || n === "feather-browser") return 3
@@ -20,7 +21,8 @@ ColumnLayout {
     }
     function icon(name) {
         var known = {"academic": "academic", "ilm": "ilm", "build": "build", "learn": "learn", "class": "learn", "qur'an": "quran", "arena": "arena", "rewards": "rewards", "code": "code", "notes": "notes", "browser": "browser",
-                     "parent": "parent", "settings": "settings", "files": "files", "terminal": "terminal", "music": "music", "screen time": "screentime"}
+                     "parent": "parent", "settings": "settings", "files": "files", "terminal": "terminal", "music": "music", "screen time": "screentime",
+                     "english": "english", "arabic": "arabic", "typing": "typing", "puzzles": "puzzles"}
         var n = name.toLowerCase()
         return known[n] || (n.indexOf("term") >= 0 ? "terminal" : "program")
     }

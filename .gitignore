@@ -7,3 +7,4 @@ state.json
 parent.json
 .env
 build/
+apps/dist/

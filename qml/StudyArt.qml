@@ -39,7 +39,7 @@ Canvas {
         var books = chapters.slice(-7), n = Math.max(books.length, 4)
         var w = Math.min(74, Math.floor(440 / n) - 10), x = 34
         c.textAlign = "center"
-        c.font = "11px Geist"
+        c.font = "11px Roboto"
         for (var i = 0; i < books.length; i++) {
             var b = books[i], t = b.total || 1, h = 150 + ((i * 37) % 3) * 16, y = 214 - h, k = tones[i % 4]
             var fill = h * b.done / t, wait = h * b.waiting / t

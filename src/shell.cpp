@@ -4,6 +4,7 @@
 #include "hwkeys.hpp"
 #include "art.h"
 #include "common.hpp"
+#include "packages.hpp"
 
 #include <QCloseEvent>
 #include <QDBusAbstractAdaptor>
@@ -42,14 +43,13 @@
 #include <functional>
 #include <memory>
 #include <sys/resource.h>
+#include <pwd.h>
 #include <thread>
 #include <xcb/xcb.h>
 
-// The frame is a thin bezel (EDGE) with the bar on the right. The island hangs from the top one and the dock rises
-// from the bottom one, both over the wallpaper. TOP and BOTTOM are the room app windows leave for them.
-static const int RAIL = 60, EDGE = 12, TOP = 48, BOTTOM = 78, DOCK_H = 116, DOCK_W = 880, POP_W = 320, ISL_W = 760, ISL_OPEN = 360, CORNER = 30, OSD_W = 130;
-// a Feather window as the design draws it: 24 px inside the screen, 44 below its top, 78 above its bottom
-static const int WIN_SIDE = 24, WIN_TOP = 44, WIN_MAX_W = 1080, WIN_R = 30;
+// The layout follows ChromeOS: one shelf along the bottom, and the launcher, quick settings and calendar floating above it.
+static const int SHELF = 52, GAP = 8, QUICK_W = 368, LAUNCH_W = 620, LAUNCH_H = 540, TOAST_W = 360, OSD_W = 300, OSD_H = 56;
+static const int WIN_MAX_W = 1080, WIN_R = 16, PANEL_R = 24;
 static QString SHARE, HOME;
 
 using Done = std::function<void(bool, const QJsonValue &)>;
@@ -213,7 +213,25 @@ static QString notePath(const QString &name, QString *clean) {
 }
 
 static const QMap<QString, QString> NAMES = {{"arena", "Arena"}, {"rewards", "Rewards"}, {"academic", "Academic"}, {"ilm", "Ilm"}, {"build", "Build"}, {"learn", "Learn"}, {"quran", "Qur'an"},
-                                             {"code", "Code"}, {"notes", "Notes"}, {"parent", "Parent"}, {"browser", "Browser"}, {"settings", "Settings"}, {"screentime", "Screen Time"}, {"games", "Games"}, {"files", "Files"}};
+                                             {"code", "Code"}, {"notes", "Notes"}, {"parent", "Parent"}, {"browser", "Browser"}, {"settings", "Settings"}, {"screentime", "Screen Time"}, {"games", "Games"}, {"files", "Files"}, {"music", "Music"}};
+
+// apps installed as packages of their own, looked up again whenever the launcher or the shelf asks
+static std::vector<Package> &shellPackages(bool again = false) {
+    static std::vector<Package> list = scanPackages(appsRoot());
+    static std::string seen = packageSignature(appsRoot());
+    if (again && seen != packageSignature(appsRoot())) seen = packageSignature(appsRoot()), list = scanPackages(appsRoot());
+    return list;
+}
+static const Package *packageFor(const QString &id) {
+    for (auto &p : shellPackages())
+        if (QString::fromStdString(p.id) == id) return &p;
+    return nullptr;
+}
+static QString appName(const QString &id) {
+    if (NAMES.contains(id)) return NAMES[id];
+    const Package *p = packageFor(id);
+    return p ? QString::fromStdString(p->name) : QString();
+}
 
 static void setRole(QWindow *w, const char *role) {
     auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
@@ -285,6 +303,18 @@ static xcb_window_t xroot() {
     return x ? xcb_setup_roots_iterator(xcb_get_setup(x->connection())).data->root : 0;
 }
 
+// the picture of the screen, handed to the screenshot bar
+class ShotImage : public QQuickImageProvider {
+public:
+    explicit ShotImage(const QImage *img) : QQuickImageProvider(QQuickImageProvider::Image), img(img) {}
+    QImage requestImage(const QString &, QSize *size, const QSize &) override {
+        if (size) *size = img->size();
+        return *img;
+    }
+private:
+    const QImage *img;
+};
+
 class Shell : public QObject {
     Q_OBJECT
 public:
@@ -294,22 +324,20 @@ public:
     QJsonObject state;
     QMap<QString, QByteArray> seen;
     QList<DesktopApp> found;
-    int W, H, X, Y, ws = 0;
+    int W, H, X, Y, ws = 0, shots = 0;
     bool light = false;   // the white theme
-    bool fs = false, fsUser = false, maxed = false, launcherOpen = false, onBreak = false, locked = false, pinned = false, live = false;
-    QString popKind, active;
-    QTimer popTimer, lockTimer, beat, clock, activeTimer, shapeTimer, frontTimer;
+    bool fsUser = false, onBreak = false, locked = false, live = false, composited = true;
+    QString openPanel, active, front, lastMessage;
+    QMap<QString, quint32> winOf;   // one window of each running app, for the shelf to bring forward
+    QImage shot;                    // the screen as it was when the screenshot bar opened
+    QTimer tuckTimer, lockTimer, beat, clock, activeTimer, shapeTimer, frontTimer, toastTimer, osdTimer;
     QProcess *tune = nullptr;   // the song being played
     QStringList songPaths;
     QString tuneSock;
     quint64 cpuBusy = 0, cpuAll = 0;
 
-    // ---------- shapes ----------
-    // picom makes the see-through parts see-through. If it is not running they would show black, so until it
-    // is back each of those windows is cut to the outline of what it draws.
-    QHash<QString, QRegion> wanted, applied;  // wanted: the screens' own limits (a closed drawer, a tucked dock)
-    QSet<QString> drawn;  // windows that have put a new picture up since they were last cut
-    bool composited = true;
+    // ---------- corners ----------
+    // picom smooths round corners. If it is not running, the corners are cut instead, so nothing shows black.
     static bool compositorRunning() {
         auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
         if (!x) return true;
@@ -322,36 +350,20 @@ public:
         free(a);
         return yes;
     }
-    void shape(const QString &name, const QRegion &region) {
-        wanted[name] = region;
-        applied.remove(name);
-        applyShape(name);
-    }
-    void applyShape(const QString &name) {
-        QQuickView *v = views.value(name);
+    void roundMask(QQuickView *v, int radius) {
         if (!v) return;
-        QRegion r = wanted.value(name);
-        if (!composited) {
-            if (!v->isVisible()) return;
-            const QRegion solid(QBitmap::fromImage(v->grabWindow().createAlphaMask()));
-            r = r.isEmpty() ? solid : r & solid;
-            if (r.isEmpty()) r = QRegion(0, 0, 1, 1);
-        }
-        if (applied.contains(name) && applied.value(name) == r) return;
-        applied[name] = r;
-        v->setMask(r);
+        if (composited || radius <= 0) return v->setMask(QRegion());
+        QPainterPath path;
+        path.addRoundedRect(QRect(QPoint(0, 0), v->size()), radius, radius);
+        v->setMask(QRegion(path.toFillPolygon().toPolygon()));
     }
+    int radiusOf(const QString &name) const { return name == "shot" ? 0 : name == "osd" ? OSD_H / 2 : name == "toast" ? 16 : PANEL_R; }
     void watchCompositor() {
-        const bool now = compositorRunning(), was = composited;
+        const bool now = compositorRunning();
+        if (now == composited) return;
         composited = now;
-        shapeTimer.setInterval(now ? 700 : 150);
-        if (now && was) return;
         for (QQuickView *a : apps) roundApp(a);
-        for (const char *name : {"dock", "island", "osd", "pop", "launcher", "corner0", "corner1", "corner2", "corner3"}) {
-            // without the effects program a window is pictured again only after it has redrawn, to spare the processor
-            const bool redrawn = drawn.remove(name);
-            if (now != was || redrawn) applyShape(name);
-        }
+        for (const char *n : {"launcher", "quick", "calendar", "toast", "osd"}) roundMask(views.value(n), radiusOf(n));
     }
     QProcess *player = nullptr;
     QString classId;
@@ -361,58 +373,43 @@ public:
     Shell() {
         QRect g = QGuiApplication::primaryScreen()->geometry();
         X = g.x(); Y = g.y(); W = g.width(); H = g.height();
-        for (auto kv : {std::pair<const char *, QVariant>{"ws", 0}, {"fs", false}, {"batt", -1}, {"charging", false}, {"pop", ""}, {"live", false}, {"now", 0}, {"launcher", false}, {"playing", ""},
-                        {"net", "off"}, {"maxed", false}, {"fsUser", false}, {"appName", ""}, {"appId", ""}, {"quiet", false}, {"running", QStringList()}, {"track", ""}, {"trackAt", -1}, {"paused", false}, {"dockw", 620}})
+        QString user;
+        if (const passwd *pw = getpwuid(getuid())) {
+            user = QString::fromUtf8(pw->pw_gecos).section(',', 0, 0).trimmed();
+            if (user.isEmpty()) user = QString::fromUtf8(pw->pw_name);
+        }
+        if (!user.isEmpty()) user[0] = user[0].toUpper();
+        for (auto kv : {std::pair<const char *, QVariant>{"ws", 0}, {"batt", -1}, {"charging", false}, {"live", false}, {"now", 0}, {"playing", ""},
+                        {"net", "off"}, {"fsUser", false}, {"panel", ""}, {"front", ""}, {"quiet", false}, {"running", QStringList()}, {"track", ""}, {"trackAt", -1}, {"paused", false},
+                        {"userName", user}, {"toast", ""}, {"osdKind", "sound"}, {"osdLevel", -1}, {"shot", 0}, {"shotWin", QRect()}, {"qpage", ""}})
             M.insert(kv.first, kv.second);
         engine.addImageProvider("art", new Art(SHARE + "/ui"));
         engine.addImageProvider("thumb", new filebox::Thumbs);
+        engine.addImageProvider("shot", new ShotImage(&shot));
         engine.rootContext()->setContextProperty("fb", new FileBox(this));
         engine.rootContext()->setContextProperty("S", &S);
         engine.rootContext()->setContextProperty("M", &M);
         engine.rootContext()->setContextProperty("sh", this);
         engine.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
 
-        int lh = std::min(398, H - BOTTOM - TOP - 40);
         make("desktop", QRect(X, Y, W, H), false, 0x2);
-        make("rail", QRect(X + W - RAIL, Y, RAIL, H), false, 0x4);
-        int dw = std::min(DOCK_W, W - RAIL);
-        make("dock", QRect(middle(dw), Y + H - DOCK_H, dw, DOCK_H), true, 0x4);
-        make("island", QRect(middle(ISL_W), Y, ISL_W, std::min(ISL_OPEN, H - 40)), true, 0x4);
-        // pop-up, launcher and lock sit exactly where asked, so the window manager must not place them
-        // the left edge: only a strip as wide as the bezel listens until the pointer reaches it
-        make("osd", QRect(X, Y + H / 4, OSD_W, H / 2), true, 0x4);
-        make("pop", QRect(X + W - RAIL - POP_W, Y, POP_W, H), true, 0);
-        // room for the dock's width as it starts, and a little head room for the spring
-        int tall = lh + EDGE + 20;
-        make("launcher", QRect(middle(dw), Y + H - tall, dw, tall), true, 0);
+        make("shelf", QRect(X, Y + H - SHELF, W, SHELF), false, 0x4);
+        views["shelf"]->setFlags(views["shelf"]->flags() | Qt::WindowDoesNotAcceptFocus);
         make("lock", QRect(X, Y, W, H), false, 0);
-        // full screen has no bezel, only these: four small windows that keep the corners round and let every click through
-        for (int i = 0; i < 4; i++) {
-            QQuickView *c = view("corner", QString::number(i));
-            c->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
-            c->setTitle("Feather");
-            c->setProperty("_q_xcb_wm_window_type", 0x4);
-            c->setColor(QColor(0, 0, 0, 0));
-            QRect r(i % 2 ? X + W - RAIL - CORNER : X, i > 1 ? Y + H - CORNER : Y, CORNER, CORNER);
-            c->setGeometry(r);
-            c->setMinimumSize(r.size());
-            c->setMaximumSize(r.size());
-            load(c);
-            c->create();
-            setRole(c, "feather-chrome");
-            views["corner" + QString::number(i)] = c;
-        }
-        osdShape(false);
-        shape("island", QRect((ISL_W - 340) / 2, 0, 340, EDGE + 34));
-        for (const char *v : {"desktop", "rail", "dock", "island", "osd"}) views[v]->show();
-        connect(&frontTimer, &QTimer::timeout, this, &Shell::watchFront);
-        frontTimer.start(300);
-        connect(&shapeTimer, &QTimer::timeout, this, &Shell::watchCompositor);
-        shapeTimer.start(700);
+        for (const char *v : {"desktop", "shelf"}) views[v]->show();
         for (auto *v : views) v->installEventFilter(this);
 
-        popTimer.setSingleShot(true);
-        connect(&popTimer, &QTimer::timeout, this, &Shell::popClose);
+        connect(&shapeTimer, &QTimer::timeout, this, &Shell::watchCompositor);
+        shapeTimer.start(1500);
+        watchCompositor();
+        frontTimer.setSingleShot(true);
+        connect(&frontTimer, &QTimer::timeout, this, &Shell::refreshFront);
+        tuckTimer.setSingleShot(true);
+        connect(&tuckTimer, &QTimer::timeout, this, [this] { if (fsUser && openPanel.isEmpty()) tuck(true); });
+        toastTimer.setSingleShot(true);
+        connect(&toastTimer, &QTimer::timeout, this, [this] { dropView("toast"); });
+        osdTimer.setSingleShot(true);
+        connect(&osdTimer, &QTimer::timeout, this, [this] { dropView("osd"); });
         connect(&lockTimer, &QTimer::timeout, this, &Shell::holdLock);
         lockTimer.start(700);
         connect(&beat, &QTimer::timeout, this, &Shell::heartbeat);
@@ -426,9 +423,6 @@ public:
         control();
         watchWorkspace();
     }
-
-    // left edge for something of width w centred over the screen, which starts after the bezel
-    int middle(int w) const { return X + ((fs ? 0 : EDGE) + W - RAIL - w) / 2; }
 
     QQuickView *view(const QString &name, const QString &arg) {
         auto *v = new QQuickView(&engine, nullptr);
@@ -456,7 +450,6 @@ public:
         v->create();
         if (type) setRole(v, "feather-chrome");
         views[name] = v;
-        connect(v, &QQuickWindow::frameSwapped, this, [this, name] { drawn.insert(name); }, Qt::QueuedConnection);
     }
 
     // ---------- state from featherd ----------
@@ -489,8 +482,14 @@ public:
         }
         if ((next["mode"].toString() == "light") != light) {  // the window frames follow the theme
             light = !light;
-            writeOpenbox(fs, light, maxed);
+            writeOpenbox(fsUser, light);
             spawnDetached({"openbox", "--reconfigure"});
+        }
+        const QJsonObject newest = next["messages"].toArray().first().toObject();
+        if (newest["id"].toString() != lastMessage) {
+            const bool first = lastMessage.isNull();
+            lastMessage = newest["id"].toString().isEmpty() ? QString("") : newest["id"].toString();
+            if (!first && !newest["read"].toBool() && !newest["text"].toString().isEmpty()) note(newest["text"].toString());
         }
         M.insert("net", netState());
         bool charging = false;
@@ -509,10 +508,10 @@ public:
             if (f.isCallable()) f.call({QJSValue(ok), engine.toScriptValue(v.toVariant())});
         };
         static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "exchange", "buy", "quest_done",
-                                              "wall", "mode", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list",
+                                              "wall", "mode", "puzzle_solved", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list",
                                               "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power"};
         if (daemonOps.contains(op)) {
-            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness"};
+            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock"};
             daemonAsk(this, op, a, [this, reply, op](bool ok, const QJsonValue &v) {
                 if (!quiet.contains(op)) refresh();
                 reply(ok, v);
@@ -661,6 +660,18 @@ public:
         });
     }
 
+    // {id: [name, note]} of the installed app packages
+    Q_INVOKABLE QVariantMap packageApps() {
+        QVariantMap out;
+        for (auto &p : shellPackages(true)) out.insert(QString::fromStdString(p.id), QStringList{QString::fromStdString(p.name), QString::fromStdString(p.note)});
+        return out;
+    }
+    // how to show one: a learning app uses Feather's lesson screen, a game brings its own
+    Q_INVOKABLE QVariantMap package(const QString &id) {
+        const Package *p = packageFor(id);
+        if (!p) return {};
+        return {{"type", QString::fromStdString(p->type)}, {"qml", p->qml.empty() ? QString() : QUrl::fromLocalFile(QString::fromStdString(p->dir + "/" + p->qml)).toString()}};
+    }
     Q_INVOKABLE QVariantList appList() {
         found = desktopApps(blocked());
         QVariantList out;
@@ -686,7 +697,15 @@ public:
         return out;
     }
 
-    Q_INVOKABLE void note(const QString &text) { emit noted(text.left(120)); }
+    // a short notice above the shelf, for six seconds
+    Q_INVOKABLE void note(const QString &text) {
+        emit noted(text.left(160));
+        if (locked || M.value("quiet").toBool()) return;
+        M.insert("toast", text.left(160));
+        if (!views.value("toast")) show("toast", QRect(X + W - GAP - TOAST_W, Y + H - SHELF - GAP - 72, TOAST_W, 72));
+        views["toast"]->raise();
+        toastTimer.start(6000);
+    }
 
     // which study app holds a topic or an exam ("exam:ID"); the desktop's lesson buttons still say "learn"
     QString studyApp(const QString &arg) {
@@ -711,10 +730,8 @@ public:
         // Academic and Ilm live on the Ilm tab, Build on the Build tab
         const int tab = app == "academic" || app == "ilm" ? 1 : app == "build" ? 2 : -1;
         if (tab >= 0 && tab != ws) workspace(tab);
-        popClose();
-        launcherClose();
+        panelClose();
         std::string home = HOME.toStdString();
-        if (app == "music") return island("music");
         static const QMap<QString, QList<QStringList>> external = {
             {"terminal", {{"lxterminal"}, {"roxterm"}, {"xterm", "-fa", "Monospace", "-fs", "12", "-bg", "#05080b", "-fg", "#dff5ea"}, {"x-terminal-emulator"}}}};
         if (external.contains(app)) {
@@ -728,7 +745,7 @@ public:
             }
             return note("No app for that is installed.");
         }
-        if (!NAMES.contains(app)) return;
+        if (appName(app).isEmpty()) return;
         if (app == "browser") {
             static QProcess *browser = nullptr;
             if (browser && browser->state() != QProcess::NotRunning) {
@@ -747,7 +764,7 @@ public:
             v->deleteLater();
         }
         if (QQuickView *v = apps.value(app)) {
-            v->setWindowStates(v->windowStates() & ~Qt::WindowMinimized);  // back from the yellow button
+            v->setWindowStates(v->windowStates() & ~Qt::WindowMinimized);  // back from the shelf
             v->raise();
             v->requestActivate();
             if (!arg.isEmpty() && v->rootObject()) QMetaObject::invokeMethod(v->rootObject(), "openArg", Q_ARG(QVariant, arg));
@@ -755,7 +772,7 @@ public:
         }
         QQuickView *v = view("app:" + app, arg);
         v->setFlags(Qt::Window | Qt::FramelessWindowHint);   // Feather draws its own title bar, smooth at any size
-        v->setTitle(NAMES[app]);
+        v->setTitle(appName(app));
         v->setColor(QColor(0, 0, 0, 0));
         v->setMinimumSize(QSize(520, 360));
         v->setGeometry(appRect());
@@ -763,11 +780,9 @@ public:
         if (tab >= 0) onDesktop(v, tab);
         v->installEventFilter(this);
         apps[app] = v;
-        M.insert("running", QStringList(apps.keys()));
         connect(v, &QWindow::visibleChanged, this, [this, app, v](bool visible) {
             if (visible || apps.value(app) != v) return;
             apps.remove(app);
-            M.insert("running", QStringList(apps.keys()));
             frontTimer.start(80);
             v->deleteLater();  // a closed app gives its memory back
         });
@@ -775,40 +790,31 @@ public:
         roundApp(v);
         v->requestActivate();
         frontTimer.start(80);
-        daemonAsk(this, "opened", {{"name", NAMES[app]}}, [](bool, const QJsonValue &) {});  // for the parent's list of openings
+        daemonAsk(this, "opened", {{"name", appName(app)}}, [](bool, const QJsonValue &) {});  // for the parent's list of openings
     }
 
     // ---------- Feather's own windows ----------
     QRect appRect() const {
-        const int e = fsUser ? 0 : EDGE, sw = W - RAIL - e, sh = H - 2 * e;
-        const int w = std::min(WIN_MAX_W, sw - 2 * WIN_SIDE), h = sh - WIN_TOP - BOTTOM;
-        return QRect(X + e + (sw - w) / 2, Y + e + WIN_TOP, w, h);
+        const int sh = H - (fsUser ? 0 : SHELF);
+        const int w = std::min(WIN_MAX_W, W - 96), h = sh - 40;
+        return QRect(X + (W - w) / 2, Y + 20, w, h);
     }
-    // without the effects program the corners are cut instead of smoothed
-    void roundApp(QQuickView *v) {
-        if (composited) return v->setMask(QRegion());
-        const QRect r(QPoint(0, 0), v->size());
-        QPainterPath path;
-        path.addRoundedRect(r, WIN_R, WIN_R);
-        v->setMask(QRegion(path.toFillPolygon().toPolygon()));
-    }
+    void roundApp(QQuickView *v) { roundMask(v, v->property("maxed").toBool() ? 0 : WIN_R); }
     Q_INVOKABLE void winClose(const QString &app) { if (auto *v = apps.value(app)) v->close(); }
     Q_INVOKABLE void winMin(const QString &app) {
         if (auto *v = apps.value(app)) v->showMinimized();
         frontTimer.start(80);
     }
-    // green: the window takes the whole screen under the island; again puts it back
+    // maximise: the whole screen above the shelf; again puts it back
     Q_INVOKABLE void winMax(const QString &app) {
         QQuickView *v = apps.value(app);
         if (!v) return;
-        if (v->property("maxed").toBool()) {
-            v->setProperty("maxed", false);
-            v->setGeometry(v->property("normal").toRect());
-        } else {
-            v->setProperty("normal", v->geometry());
-            v->setProperty("maxed", true);
-            v->setGeometry(X, Y, W - RAIL, H);
-        }
+        const bool big = !v->property("maxed").toBool();
+        if (big) v->setProperty("normal", v->geometry());
+        v->setProperty("maxed", big);
+        v->setGeometry(big ? QRect(X, Y, W, H - (fsUser ? 0 : SHELF)) : v->property("normal").toRect());
+        roundApp(v);
+        if (v->rootObject()) QMetaObject::invokeMethod(v->rootObject(), "setMaxed", Q_ARG(QVariant, big));
         v->raise();
         frontTimer.start(80);
     }
@@ -823,64 +829,183 @@ public:
         if (v && !v->property("maxed").toBool()) v->startSystemResize(Qt::Edges(edges));
     }
 
-    // Which window is on top of the others, and does it fill the screen?
-    void watchFront() {
-        if (frontTimer.interval() != 300) frontTimer.start(300);
-        bool full = false;
-        QString name, id;
-        const QList<quint32> stack = xlist(xroot(), "_NET_CLIENT_LIST_STACKING");
-        const QList<quint32> here = xlist(xroot(), "_NET_CURRENT_DESKTOP");
-        for (int i = stack.size() - 1; i >= 0; --i) {
-            const xcb_window_t w = stack[i];
-            const QList<quint32> type = xlist(w, "_NET_WM_WINDOW_TYPE");
-            if (type.contains(xatom("_NET_WM_WINDOW_TYPE_DOCK")) || type.contains(xatom("_NET_WM_WINDOW_TYPE_DESKTOP"))) continue;
-            const QList<quint32> state = xlist(w, "_NET_WM_STATE");
-            if (state.contains(xatom("_NET_WM_STATE_HIDDEN"))) continue;
-            const QList<quint32> desk = xlist(w, "_NET_WM_DESKTOP");
-            if (!desk.isEmpty() && !here.isEmpty() && desk[0] != here[0] && desk[0] != 0xFFFFFFFF) continue;
-            if (type.contains(xatom("_NET_WM_WINDOW_TYPE_DIALOG"))) continue;
-            full = state.contains(xatom("_NET_WM_STATE_FULLSCREEN")) ||
-                   (state.contains(xatom("_NET_WM_STATE_MAXIMIZED_VERT")) && state.contains(xatom("_NET_WM_STATE_MAXIMIZED_HORZ")));
-            for (auto it = apps.begin(); it != apps.end(); ++it) {
-                if (it.value()->winId() != w) continue;
-                full = full || it.value()->property("maxed").toBool();
-                id = it.key();
-                name = NAMES[it.key()];
-            }
-            if (name.isEmpty()) {
-                const QList<QByteArray> cls = xprop(w, "WM_CLASS").split('\0');
-                const QString c = cls.size() > 1 ? QString::fromUtf8(cls[1]) : QString();
-                const QString low = c.toLower();
-                if (low.contains("term")) { name = "Terminal"; id = "terminal"; }
-                else if (low == "featherclass") { name = "Class"; id = "videos"; }
-                else if (low == "mpv") { name = "Video"; id = "videos"; }
-                else if (low.contains("browser")) { name = "Browser"; id = "browser"; }
-                else { name = c.isEmpty() ? "App" : c.left(1).toUpper() + c.mid(1); id = "program"; }
-            }
-            break;
+    // ---------- the shelf: what is running and what is in front ----------
+    static xcb_window_t activeWindow() {
+        const QList<quint32> a = xlist(xroot(), "_NET_ACTIVE_WINDOW");
+        return a.isEmpty() ? 0 : a[0];
+    }
+    QString idOf(xcb_window_t w) const {
+        for (auto it = apps.begin(); it != apps.end(); ++it)
+            if (it.value()->winId() == w) return it.key();
+        const QList<quint32> type = xlist(w, "_NET_WM_WINDOW_TYPE");
+        if (type.contains(xatom("_NET_WM_WINDOW_TYPE_DOCK")) || type.contains(xatom("_NET_WM_WINDOW_TYPE_DESKTOP"))) return {};
+        const QList<QByteArray> cls = xprop(w, "WM_CLASS").split('\0');
+        const QString low = (cls.size() > 1 ? QString::fromUtf8(cls[1]) : QString()).toLower();
+        if (low.isEmpty() || low == "feather") return {};
+        if (low.contains("term")) return "terminal";
+        if (low == "featherclass" || low == "mpv") return "videos";
+        if (low.contains("browser")) return "browser";
+        return "program";
+    }
+    void refreshFront() {
+        QMap<QString, quint32> now;
+        for (quint32 w : xlist(xroot(), "_NET_CLIENT_LIST")) {
+            const QString id = idOf(w);
+            if (!id.isEmpty()) now[id] = w;
         }
-        M.insert("appName", full ? name : QString());
-        M.insert("appId", full ? id : QString());
-        if (full != maxed) {
-            maxed = full;
-            M.insert("maxed", maxed);
-            relayout();
+        winOf = now;
+        const xcb_window_t a = activeWindow();
+        const QString id = a ? idOf(a) : QString();
+        if (M.value("running").toStringList() != QStringList(now.keys())) M.insert("running", QStringList(now.keys()));
+        // a panel closes when another window is brought forward
+        if (id != front && !openPanel.isEmpty() && !id.isEmpty()) panelClose();
+        front = id;
+        M.insert("front", id);
+    }
+    // a press on a shelf icon: open it, bring it forward, or tuck it away if it is already in front
+    Q_INVOKABLE void shelfApp(const QString &id) {
+        panelClose();
+        if (QQuickView *v = apps.value(id); v && !v->property("leaving").toBool()) {
+            const bool down = v->windowStates() & Qt::WindowMinimized;
+            if (front == id && !down) return winMin(id);
+            return open(id);
+        }
+        if (winOf.contains(id) && id != "browser") {
+            spawnDetached({"wmctrl", "-i", "-a", "0x" + QString::number(winOf[id], 16).toStdString()});
+            return;
+        }
+        open(id);
+    }
+    // full screen hides the shelf; the pointer at the bottom edge brings it back
+    void tuck(bool hidden) {
+        QQuickView *v = views["shelf"];
+        v->setPosition(X, Y + H - (hidden ? 2 : SHELF));
+        if (!hidden) v->raise();
+    }
+
+    // ---------- panels above the shelf, made when opened and freed when closed ----------
+    QQuickView *show(const QString &name, const QRect &r) {
+        QQuickView *v = view(name, "");
+        v->setFlags(Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint | (name == "toast" || name == "osd" ? Qt::WindowDoesNotAcceptFocus : Qt::Widget));
+        v->setTitle("Feather");
+        v->setColor(QColor(0, 0, 0, 0));
+        v->setGeometry(r);
+        views[name] = v;   // before loading: the screen reports its height as it loads
+        v->installEventFilter(this);
+        load(v);
+        v->create();
+        roundMask(v, radiusOf(name));
+        v->show();
+        v->raise();
+        return v;
+    }
+    void dropView(const QString &name) {
+        if (QQuickView *v = views.take(name)) {
+            v->removeEventFilter(this);
+            v->hide();
+            v->deleteLater();
         }
     }
-    // full screen, chosen in the settings or brought by a maximised window: no bezel, no dock, round corners
-    void relayout() {
-        fs = fsUser || maxed;
-        writeOpenbox(fs, light, maxed);
-        spawnDetached({"openbox", "--reconfigure"});
-        for (const char *n : {"dock", "island", "launcher"}) views[n]->setPosition(middle(views[n]->width()), views[n]->y());
-        M.insert("fsUser", fsUser);
-        M.insert("fs", fs);
-        osdShape(false);
-        for (int i = 0; i < 4; i++) {
-            QQuickView *c = views["corner" + QString::number(i)];
-            c->setVisible(fs);
-            if (fs) c->raise();
+    QRect panelRect(const QString &name) const {
+        const int bottom = Y + H - SHELF - GAP, room = H - SHELF - 2 * GAP;
+        if (name == "launcher") {
+            const int w = std::min(LAUNCH_W, W - 2 * GAP), h = std::min(LAUNCH_H, room);
+            return QRect(X + GAP, bottom - h, w, h);
         }
+        const int h = std::min(480, room);
+        return QRect(X + W - GAP - QUICK_W, bottom - h, QUICK_W, h);
+    }
+    // a panel grows and shrinks with what it shows, keeping its lower edge above the shelf
+    Q_INVOKABLE void panelSize(const QString &name, int height) {
+        QQuickView *v = views.value(name);
+        if (!v || height < 1) return;
+        const int h = std::min(height, H - SHELF - 2 * GAP);
+        const int y = name == "toast" && views.value("quick") ? views.value("quick")->y() - GAP - h : Y + H - SHELF - GAP - h;
+        if (v->height() == h && v->y() == y) return;
+        v->setGeometry(v->x(), y, v->width(), h);
+        roundMask(v, radiusOf(name));
+    }
+    Q_INVOKABLE void panel(const QString &name, const QString &page = QString()) {
+        if (locked) return;
+        const bool same = openPanel == name && M.value("qpage").toString() == page;
+        panelClose();
+        if (same) return;
+        if (fsUser) tuck(false);
+        dropView("toast");
+        openPanel = name;
+        M.insert("panel", name);
+        M.insert("qpage", page);
+        QQuickView *v = show(name, panelRect(name));
+        v->requestActivate();
+        v->setKeyboardGrabEnabled(true);
+        v->setMouseGrabEnabled(true);
+    }
+    Q_INVOKABLE void panelClose() {
+        if (openPanel.isEmpty()) return;
+        const QString name = openPanel;
+        openPanel.clear();
+        M.insert("panel", "");
+        if (QQuickView *v = views.value(name)) {
+            v->setMouseGrabEnabled(false);
+            v->setKeyboardGrabEnabled(false);
+        }
+        dropView(name);
+        if (fsUser) tuckTimer.start(900);
+    }
+
+    // ---------- screenshots ----------
+    // The screen is pictured first, then the bar opens over that picture: the bar is never in the picture.
+    Q_INVOKABLE void shotStart() {
+        if (locked || views.value("shot")) return;
+        panelClose();
+        dropView("toast");
+        dropView("osd");
+        QTimer::singleShot(220, this, [this] {
+            if (locked || views.value("shot")) return;
+            shot = QGuiApplication::primaryScreen()->grabWindow(0, X, Y, W, H).toImage();
+            if (shot.isNull()) return note("The screen could not be pictured.");
+            M.insert("shotWin", frontRect());
+            M.insert("shot", ++shots);
+            QQuickView *v = show("shot", QRect(X, Y, W, H));
+            v->requestActivate();
+            v->setKeyboardGrabEnabled(true);
+            v->setMouseGrabEnabled(true);
+        });
+    }
+    QRect frontRect() const {
+        const xcb_window_t w = activeWindow();
+        auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!w || !x || idOf(w).isEmpty()) return {};
+        xcb_connection_t *c = x->connection();
+        auto *g = xcb_get_geometry_reply(c, xcb_get_geometry(c, w), nullptr);
+        auto *t = xcb_translate_coordinates_reply(c, xcb_translate_coordinates(c, w, xroot(), 0, 0), nullptr);
+        QRect r;
+        if (g && t) r = QRect(t->dst_x - X, t->dst_y - Y, g->width, g->height);
+        free(g);
+        free(t);
+        const QList<quint32> e = xlist(w, "_NET_FRAME_EXTENTS");   // left, right, top, bottom
+        if (e.size() == 4) r.adjust(-int(e[0]), -int(e[2]), int(e[1]), int(e[3]));
+        return r & QRect(0, 0, W, H);
+    }
+    Q_INVOKABLE void shotSave(int x, int y, int w, int h) {
+        const QRect r = QRect(x, y, w, h) & shot.rect();
+        if (r.width() < 4 || r.height() < 4) return;
+        const QString dir = HOME + "/Pictures/Screenshots";
+        QDir().mkpath(dir);
+        const QString stem = dir + "/Screenshot " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss");
+        QString path = stem + ".png";
+        for (int i = 2; QFile::exists(path); ++i) path = stem + " " + QString::number(i) + ".png";
+        const bool ok = shot.copy(r).save(path, "PNG");
+        shotCancel();
+        note(ok ? "Screenshot saved in Pictures, Screenshots" : "The screenshot could not be saved.");
+    }
+    Q_INVOKABLE void shotCancel() {
+        if (QQuickView *v = views.value("shot")) {
+            v->setMouseGrabEnabled(false);
+            v->setKeyboardGrabEnabled(false);
+        }
+        dropView("shot");
+        shot = QImage();
     }
 
     // ---------- music: the child's own songs ----------
@@ -986,99 +1111,10 @@ public:
         return out;
     }
 
-    // ---------- pop-up joined to the right bar ----------
-    Q_INVOKABLE void pop(const QString &kind, int y, bool hover = false) {
-        popTimer.stop();
-        QQuickView *p = views["pop"];
-        if (kind == popKind && p->isVisible()) {
-            if (hover) return;
-            if (pinned) return popClose();
-        }
-        pinned = !hover;
-        popKind = kind;
-        M.insert("pop", kind);
-        if (!p->isVisible()) shape("pop", QRegion(0, 0, 1, 1));
-        p->show();
-        p->raise();
-        emit popChanged(kind, y);
-    }
-    Q_INVOKABLE void osdShape(bool open) {
-        QQuickView *v = views["osd"];
-        shape("osd", open ? QRegion(0, 0, v->width(), v->height()) : QRegion(0, 0, fs ? 4 : EDGE, v->height()));
-    }
-    // full screen keeps only the dock's lowest pixels reachable until the pointer touches them
-    Q_INVOKABLE void dockTuck(bool tucked) {
-        QQuickView *v = views["dock"];
-        shape("dock", tucked ? QRegion(0, DOCK_H - 3, v->width(), 3) : QRegion());
-    }
-    Q_INVOKABLE void popShape(int top, int bottom) { shape("pop", QRegion(0, std::max(0, top), POP_W, std::max(1, bottom - std::max(0, top)))); }
-    Q_INVOKABLE void popKeys() {
-        pinned = true;
-        popTimer.stop();
-        views["pop"]->requestActivate();
-        views["pop"]->setKeyboardGrabEnabled(true);
-    }
-    Q_INVOKABLE void popClose() {
-        if (popKind.isEmpty()) return;
-        if (!locked) views["pop"]->setKeyboardGrabEnabled(false);
-        popKind.clear();
-        pinned = false;
-        M.insert("pop", "");
-        emit popChanged("", 0);  // the screen shrinks it back into the bar, then calls popHidden
-        if (locked) views["pop"]->hide();
-    }
-    Q_INVOKABLE void popHidden() { if (popKind.isEmpty()) views["pop"]->hide(); }
-
-    // The dock grows into the launcher and shrinks back, so only one of the two is ever on screen.
-    Q_INVOKABLE void launcher() {
-        QQuickView *v = views["launcher"];
-        if (launcherOpen) return launcherClose();
-        popClose();
-        launcherOpen = true;
-        v->show();
-        v->raise();
-        v->requestActivate();
-        v->setKeyboardGrabEnabled(true);
-        v->setMouseGrabEnabled(true);
-        M.insert("launcher", true);  // the dock's pill fades out under it
-        emit shown();
-    }
-    Q_INVOKABLE void launcherClose() {
-        if (!launcherOpen) return;
-        launcherOpen = false;
-        QQuickView *v = views["launcher"];
-        if (!locked) { v->setKeyboardGrabEnabled(false); v->setMouseGrabEnabled(false); }
-        M.insert("launcher", false);
-        emit launcherHiding();
-        if (locked) launcherHidden();
-    }
-    Q_INVOKABLE void launcherHidden() {
-        if (launcherOpen) return;
-        views["launcher"]->hide();
-    }
-    Q_INVOKABLE void escape() { popClose(); launcherClose(); emit closeIsland(); }
-    Q_INVOKABLE void island(const QString &tab) { emit openIsland(tab); }
-    // only the drawn part of the island's window takes the pointer
-    Q_INVOKABLE void islandShape(int w, int h) {
-        w = std::max(1, std::min(ISL_W, w));
-        shape("island", QRect((ISL_W - w) / 2, 0, w, std::max(1, std::min(views["island"]->height(), h))));
-    }
-    Q_INVOKABLE void setQuiet(bool quiet) { M.insert("quiet", quiet); }
-    // is the pointer really over the drawn part of this window? A row removed under it can make Qt think not.
-    Q_INVOKABLE bool pointerOn(const QString &name) {
-        QQuickView *v = views.value(name);
-        return v && v->isVisible() && wanted.value(name).contains(QCursor::pos() - v->position());
-    }
-    // the dock's window is taller than the dock, for names and the lift of an icon
-    Q_INVOKABLE void dockShape(int width, bool hovered) {
-        QQuickView *v = views["dock"];
-        M.insert("dockw", width);
-        const int w = std::min(v->width(), width + 44), h = hovered ? DOCK_H : 80;
-        shape("dock", QRect((v->width() - w) / 2, DOCK_H - h, w, h));
-    }
+    Q_INVOKABLE void setQuiet(bool quiet) { M.insert("quiet", quiet); if (quiet) dropView("toast"); }
     Q_INVOKABLE void workspace(int n) {
         n = std::max(0, std::min(3, n));
-        popClose();
+        panelClose();
         spawnDetached({"wmctrl", "-s", std::to_string(n)});
         ws = n;
         M.insert("ws", n);
@@ -1095,16 +1131,22 @@ public:
     Q_INVOKABLE void logout() { spawnDetached({"openbox", "--exit"}); }
     Q_INVOKABLE void fullscreen() {
         fsUser = !fsUser;
-        relayout();
-        for (QQuickView *v : apps)
-            if (!v->property("maxed").toBool()) v->setGeometry(appRect());
+        M.insert("fsUser", fsUser);
+        writeOpenbox(fsUser, light);
+        spawnDetached({"openbox", "--reconfigure"});
+        for (auto it = apps.begin(); it != apps.end(); ++it) {
+            QQuickView *v = it.value();
+            v->setGeometry(v->property("maxed").toBool() ? QRect(X, Y, W, H - (fsUser ? 0 : SHELF)) : appRect());
+        }
+        panelClose();
+        tuck(fsUser);
     }
 
-    static QString writeOpenbox(bool full, bool white = false, bool filled = false) {
+    static QString writeOpenbox(bool full, bool white = false) {
         QString text = QString::fromStdString(fileText((SHARE + "/config/openbox-rc.xml").toStdString()));
         text.replace("@THEME@", SHARE + (white ? "/config/themes/FeatherLight" : "/config/themes/Feather"));
-        text.replace("@TOP@", QString::number(filled ? 0 : TOP)).replace("@RIGHT@", QString::number(RAIL));
-        text.replace("@BOTTOM@", QString::number(full ? 0 : BOTTOM)).replace("@LEFT@", QString::number(full ? 0 : EDGE));
+        text.replace("@TOP@", "0").replace("@RIGHT@", "0");
+        text.replace("@BOTTOM@", QString::number(full ? 0 : SHELF)).replace("@LEFT@", "0");
         QDir().mkpath(HOME + "/.config/openbox");
         QString path = HOME + "/.config/openbox/feather-rc.xml";
         QFile f(path);
@@ -1119,10 +1161,12 @@ public:
         locked = on;
         QQuickView *v = views["lock"];
         if (on) {
-            escape();
+            panelClose();
+            shotCancel();
+            dropView("toast");
+            dropView("osd");
             stopClass();
             musicStop();
-            views["pop"]->hide();
             v->show();
             holdLock();
             emit lockShown();
@@ -1149,9 +1193,13 @@ public:
         return false;
     }
     void showLevel(const QString &kind, const QVariant &level) {
-        QQuickView *v = views["osd"];
-        v->raise();
-        emit keyLevel(kind, level);
+        emit keyLevel(kind, level);    // the lock screen shows its own
+        if (locked || openPanel == "quick" || views.value("shot")) return;
+        M.insert("osdKind", kind);
+        M.insert("osdLevel", level.isValid() ? level.toInt() : -1);
+        if (!views.value("osd")) show("osd", QRect(X + W - GAP - OSD_W, Y + H - SHELF - GAP - OSD_H, OSD_W, OSD_H));
+        views["osd"]->raise();
+        osdTimer.start(1600);
     }
     void holdLock() {
         if (!locked) return;
@@ -1184,36 +1232,49 @@ public:
         }
         if (e->type() == QEvent::Resize && apps.values().contains(w)) roundApp(w);
         if (e->type() == QEvent::MouseButtonPress) {
-            if (w == views["launcher"]) {
-                auto *m = static_cast<QMouseEvent *>(e);
-                if (!w->geometry().contains(m->globalPosition().toPoint())) { launcherClose(); return true; }
-            } else if (w != views["pop"]) {
-                if (w != views["rail"]) popClose();
-                if (w != views["island"]) emit closeIsland();
+            const QPoint at = static_cast<QMouseEvent *>(e)->globalPosition().toPoint();
+            if (!openPanel.isEmpty() && w == views.value(openPanel)) {
+                // the panel holds the pointer, so presses outside it arrive here too
+                if (!w->geometry().contains(at)) {
+                    QQuickView *shelf = views["shelf"];
+                    const bool onShelf = shelf->geometry().contains(at);
+                    panelClose();
+                    if (onShelf && shelf->rootObject())
+                        QMetaObject::invokeMethod(shelf->rootObject(), "pressAt", Q_ARG(QVariant, at.x() - shelf->x()), Q_ARG(QVariant, at.y() - shelf->y()));
+                    return true;
+                }
+            } else if (w != views.value("shelf") && w != views.value("shot")) {
+                panelClose();
                 frontTimer.start(80);
             }
         } else if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
-            escape();
-        } else if ((e->type() == QEvent::Enter) && (w == views["rail"] || w == views["pop"])) {
-            popTimer.stop();
-        } else if (e->type() == QEvent::Leave && (w == views["rail"] || w == views["pop"]) && !popKind.isEmpty() && !pinned) {
-            popTimer.start(450);
+            if (w == views.value("shot")) { shotCancel(); return true; }
+            panelClose();
+        } else if (e->type() == QEvent::Enter && w == views.value("shelf") && fsUser) {
+            tuckTimer.stop();
+            tuck(false);
+        } else if (e->type() == QEvent::Leave && w == views.value("shelf") && fsUser) {
+            tuckTimer.start(700);
         }
         return false;
     }
 
     // ---------- the rest of the desktop ----------
     void watchWorkspace() {
+        // told by the X server when the workspace, the front window or the list of windows changes: nothing is polled
         auto *p = new QProcess(this);
         connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
             while (p->canReadLine()) {
                 QString line = QString::fromUtf8(p->readLine()).trimmed();
-                bool ok = false;
-                int n = line.section('=', -1).trimmed().toInt(&ok);
-                if (ok && n >= 0 && n <= 3) { ws = n; M.insert("ws", n); }
+                if (line.startsWith("_NET_CURRENT_DESKTOP")) {
+                    bool ok = false;
+                    int n = line.section('=', -1).trimmed().toInt(&ok);
+                    if (ok && n >= 0 && n <= 3) { ws = n; M.insert("ws", n); }
+                }
+                frontTimer.start(60);
             }
         });
-        p->start("xprop", {"-spy", "-root", "_NET_CURRENT_DESKTOP"});
+        p->start("xprop", {"-spy", "-root", "_NET_CURRENT_DESKTOP", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST"});
     }
     // which window is in front, asked of the X server itself
     static QString frontWindowClass() {
@@ -1246,7 +1307,7 @@ public:
         if (name.compare("Feather", Qt::CaseInsensitive) == 0) {
             name = "Desktop";
             for (auto it = apps.begin(); it != apps.end(); ++it)
-                if (it.value()->isActive()) name = NAMES[it.key()];
+                if (it.value()->isActive()) name = appName(it.key());
         }
         if (player && (name == "mpv" || name == "FeatherClass")) name = "Class";
         if (name == "FeatherBrowser") name = "Browser";
@@ -1268,11 +1329,12 @@ public:
                 c->disconnectFromServer();
                 if (hardwareKey(cmd)) return;  // these work on the lock screen too
                 if (locked) return;
-                if (cmd == "launcher") launcher();
+                if (cmd == "launcher") panel("launcher");
+                else if (cmd == "screenshot") shotStart();
                 else if (cmd == "lock") breakStart();
                 else if (cmd == "fullscreen") fullscreen();
                 else if (cmd == "terminal") open("terminal");
-                else if (cmd == "escape") escape();
+                else if (cmd == "escape") { panelClose(); shotCancel(); }
             });
         });
     }
@@ -1280,17 +1342,12 @@ public:
 signals:
     void noted(const QString &text);
     void keyLevel(const QString &kind, const QVariant &level);
-    void openIsland(const QString &tab);
-    void closeIsland();
-    void popChanged(const QString &kind, int y);
-    void shown();
-    void launcherHiding();
     void lockShown();
     void unlocked();
     void classProgress(const QString &id, int percent, bool done);
 };
 
-// Other apps' notifications show in the top bar.
+// Other apps' notifications show as a toast above the shelf.
 class Notifications : public QDBusAbstractAdaptor {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
@@ -1335,6 +1392,73 @@ static int warning(int argc, char **argv) {
     return app.exec();
 }
 
+// The pictures the login screen (slimski) shows: the wallpaper behind, and a card with the child's picture, name and
+// the two boxes slimski types into. Made once by the installer, at this screen's size.
+static const int LOGIN_W = 400, LOGIN_H = 380, LOGIN_NAME_Y = 214, LOGIN_PASS_Y = 278, LOGIN_BOX_X = 40, LOGIN_BOX_H = 48;
+static int renderLogin(int argc, char **argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    for (const QString &f : QDir(SHARE + "/ui/fonts").entryList({"*.ttf"})) QFontDatabase::addApplicationFont(SHARE + "/ui/fonts/" + f);
+    const QString out = QString::fromLocal8Bit(argv[2]), size = QString::fromLocal8Bit(argv[3]);
+    QString name = QString::fromLocal8Bit(argv[4]).trimmed().left(24);
+    const int w = size.section('x', 0, 0).toInt(), h = size.section('x', 1, 1).toInt();
+    if (w < 640 || h < 480 || w > 8000 || h > 8000 || name.isEmpty()) return 2;
+    name[0] = name[0].toUpper();
+
+    QImage back(w, h, QImage::Format_RGB32);
+    back.fill(QColor("#0f1511"));
+    {
+        QPainter p(&back);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
+        const QImage wall(SHARE + "/ui/walls/forest.jpg");
+        if (!wall.isNull()) {
+            const QImage big = wall.scaled(w, h, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            p.drawImage(0, 0, big, (big.width() - w) / 2, (big.height() - h) / 2, w, h);
+        }
+        p.fillRect(back.rect(), QColor(5, 9, 7, 140));
+        QFont f("Roboto");
+        f.setPixelSize(15);
+        p.setFont(f);
+        p.setPen(QColor(255, 255, 255, 215));
+        p.drawText(QRect(0, h - 76, w, 24), Qt::AlignCenter, "Type your password and press Enter");
+        p.setPen(QColor(255, 255, 255, 150));
+        p.drawText(QRect(0, h - 50, w, 24), Qt::AlignCenter, "Someone else? Press Enter with the password empty, then type your name");
+    }
+    QImage card(LOGIN_W, LOGIN_H, QImage::Format_ARGB32_Premultiplied);
+    card.fill(Qt::transparent);
+    {
+        QPainter p(&card);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#1b211d"));
+        p.drawRoundedRect(QRectF(0, 0, LOGIN_W, LOGIN_H), 28, 28);
+        p.setBrush(QColor("#8ed5ab"));
+        p.drawEllipse(QRectF(LOGIN_W / 2 - 48, 28, 96, 96));
+        QFont f("Roboto");
+        f.setPixelSize(44);
+        f.setWeight(QFont::Medium);
+        p.setFont(f);
+        p.setPen(QColor("#003920"));
+        p.drawText(QRect(LOGIN_W / 2 - 48, 28, 96, 96), Qt::AlignCenter, name.left(1));
+        f.setPixelSize(22);
+        p.setFont(f);
+        p.setPen(QColor("#dee4dd"));
+        p.drawText(QRect(0, 136, LOGIN_W, 30), Qt::AlignCenter, name);
+        f.setPixelSize(12);
+        f.setWeight(QFont::Normal);
+        p.setFont(f);
+        p.setPen(QColor("#c0c9c0"));
+        p.drawText(QRect(LOGIN_BOX_X + 4, LOGIN_NAME_Y - 18, 200, 16), Qt::AlignLeft | Qt::AlignVCenter, "Name");
+        p.drawText(QRect(LOGIN_BOX_X + 4, LOGIN_PASS_Y - 16, 200, 16), Qt::AlignLeft | Qt::AlignVCenter, "Password");
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#303632"));
+        p.drawRoundedRect(QRectF(LOGIN_BOX_X, LOGIN_NAME_Y, LOGIN_W - 2 * LOGIN_BOX_X, LOGIN_BOX_H - 4), 22, 22);
+        p.drawRoundedRect(QRectF(LOGIN_BOX_X, LOGIN_PASS_Y + 2, LOGIN_W - 2 * LOGIN_BOX_X, LOGIN_BOX_H), 24, 24);
+    }
+    QDir().mkpath(out);
+    return back.save(out + "/background.png") && card.save(out + "/panel.png") ? 0 : 1;
+}
+
 int main(int argc, char **argv) {
     // Nothing the child puts in the environment may load code into the desktop: it is what shows the lock screen.
     for (const char *v : {"QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORMTHEME",
@@ -1342,6 +1466,8 @@ int main(int argc, char **argv) {
         if (!testMode()) unsetenv(v);
     qputenv("QML_DISABLE_DISK_CACHE", "1");
     qputenv("QSG_RENDER_LOOP", "basic");  // one render thread for all windows: less memory
+    // Drawn by the processor, without OpenGL: about half the memory on this flat design, and no driver to go wrong.
+    if (!testMode() || qgetenv("QT_QUICK_BACKEND").isEmpty()) qputenv("QT_QUICK_BACKEND", "software");
     SHARE = QString::fromStdString(envOr("FEATHER_SHARE", "/usr/share/feather"));
     HOME = QDir::homePath();
     if (argc > 1 && std::string(argv[1]) == "--write-openbox") {
@@ -1350,6 +1476,7 @@ int main(int argc, char **argv) {
         return path.isEmpty() ? 1 : 0;
     }
     if (argc > 3 && std::string(argv[1]) == "--warn") return warning(argc, argv);
+    if (argc > 4 && std::string(argv[1]) == "--render-login") return renderLogin(argc, argv);
     bool selfTest = argc > 1 && std::string(argv[1]) == "--self-test";
     if (selfTest) qputenv("QT_QPA_PLATFORM", "offscreen");
     QQuickWindow::setDefaultAlphaBuffer(true);
@@ -1376,13 +1503,20 @@ int main(int argc, char **argv) {
             delete made;
         }
         if (QDir(SHARE + "/qml").entryList({"*.qml"}).isEmpty()) ++bad;
+        for (auto &p : scanPackages(appsRoot())) {   // screens that packages bring
+            if (p.qml.empty()) continue;
+            QQmlComponent c(&engine, QUrl::fromLocalFile(QString::fromStdString(p.dir + "/" + p.qml)));
+            QObject *made = c.isError() ? nullptr : c.create();
+            for (const auto &e : c.errors()) { fprintf(stderr, "%s\n", qPrintable(e.toString())); ++bad; }
+            delete made;
+        }
         puts(bad ? "Screens: FAILED" : "Screens: all load");
         return bad ? 1 : 0;
     }
     app.setApplicationName("Feather");
     app.setQuitOnLastWindowClosed(false);
     for (const QString &f : QDir(SHARE + "/ui/fonts").entryList({"*.ttf"})) QFontDatabase::addApplicationFont(SHARE + "/ui/fonts/" + f);
-    QFont font("Geist");
+    QFont font("Roboto");
     font.setPixelSize(15);
     app.setFont(font);
     Shell shell;

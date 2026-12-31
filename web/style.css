@@ -130,3 +130,45 @@ img.preview{display:block;max-width:100%;margin:12px auto 0;border-radius:14px}
 pre.preview{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;background:var(--sheetcell);border-radius:14px;padding:14px 16px;margin-top:12px}
 @media (min-width:700px){.veil{align-items:center}.sheet{border-radius:16px;max-height:84vh}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* control cards, goals and the curriculum tree */
+.tiles{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+.card{background:var(--cell);border-radius:20px;padding:16px;min-width:0}
+.ctitle{display:flex;align-items:center;gap:10px;font-weight:650;margin-bottom:10px}.ctitle .grow{flex:1;min-width:0;overflow-wrap:anywhere}.ctitle .when{font-size:13px;color:var(--text2);font-weight:500;white-space:nowrap}
+.card .big{font-size:38px}.card .big small{font-size:15px;font-weight:500;color:var(--text2);letter-spacing:0}
+.steps{display:flex;gap:8px;margin-top:14px}.steps button{flex:1;min-height:48px;border-radius:14px;background:var(--fill);color:var(--tint);font-weight:650;font-variant-numeric:tabular-nums}
+.steps button.less{color:var(--text)}.steps button[data-adjx]{flex:0 0 52px;display:grid;place-items:center;color:var(--text2)}.steps button:active,.coinrow button:active{filter:brightness(1.3)}
+.coinrow{display:flex;align-items:center;gap:8px;min-height:50px;text-transform:capitalize}.coinrow .grow{flex:1}.coinrow b{font-variant-numeric:tabular-nums;min-width:44px;text-align:right;font-size:19px}
+.coinrow .grow{min-width:0;font-size:15px}.coinrow button{flex:none;width:44px;min-height:40px;border-radius:12px;background:var(--fill);color:var(--tint);font-size:19px;display:grid;place-items:center}
+.coin{width:22px;height:22px;border-radius:50%;flex:none}.coin.g{background:linear-gradient(135deg,#ffe58a,#c98a12)}.coin.s{background:linear-gradient(135deg,#fff,#8793a6)}.coin.b{background:linear-gradient(135deg,#ffcfa8,#a5592c)}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.pills span{background:var(--fill);border-radius:12px;padding:6px 10px;font-size:13px;color:var(--text2)}.pills span.lit{color:#ff9f43}.pills b{margin-left:2px}
+.goal .primary{margin:12px 0 0;min-height:44px}.goal .pillbtn{margin-top:12px}.goal.done .when{color:var(--tint)}.goal.ended{opacity:.6}.warn{color:#ff9f0a;font-size:14px;margin-top:8px}
+.module{margin-top:14px}.mhead{display:flex;align-items:center;gap:8px;padding:0 4px 4px;font-weight:650}.mhead .grow{flex:1;min-width:0;overflow-wrap:anywhere}.mhead small{display:block;font-weight:450;font-size:13px;color:var(--text2)}
+.cards{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}.cards .group{margin-top:0}
+.chead b{font-weight:650}.chead small{display:block;font-size:13px;color:var(--text2)}.chapter.shut{opacity:.7;outline:1.5px solid #ff9f0a;outline-offset:-1.5px}
+.lockbtn{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 10px;border-radius:12px;background:var(--fill);font-size:13px;font-weight:600;color:var(--text2);flex:none}.lockbtn svg{width:16px;height:16px}.lockbtn.on{background:rgba(255,159,10,.2);color:#ff9f0a}
+.iconbtn{width:40px;min-height:40px;border-radius:12px;display:grid;place-items:center;color:var(--text2);flex:none}.iconbtn svg{width:18px;height:18px}
+.pillbtn.add{margin-top:8px;min-height:40px}
+.head .pillbtn{font-size:13px}
+#tabs .brand{display:none}
+@media (max-width:520px){#tabs button{font-size:10px}.lockbtn span{display:none}.lockbtn{width:40px;justify-content:center;padding:0}}
+
+/* a computer or tablet: a sidebar, and the pages use the width */
+@media (min-width:900px){
+  #tabs{top:0;bottom:0;right:auto;width:232px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4px;padding:18px 12px;border-top:0;border-right:.5px solid var(--sep)}
+  #tabs .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;padding:4px 12px 18px;color:var(--text)}#tabs .brand svg{width:28px;height:28px;color:var(--tint)}
+  #tabs button{flex:none;max-width:none;flex-direction:row;gap:14px;font-size:15px;padding:0 16px;border-radius:16px;min-height:48px;justify-content:flex-start}
+  #tabs button.on{background:var(--fill)}#tabs .count{position:static;margin-left:auto}
+  main,#bar{margin-left:232px}
+  main{max-width:1160px;padding:0 32px 40px}
+  main.page-rules{max-width:720px}
+  #bar{padding:8px 24px 0}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+  .page-now .tiles{grid-template-columns:repeat(2,1fr)}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;align-items:start}
+  .cols>div{min-width:0}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .sheet{max-width:640px}
+}
+@media (min-width:1280px){.page-now .coinrow{gap:5px}.page-now .coinrow button{width:34px}.page-now .coinrow b{min-width:34px;font-size:17px}.page-now .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.page-now .card .big{font-size:32px}}
+.page-goals .primary{max-width:360px}

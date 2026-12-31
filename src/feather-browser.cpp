@@ -113,16 +113,16 @@ static void button(GtkWidget *bar, const char *icon, GCallback fn) {
     gtk_box_pack_start(GTK_BOX(bar), b, FALSE, FALSE, 0);
 }
 
-// The window's own lights, drawn by GTK so their edges are smooth. The window manager's can only be hard-edged.
-static void light(GtkWidget *bar, const char *kind, const char *name, GCallback fn, GtkWidget *win) {
-    GtkWidget *b = gtk_button_new();
-    gtk_style_context_add_class(gtk_widget_get_style_context(b), "light");
+// Minimise, maximise and close, at the top right like Feather's own windows.
+static void control(GtkWidget *bar, const char *icon, const char *kind, const char *name, GCallback fn, GtkWidget *win) {
+    GtkWidget *b = gtk_button_new_from_icon_name(icon, GTK_ICON_SIZE_MENU);
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), "control");
     gtk_style_context_add_class(gtk_widget_get_style_context(b), kind);
     gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
-    gtk_widget_set_size_request(b, 14, 14);
+    gtk_widget_set_size_request(b, 32, 32);
     atk_object_set_name(gtk_widget_get_accessible(b), name);
     g_signal_connect(b, "clicked", fn, win);
-    gtk_box_pack_start(GTK_BOX(bar), b, FALSE, FALSE, 1);
+    gtk_box_pack_end(GTK_BOX(bar), b, FALSE, FALSE, 0);
 }
 static void toggleMax(GtkWindow *w) { gtk_window_is_maximized(w) ? gtk_window_unmaximize(w) : gtk_window_maximize(w); }
 // the bar is the title bar: it moves the window, and a double press fills the screen
@@ -149,13 +149,14 @@ int main(int argc, char **argv) {
     gtk_window_set_default_size(GTK_WINDOW(win), 960, 620);
     gtk_window_set_position(GTK_WINDOW(win), GTK_WIN_POS_CENTER);
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", white ? FALSE : TRUE, nullptr);
-    g_object_set(bar, "margin", 8, "margin-start", 16, nullptr);
-    light(bar, "shut", "Close", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_close(GTK_WINDOW(w)); }), win);
-    light(bar, "down", "Minimise", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_iconify(GTK_WINDOW(w)); }), win);
-    light(bar, "fill", "Full size", G_CALLBACK(+[](GtkButton *, gpointer w) { toggleMax(GTK_WINDOW(w)); }), win);
+    g_object_set(bar, "margin", 8, nullptr);
+    // packed from the right edge inwards: close ends up in the corner
+    control(bar, "window-close-symbolic", "shut", "Close", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_close(GTK_WINDOW(w)); }), win);
+    control(bar, "window-maximize-symbolic", "fill", "Maximise", G_CALLBACK(+[](GtkButton *, gpointer w) { toggleMax(GTK_WINDOW(w)); }), win);
+    control(bar, "window-minimize-symbolic", "down", "Minimise", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_iconify(GTK_WINDOW(w)); }), win);
     GtkWidget *space = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_widget_set_size_request(space, 8, -1);
-    gtk_box_pack_start(GTK_BOX(bar), space, FALSE, FALSE, 0);
+    gtk_box_pack_end(GTK_BOX(bar), space, FALSE, FALSE, 0);
     button(bar, "go-previous-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_go_back(web); }));
     button(bar, "go-next-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_go_forward(web); }));
     button(bar, "view-refresh-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_reload(web); }));
@@ -167,13 +168,13 @@ int main(int argc, char **argv) {
     note = gtk_label_new("");
     g_object_set(note, "xalign", 0.0, "margin", 8, "no-show-all", TRUE, nullptr);
     GtkCssProvider *css = gtk_css_provider_new();
+    // Material 3 surfaces, the same as Feather's own windows
     std::string look = white
-        ? "window,box{background:#ffffff} label{color:#101613} entry{background:#e2eae5;color:#101613;border:0;border-radius:16px;padding:4px 14px;background-image:none}"
-          "button{background:#e2eae5;background-image:none;color:#101613;border:0;border-radius:16px;box-shadow:none} button image{color:#101613}"
-        : "window,box{background:#141e19} label{color:#f4f7f5} entry{background:#1d2a23;color:#f4f7f5;border:0;border-radius:16px;padding:4px 14px}"
-          "button{background:#1d2a23;color:#f4f7f5;border:0;border-radius:16px;box-shadow:none} button image{color:#f4f7f5}";
-    look += "button.light{min-width:14px;min-height:14px;padding:0;border-radius:7px;background-image:none;border:0;box-shadow:none;-gtk-outline-radius:7px}"
-            "button.light.shut{background:#ff5f57} button.light.down{background:#febc2e} button.light.fill{background:#28c840}";
+        ? "window,box{background:#eaf0e8} label{color:#171d19;font-family:Roboto} entry{background:#dee4dd;color:#171d19;border:0;border-radius:18px;padding:5px 16px;background-image:none;box-shadow:none}"
+          "button{background:transparent;background-image:none;color:#171d19;border:0;border-radius:16px;box-shadow:none} button:hover{background:#dee4dd} button image{color:#171d19}"
+        : "window,box{background:#1b211d} label{color:#dee4dd;font-family:Roboto} entry{background:#303632;color:#dee4dd;border:0;border-radius:18px;padding:5px 16px;background-image:none;box-shadow:none}"
+          "button{background:transparent;background-image:none;color:#dee4dd;border:0;border-radius:16px;box-shadow:none} button:hover{background:#303632} button image{color:#dee4dd}";
+    look += "button.control{min-width:32px;min-height:32px;padding:0} button.control.shut:hover{background:#c5352b} button.control.shut:hover image{color:#ffffff}";
     gtk_css_provider_load_from_data(css, look.c_str(), -1, nullptr);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     GtkWidget *top = gtk_event_box_new();

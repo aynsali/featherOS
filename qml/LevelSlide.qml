@@ -13,6 +13,7 @@ Column {
     Slide {
         visible: typeof lv.level === "number"
         width: lv.width
+        icon: lv.kind === "display" ? "sun" : "vol"
         low: lv.kind === "display" ? 10 : 0
         value: typeof lv.level === "number" ? lv.level : 0
         onMoved: function (v) { sh.call(lv.kind === "sound" ? "sys.volume" : "brightness", {value: v}, function () {}) }

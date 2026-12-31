@@ -95,13 +95,13 @@ RowLayout {
         spacing: 6
         Group {
             width: 184
-            fill: Theme.s1
+            bare: true
             Repeater {
                 model: files.places
                 Cell {
                     width: 184
                     icon: modelData.icon; tile: modelData.tile; title: modelData.name
-                    selected: files.place === modelData.path; last: index === files.places.length - 1
+                    selected: files.place === modelData.path; last: true
                     onClicked: files.go(modelData.path, modelData.path)
                 }
             }

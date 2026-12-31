@@ -341,11 +341,29 @@ def healthy(had_desktop):
     return daemon_answers() and web_answers()
 
 
+def install_apps(tree):
+    """The learning apps and games are packages of their own, built from the release."""
+    build = tree + "/apps/build.sh"
+    if not os.path.isfile(build) or (TEST and "FEATHER_DPKG" not in os.environ):
+        return  # an earlier version has none
+    out = WORK + "/debs"
+    shutil.rmtree(out, ignore_errors=True)
+    try:
+        subprocess.run(["bash", build, out], check=True, capture_output=True, timeout=600)
+        debs = sorted(out + "/" + n for n in os.listdir(out) if n.endswith(".deb"))
+        subprocess.run([place("FEATHER_DPKG", "/usr/bin/dpkg"), "-i", *debs], check=True, capture_output=True, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        log("The learning apps could not be updated. The ones already here stay")
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+
+
 def take_over(tree_to_use):
     """Make tree_to_use (a folder beside SHARE) the running version. SHARE then lives where it was."""
     running = desktops()
     exchange(tree_to_use, SHARE)
     activate(SHARE)
+    install_apps(SHARE)
     restart_services()
     for pid in desktops():
         try:
@@ -385,6 +403,8 @@ def install():
         os.makedirs(new, 0o755)
         for part in ("bin", "qml", "data", "ui", "web", "config", "tools"):
             shutil.copytree(tree + "/" + part, new + "/" + part)
+        if os.path.isdir(tree + "/apps"):
+            shutil.copytree(tree + "/apps", new + "/apps", ignore=shutil.ignore_patterns("dist"))
         shutil.copyfile(tree + "/VERSION", new + "/VERSION")
         for folder, dirs, files in os.walk(new):
             os.chmod(folder, 0o755)

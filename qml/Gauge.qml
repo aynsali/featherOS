@@ -1,4 +1,4 @@
-// One ring gauge of the Laptop tab.
+// One ring gauge of the laptop page.
 import QtQuick
 import QtQuick.Shapes
 import "."
@@ -18,7 +18,7 @@ Box {
             layer.enabled: true
             layer.samples: 4
             ShapePath {
-                strokeColor: Theme.line; strokeWidth: 7; fillColor: "transparent"
+                strokeColor: Theme.s3; strokeWidth: 7; fillColor: "transparent"
                 PathAngleArc { centerX: 43; centerY: 43; radiusX: 37; radiusY: 37; startAngle: 0; sweepAngle: 360 }
             }
             ShapePath {

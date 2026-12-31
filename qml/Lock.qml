@@ -1,28 +1,28 @@
+// The lock screen, laid out like a login screen: the time, the child's picture and name, and what opens it.
 import QtQuick
 import "."
 
 Rectangle {
     id: lock
-    color: "#05080a"
-    property bool asking: false
+    color: "#0c1014"
+    property bool asking: false     // a parent is typing
+    property bool secret: false     // the child's account has a password
     property string err: ""
     property int minutes: 30
     readonly property string why: S.lock || "break"
     readonly property var words: ({parent: ["Locked by your parent", S.lock_note || "Ask them to unlock it."], bedtime: ["Time to sleep", "The computer opens again at " + S.settings.bed_off + "."],
                                    time: ["Screen time is used up", "Great work today. It opens again tomorrow."], break: ["On a break", "Your screen time is paused."]})[why] || ["Locked", ""]
-    function reset() { asking = false; err = ""; minutes = 30; pw.text = "" }
-    onWhyChanged: reset()
-    Connections {
-        target: sh
-        function onLockShown() { lock.reset(); arrive.go() }
+    function reset() {
+        asking = false; err = ""; minutes = 30; pw.text = ""; mine.text = ""
+        sh.call("child_unlock", {}, function (ok, d) { lock.secret = ok && d.open === false; if (lock.secret && lock.why === "break") mine.take() })
     }
-    Enter { id: arrive; item: face; time: 800 }
-    SequentialAnimation {
-        id: shake
-        NumberAnimation { target: nudge; property: "x"; to: -12; duration: 90 }
-        NumberAnimation { target: nudge; property: "x"; to: 11; duration: 110 }
-        NumberAnimation { target: nudge; property: "x"; to: -6; duration: 110 }
-        NumberAnimation { target: nudge; property: "x"; to: 0; duration: 140 }
+    function back() {
+        if (!lock.secret) return sh.breakEnd()
+        if (!mine.text) return
+        sh.call("child_unlock", {password: mine.text}, function (ok, d) {
+            if (ok && d.open) { mine.text = ""; lock.err = ""; sh.breakEnd() }
+            else { lock.err = ok ? "" : d; mine.text = ""; shake.restart() }
+        })
     }
     function go() {
         sh.call("parent_here", {password: pw.text, minutes: lock.minutes}, function (ok, data) {
@@ -30,78 +30,117 @@ Rectangle {
             else { lock.err = data; pw.text = ""; shake.restart() }
         })
     }
+    onWhyChanged: if (visible) reset()
+    Connections {
+        target: sh
+        function onLockShown() { lock.reset(); arrive.go() }
+    }
+    Enter { id: arrive; item: face; time: 260 }
+    SequentialAnimation {
+        id: shake
+        NumberAnimation { target: nudge; property: "x"; to: -10; duration: 70 }
+        NumberAnimation { target: nudge; property: "x"; to: 9; duration: 90 }
+        NumberAnimation { target: nudge; property: "x"; to: -5; duration: 80 }
+        NumberAnimation { target: nudge; property: "x"; to: 0; duration: 80 }
+    }
     Image {
         anchors.fill: parent
-        opacity: 0.3
+        opacity: 0.45
         source: width > 0 ? Theme.img("wall", S.wall, "0") : ""
         sourceSize: Qt.size(width, height)
     }
     Item {
         id: face
         anchors.fill: parent
-    Column {
-        anchors.centerIn: parent
-        spacing: 14
-        Emblem { size: 72; anchors.horizontalCenter: parent.horizontalCenter }
-        Label { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.time(M.now); size: 88; tight: -0.05; font.weight: Font.DemiBold; color: "#f4f7f5" }
-        Label { anchors.horizontalCenter: parent.horizontalCenter; text: lock.words[0]; size: 22; tight: -0.025; font.weight: Font.DemiBold; color: "#f4f7f5" }
-        Muted { anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(520, implicitWidth); horizontalAlignment: Text.AlignHCenter; text: lock.words[1]; color: "#c3ccc8" }
-        Cta { visible: lock.why === "break"; anchors.horizontalCenter: parent.horizontalCenter; label: "I am back"; onClicked: sh.breakEnd() }
-        Row {
-            visible: lock.why !== "break" && !lock.asking
+        Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 12
-            Cta { ghost: true; label: "Parent is here"; onClicked: { lock.asking = true; pw.take() } }
-            Cta { ghost: true; label: "Shut down"; onClicked: Theme.act("power", {action: "off"}) }
+            y: Math.max(24, parent.height * 0.1)
+            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.time(M.now); size: 64; font.weight: Font.Medium; color: "#ffffff" }
+            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.date(M.now, "dddd d MMMM"); size: 15; color: "#e6ffffff" }
         }
-        Row {
-            visible: lock.why !== "break" && lock.asking
+        Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 12
-            transform: Translate { id: nudge }
-            Field { id: pw; secret: true; hint: "Parent password"; onAccepted: lock.go() }
-            Rectangle {
-                width: seg.width + 8; height: 44; radius: 22; color: Theme.s2
-                Row {
-                    id: seg
-                    x: 4; anchors.verticalCenter: parent.verticalCenter
-                    Repeater {
-                        model: [15, 30, 60]
-                        Tap {
-                            width: t.implicitWidth + 24; height: 36
-                            onClicked: { lock.minutes = modelData; pw.take() }
-                            Rectangle { anchors.fill: parent; radius: 18; color: lock.minutes === modelData ? Theme.accent : "transparent" }
-                            Label { id: t; anchors.centerIn: parent; text: modelData < 60 ? modelData + " min" : "1 hour"; size: 13; color: lock.minutes === modelData ? Theme.accentText : Theme.text }
+            y: Math.max(190, parent.height * 0.38)
+            spacing: 14
+            Rectangle {   // the child's picture: the first letter of their name
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 96; height: 96; radius: 48; color: Theme.accent
+                Label { anchors.centerIn: parent; text: M.userName ? M.userName.charAt(0) : "?"; size: 44; font.weight: Font.Medium; color: Theme.accentText }
+            }
+            Label { anchors.horizontalCenter: parent.horizontalCenter; text: M.userName; size: 22; font.weight: Font.Medium; color: "#ffffff" }
+            Column {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 2
+                Label { anchors.horizontalCenter: parent.horizontalCenter; text: lock.words[0]; size: 15; font.weight: Font.Medium; color: "#ffffff" }
+                Label { anchors.horizontalCenter: parent.horizontalCenter; text: lock.words[1]; size: 13; color: "#ccffffff" }
+            }
+            Item { width: 1; height: 2 }
+            Column {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 12
+                transform: Translate { id: nudge }
+                Row {   // back from a break
+                    visible: lock.why === "break" && lock.secret && !lock.asking
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+                    Field { id: mine; width: 260; secret: true; hint: "Your password"; icon: "lock"; onAccepted: lock.back() }
+                    Cta { height: 44; label: "Unlock"; onClicked: lock.back() }
+                }
+                Cta { visible: lock.why === "break" && !lock.secret && !lock.asking; anchors.horizontalCenter: parent.horizontalCenter; label: "I am back"; onClicked: lock.back() }
+                Row {   // a parent is typing
+                    visible: lock.asking
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+                    Field { id: pw; width: 240; secret: true; hint: "Parent password"; icon: "shield"; onAccepted: lock.go() }
+                    Rectangle {
+                        width: seg.width + 8; height: 44; radius: 22; color: Theme.s2
+                        Row {
+                            id: seg
+                            x: 4; anchors.verticalCenter: parent.verticalCenter
+                            Repeater {
+                                model: [15, 30, 60]
+                                Tap {
+                                    width: t.implicitWidth + 24; height: 36
+                                    onClicked: { lock.minutes = modelData; pw.take() }
+                                    Rectangle { anchors.fill: parent; radius: 18; color: lock.minutes === modelData ? Theme.tonal : "transparent" }
+                                    Label { id: t; anchors.centerIn: parent; text: modelData < 60 ? modelData + " min" : "1 hour"; size: 13; color: lock.minutes === modelData ? Theme.tonalText : Theme.text }
+                                }
+                            }
                         }
                     }
+                    Cta { height: 44; label: "Unlock"; onClicked: lock.go() }
                 }
             }
-            Cta { label: "Unlock"; onClicked: lock.go() }
+            Label { anchors.horizontalCenter: parent.horizontalCenter; height: 18; text: lock.err; size: 13; color: "#ffb4ab" }
         }
-        Label { visible: lock.asking; anchors.horizontalCenter: parent.horizontalCenter; text: lock.err; color: Theme.lesson; font.weight: Font.DemiBold; height: 20 }
-        Cta { visible: lock.why !== "break" && lock.asking; anchors.horizontalCenter: parent.horizontalCenter; small: true; ghost: true; label: "Cancel"; onClicked: lock.reset() }
-    }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 28
+            spacing: 10
+            Cta { visible: lock.why !== "break" && !lock.asking; ghost: true; label: "Parent is here"; icon: "shield"; onClicked: { lock.asking = true; pw.take() } }
+            Cta { visible: lock.asking; ghost: true; label: "Cancel"; onClicked: lock.reset() }
+            Cta { ghost: true; label: "Shut down"; icon: "power"; onClicked: Theme.act("power", {action: "off"}) }
+        }
     }
 
-    // the volume and brightness keys work here too; the drawer cannot reach above the lock, so the level shows here
+    // the volume and brightness keys work here too; their level shows here
     Rectangle {
         id: meter
         property string kind: "sound"
         property var level
-        x: (parent.width - width) / 2
-        y: parent.height - 110
-        width: 280; height: 48; radius: 24
-        color: Theme.frame
-        border.color: Theme.line
+        x: parent.width - width - 16
+        y: parent.height - height - 16
+        width: 260; height: 48; radius: 24
+        color: Theme.s2
         opacity: 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        Gl { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 18; name: meter.kind === "sound" ? "vol" : "sun"; color: Theme.text2 }
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Gl { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 18; name: meter.kind === "sound" ? "vol" : "sun" }
         Rectangle {
             x: 48; anchors.verticalCenter: parent.verticalCenter
-            width: 212; height: 8; radius: 4
-            color: Theme.s2
-            Rectangle { height: 8; radius: 4; color: Theme.accent; width: typeof meter.level === "number" ? 212 * meter.level / 100 : 0; Behavior on width { NumberAnimation { duration: 140 } } }
+            width: 190; height: 8; radius: 4
+            color: Theme.s3
+            Rectangle { height: 8; radius: 4; color: Theme.accent; width: typeof meter.level === "number" ? 190 * meter.level / 100 : 0 }
         }
         Timer { id: fade; interval: 1600; onTriggered: meter.opacity = 0 }
         Connections {

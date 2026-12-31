@@ -9,5 +9,6 @@ def make(seed=None):
     return Picks(seed)
 game.random = type("R", (), {"Random": make, "SystemRandom": random.SystemRandom})
 daemon.SHELL_PATH = daemon.SHELL_PATH
+game.Game.today_count = lambda self, key, n=1: None   # quests are a board of their own now; neither side pays them
 sys.argv = sys.argv[1:]
 sys.exit(daemon.main())

@@ -27,13 +27,13 @@ RowLayout {
         spacing: 6
         Group {
             width: 196
-            fill: Theme.s1
+            bare: true
             Repeater {
                 model: set.pages
                 Cell {
                     width: 196
                     icon: modelData[1]; tile: modelData[3]; title: modelData[2]
-                    selected: set.page === modelData[0]; last: index === set.pages.length - 1
+                    selected: set.page === modelData[0]; last: true
                     value: modelData[0] === "update" && !!(S.update && S.update.ready && S.update.available) ? "1" : ""
                     onClicked: set.page = modelData[0]
                 }
@@ -59,7 +59,7 @@ RowLayout {
         UpdatePage { visible: set.page === "update"; width: parent.width }
         Advanced { id: advanced; visible: set.page === "advanced"; width: parent.width }
         Muted { visible: set.page === "parent"; width: parent.width; text: "This computer records which sites and programs use the internet, what runs and for how long, and what happens to your files, for your parent." }
-        Muted { visible: set.page === "parent"; width: parent.width; text: "Screen time, bedtime, stopped apps, allowed sites, subjects and exams are set by your parent on their dashboard, with their password. They cannot be changed on this computer." }
+        Muted { visible: set.page === "parent"; width: parent.width; text: "Screen time, bedtime, stopped apps, allowed sites, curriculum and exams are set by your parent on their dashboard, with their password. They cannot be changed on this computer." }
         ListItem {
             visible: set.page === "parent"
             width: parent.width; enabled: false

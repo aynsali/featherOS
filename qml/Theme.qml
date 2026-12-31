@@ -3,44 +3,61 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    // the approved design's two appearances; each wallpaper brings its own frame, surfaces and accent
+    // Material 3 colour roles, in dark and light. Each wallpaper brings its own tonal set, as Android does.
     readonly property bool light: S.mode === "light"
+    // surface, container, container high, container highest, on surface, on surface variant, outline, outline variant,
+    // primary, on primary, primary container, on it, secondary container, on it, tertiary container, on it
     readonly property var walls: light
-        ? ({forest: ["#eef3f0", "#ffffff", "#e2eae5", "#0a7f54", "#ffffff"], alpine: ["#eef1f9", "#ffffff", "#e0e6f3", "#2256cf", "#ffffff"],
-            meadow: ["#f5f2e8", "#ffffff", "#ebe5d2", "#855d00", "#ffffff"], dunes: ["#f9efea", "#ffffff", "#f0e0d8", "#ad4216", "#ffffff"]})
-        : ({forest: ["#0a110e", "#141e19", "#1d2a23", "#4be3a0", "#04180f"], alpine: ["#0b0f1a", "#151b2b", "#212a42", "#8ab8ff", "#061330"],
-            meadow: ["#12100a", "#1e1a10", "#2e2818", "#f4c95d", "#231a02"], dunes: ["#140c0d", "#211517", "#332123", "#ff9e72", "#2b0e03"]})
+        ? ({forest: ["#f5fbf3", "#eaf0e8", "#e4eae2", "#dee4dd", "#171d19", "#404942", "#707971", "#c0c9c0", "#1f6b48", "#ffffff", "#aaf2c6", "#005232", "#d0e8d8", "#364b3e", "#bfeaf6", "#214c57"],
+            alpine: ["#f9f9ff", "#ededf4", "#e7e8ee", "#e2e2e9", "#191c20", "#44474e", "#74777f", "#c4c6d0", "#3b5ba9", "#ffffff", "#d9e2ff", "#21428f", "#dae2f9", "#3e4759", "#fbd7fc", "#573e5c"],
+            meadow: ["#fff9ee", "#f4ede0", "#eee8da", "#e8e2d4", "#1e1b13", "#4b4739", "#7c7767", "#cdc6b4", "#6d5e0f", "#ffffff", "#f9e287", "#534600", "#eee2bc", "#4e472a", "#c5ecce", "#2c4e38"],
+            dunes: ["#fff8f5", "#fcebe2", "#f6e5dc", "#f0dfd6", "#221a15", "#52443c", "#84746a", "#d7c3b8", "#8c4f26", "#ffffff", "#ffdbc7", "#6f3810", "#ffdbc7", "#5c4132", "#e3e8b5", "#444a22"]})
+        : ({forest: ["#0f1511", "#1b211d", "#252b27", "#303632", "#dee4dd", "#c0c9c0", "#8a938b", "#404942", "#8ed5ab", "#003920", "#005232", "#aaf2c6", "#364b3e", "#d0e8d8", "#214c57", "#bfeaf6"],
+            alpine: ["#111318", "#1d2024", "#282a2f", "#33353a", "#e2e2e9", "#c4c6d0", "#8e9099", "#44474e", "#b1c5ff", "#002c71", "#21428f", "#d9e2ff", "#3e4759", "#dae2f9", "#573e5c", "#fbd7fc"],
+            meadow: ["#15130b", "#222017", "#2d2a21", "#38352b", "#e8e2d4", "#cdc6b4", "#969080", "#4b4739", "#dcc66e", "#393000", "#534600", "#f9e287", "#4e472a", "#eee2bc", "#2c4e38", "#c5ecce"],
+            dunes: ["#19120d", "#261e19", "#312823", "#3d332d", "#f0dfd6", "#d7c3b8", "#9f8d83", "#52443c", "#ffb68c", "#522300", "#6f3810", "#ffdbc7", "#5c4132", "#ffdbc7", "#444a22", "#e3e8b5"]})
+    // colours bought in the Fun Market take the place of the wallpaper's own primary
     readonly property var accents: light
-        ? ({aurora: ["#087f76", "#ffffff"], ember: ["#b83a26", "#ffffff"], amethyst: ["#6b3fc4", "#ffffff"], royal: ["#80600a", "#ffffff"]})
-        : ({aurora: ["#4fe0d8", "#032220"], ember: ["#ff8a70", "#2c0a03"], amethyst: ["#b79cff", "#170a3a"], royal: ["#ffd45e", "#2a1c00"]})
+        ? ({aurora: ["#006a65", "#ffffff", "#9df1ea", "#00504c"], ember: ["#a43c2b", "#ffffff", "#ffdad3", "#842516"], amethyst: ["#6750a4", "#ffffff", "#e9ddff", "#4f378a"], royal: ["#755b00", "#ffffff", "#ffdf90", "#584400"]})
+        : ({aurora: ["#80d5ce", "#003734", "#00504c", "#9df1ea"], ember: ["#ffb4a5", "#640d04", "#842516", "#ffdad3"], amethyst: ["#cfbcff", "#381e72", "#4f378a", "#e9ddff"], royal: ["#eec148", "#3e2e00", "#584400", "#ffdf90"]})
     readonly property var w: walls[S.wall] || walls.forest
-    readonly property color frame: w[0]
-    readonly property color s1: w[1]
-    readonly property color s2: w[2]
-    readonly property color accent: accents[S.accent] ? accents[S.accent][0] : w[3]
-    readonly property color accentText: accents[S.accent] ? accents[S.accent][1] : w[4]
-    readonly property color text: light ? "#101613" : "#f4f7f5"
-    readonly property color text2: light ? "#525e58" : "#a7b3ad"
-    readonly property color text3: light ? "#8a958f" : "#6d7a74"
-    readonly property color line: light ? Qt.rgba(0.04, 0.12, 0.08, 0.09) : Qt.rgba(1, 1, 1, 0.09)
-    readonly property color line2: light ? Qt.rgba(0.04, 0.12, 0.08, 0.16) : Qt.rgba(1, 1, 1, 0.16)
-    readonly property color glass: light ? Qt.rgba(1, 1, 1, 0.76) : tint(frame, 0.8)   // cards lying on the wallpaper
+    readonly property var own: accents[S.accent] || null
+    readonly property color frame: w[0]                      // surface
+    readonly property color s1: w[1]                         // surface container
+    readonly property color s2: w[2]                         // surface container high
+    readonly property color s3: w[3]                         // surface container highest
+    readonly property color text: w[4]
+    readonly property color text2: w[5]
+    readonly property color text3: w[6]
+    readonly property color line2: w[7]                      // outline variant
+    readonly property color line: tint(line2, 0.55)
+    readonly property color accent: own ? own[0] : w[8]      // primary
+    readonly property color accentText: own ? own[1] : w[9]
+    readonly property color accentBox: own ? own[2] : w[10]  // primary container
+    readonly property color accentBoxText: own ? own[3] : w[11]
+    readonly property color tonal: w[12]                     // secondary container: tonal buttons, chosen tabs
+    readonly property color tonalText: w[13]
+    readonly property color third: w[14]                     // tertiary container
+    readonly property color thirdText: w[15]
+    readonly property color glass: s1                        // cards lying on the wallpaper
     readonly property color lesson: light ? "#d92e66" : "#ff5d8f"
     readonly property color streak: light ? "#c27700" : "#ffb547"
     readonly property color ringLessons: light ? "#4f9a00" : "#b4ff5a"
     readonly property color ringReading: light ? "#0a86b8" : "#5ad7ff"
     readonly property string skin: S.skin || "gold"
-    readonly property var spring: [0.38, 1.21, 0.22, 1, 1, 1]   // the approved design's three curves
-    readonly property var fast: [0.42, 1.67, 0.21, 0.9, 1, 1]
-    readonly property var ease: [0.34, 0.8, 0.34, 1, 1, 1]
+    // Material 3's emphasised and standard curves: things arrive quickly and settle, without bouncing
+    readonly property var spring: [0.05, 0.7, 0.1, 1, 1, 1]
+    readonly property var fast: [0.2, 0, 0, 1, 1, 1]
+    readonly property var ease: [0.3, 0, 0.8, 0.15, 1, 1]
 
-    readonly property var apps: ({rewards: ["Rewards", "Levels and Fun Market"], academic: ["Academic", "School subjects"], ilm: ["Ilm", "Deeni subjects"], build: ["Build", "Skills and projects"], quran: ["Qur'an", "Daily reading"],
+    readonly property var apps: Object.assign({}, core, sh.packageApps())   // packaged apps join the built-in ones
+    readonly property var core: ({rewards: ["Rewards", "Levels and Fun Market"], academic: ["Academic", "School curriculum"], ilm: ["Ilm", "Deeni curriculum"], build: ["Build", "Skills and projects"], quran: ["Qur'an", "Daily reading"],
         code: ["Code", "Python studio"], notes: ["Notes", "Your writing"], files: ["Files", "Your folders"], terminal: ["Terminal", "Real Linux commands"],
         browser: ["Browser", "Allowed sites"], arena: ["Arena", "Bosses and challenges"], music: ["Music", "Your songs"], parent: ["Parent", "What your parent sees"],
         settings: ["Settings", "Wi-Fi, sound and display"], screentime: ["Screen Time", "Time, limits and study"], games: ["Games", "Puzzle and action"]})
+    readonly property var coinName: ({g: "Gold", s: "Silver", b: "Bronze"})
     readonly property var spaces: [["home", "Home"], ["book", "Ilm"], ["build", "Build"], ["play", "Play"]]
     readonly property var shelves: [[], ["ilm", "academic", "quran", "notes", "files"], ["build", "code", "terminal", "files"], ["games", "arena", "rewards", "browser", "music"]]
-    readonly property var coinName: ({g: "Gold", s: "Silver", b: "Bronze"})
 
     function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function span(s) { return s < 60 ? Math.round(s) + " s" : Math.floor(s / 60) + " min " + Math.round(s % 60) + " s" }

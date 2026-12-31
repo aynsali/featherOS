@@ -2,13 +2,15 @@
 <openbox_config xmlns="http://openbox.org/3.4/rc">
   <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
   <placement><policy>Smart</policy><center>yes</center></placement>
-  <theme><name>@THEME@</name><titleLayout>CIML</titleLayout>    <!-- close, minimise, full size on the left, as on macOS -->
+  <theme><name>@THEME@</name><titleLayout>LIMC</titleLayout>    <!-- name on the left; minimise, maximise and close on the right -->
     <font place="ActiveWindow"><name>sans</name><size>10</size><weight>bold</weight></font>
     <font place="InactiveWindow"><name>sans</name><size>10</size></font></theme>
   <desktops><number>4</number><firstdesk>1</firstdesk><popupTime>0</popupTime>
     <names><name>Home</name><name>Ilm</name><name>Build</name><name>Play</name></names></desktops>
   <margins><top>@TOP@</top><bottom>@BOTTOM@</bottom><left>@LEFT@</left><right>@RIGHT@</right></margins>
   <keyboard>
+    <keybind key="Print"><action name="Execute"><command>/usr/local/bin/feather-ctl screenshot</command></action></keybind>
+    <keybind key="W-S-s"><action name="Execute"><command>/usr/local/bin/feather-ctl screenshot</command></action></keybind>
     <keybind key="W-space"><action name="Execute"><command>/usr/local/bin/feather-ctl launcher</command></action></keybind>
     <keybind key="W-l"><action name="Execute"><command>/usr/local/bin/feather-ctl lock</command></action></keybind>
     <keybind key="W-f"><action name="Execute"><command>/usr/local/bin/feather-ctl fullscreen</command></action></keybind>

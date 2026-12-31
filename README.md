@@ -1,15 +1,20 @@
-# Feather OS, C++ version, for antiX 26
+# Feather OS 3.0.0, for antiX 26
 
-The same desktop, game and parent dashboard as the first version, rewritten in C++. The screens are drawn with Qt (QML), so no browser engine runs for the desktop. Your first version is not changed.
+A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures.
 
-## What is different
+## New in 3.0.0
 
-- **Memory:** about 185 MB for the child's desktop in testing (270 MB for the first version on an earlier test computer), plus about 6 MB for the rules service and the activity recorder together. Your computer will show other numbers.
-- **The Browser app** is the one part that still uses a web engine (WebKit), because it shows web pages. It takes memory only while it is open.
-- **Ready-made programs** are in `bin/`, so your computer does not have to compile anything.
-- **Your progress stays:** XP, coins, medals, rules and the parent password carry over from the first version.
-- **New since:** a white theme, a Screen Time app, Settings, red, yellow and green window buttons, three learn apps, games, updates and backups, a Files app, and on your dashboard the network, performance and file monitors.
-- **Python** is still installed, because the child writes Python in the lessons and code studio.
+- **A ChromeOS-style desktop:** a shelf along the bottom, a launcher, quick settings, desktop widgets, window buttons at the top right, a login screen and a screenshot tool.
+- **Every app redrawn**, with round app icons.
+- **English, Arabic and Typing**, each a separate package, and **Puzzles**, three logic puzzles a day.
+- **Curriculum** in place of subjects: curriculum, module, chapter, then topic (optional). You can lock modules and chapters.
+- **Rewards** with daily, weekly and monthly quests you can edit, weekly ranks, badges and streaks.
+- **Timed goals** with a reward you choose.
+- **YouTube classes:** you add a link, your child presses Download.
+- **A new parent dashboard**, laid out for a phone and for a computer.
+- **Your progress stays:** XP, coins, medals, rules, subjects and the parent password carry over.
+
+The screens are drawn by the processor, not the graphics chip, which is steadier on an older laptop.
 
 ## Install
 
@@ -21,6 +26,7 @@ tar -xzf feather-os-cpp.tar.gz -C ~
 cd ~/feather-os-cpp
 sudo bash install.sh --check
 sudo bash install.sh
+sudo reboot
 ```
 
 - `cd ~/Downloads` moves into your Downloads folder. `~` means your home folder.
@@ -28,20 +34,44 @@ sudo bash install.sh
 - `cd ~/feather-os-cpp` moves into the Feather folder.
 - `sudo` runs a command as administrator. `bash` runs the script that follows.
 - `--check` only looks: it refreshes apt's package list, then says whether this computer can take Feather. It installs nothing.
-- Without `--check` it installs.
+- Without `--check` it installs, including the four app packages.
+- `reboot` restarts the computer.
 
 If the check prints **Error** or **WARNING**, stop there and keep the text.
 
-If you already installed the first version, or an earlier C++ version, use the same child name. The installer puts this version in its place. Progress and class videos move to their new folders by themselves (see **Where things are kept**).
+If you already have an earlier version, use the same child name. The installer puts this version in its place. **Use the installer for 3.0.0, not Settings > Update:** the updater in older versions does not install the app packages or the YouTube downloader.
 
 The installer may ask:
 
 1. A name for the child's account.
 2. **Allow one library?** antiX blocks every package with "systemd" in its name, and Feather needs `libsystemd0`. It is only a library: your computer still starts with runit. Answer `y`, or nothing is installed.
 3. A password for a new child account, and a parent password of 10 characters or more.
-4. **Turn automatic login off?** and **Leave the name box empty?** Answer `y` to both.
+4. **Turn automatic login off?** Answer `y`, so the login screen asks for a password.
+5. **Turn ConnMan on?** Only if no network service is running. Answer `y` to use Wi-Fi from Feather.
 
-Before it touches any account, the installer checks that every program runs and every screen loads on your system.
+Before it touches any account, the installer checks that the programs run and the screens load on your system. It also installs Tailscale from tailscale.com if it is missing, and, for YouTube classes, `python3-venv`, `quickjs`, `ffmpeg` and yt-dlp (from PyPI, Python's package site).
+
+## Apps and packages
+
+Learning apps and games live in `apps/`, one folder each: `apps/english`, `apps/arabic`, `apps/typing` and `apps/games/puzzles`. Each becomes its own Debian package, installed in `/usr/share/feather-apps`. `install.sh` does this for you, and so does the updater from 3.0.0 on. To build and install them by hand:
+
+```
+cd ~/feather-os-cpp
+bash apps/build.sh
+sudo dpkg -i apps/dist/*.deb
+```
+
+- `bash apps/build.sh` builds one `.deb` file for each app into `apps/dist`. It needs no administrator rights. To put them somewhere else, add the folder after it.
+- `sudo dpkg -i` installs package files as administrator. `-i` means install, and `apps/dist/*.deb` means every `.deb` in that folder.
+
+To see them, or to remove one:
+
+```
+dpkg -l 'feather-app-*'
+sudo dpkg -r feather-app-puzzles
+```
+
+`-l` lists packages whose name matches, and `-r` removes one. Feather notices within half a minute; the child sees the change after logging in again.
 
 ## Connect Tailscale (skip if you did it for the first version)
 
@@ -97,22 +127,41 @@ sudo bash install.sh --build
 
 `--build` installs a compiler and the Qt development files, then compiles on your computer instead of using `bin/`. On a hard disk this takes several minutes and several hundred megabytes of downloads. Use it only if the installer says a ready-made program cannot run.
 
-## Academic, Ilm and Build
+## Learning apps
 
-Learning is three apps: **Academic** (school subjects), **Ilm** (deeni subjects) and **Build** (skills, projects, and the built-in Python and Linux paths). Each has its own look, level and XP. You fill them on the parent dashboard under **Study**: pick the app, then Subjects, Practice, Exams or Progress.
+Six apps keep their own level, XP and streak: **Academic** (school curriculum), **Ilm** (deeni curriculum), **Build** (skills, projects, and the built-in Python and Linux paths), **English**, **Arabic** (from the alphabet, right to left) and **Typing** (with speed and accuracy). The English, Arabic and Typing lessons are starter lessons: read them through before your child relies on them.
 
-- **Notes and checklists:** a topic can hold a note to read (10 XP once) and checklists of study done away from the computer (5 to 50 XP). A checklist pays only after you approve it; your child cannot approve it.
+A day counts for the overall streak when your child studies in any one app. Chores alone do not keep a streak. The streak of each app starts fresh from this version.
 
-## Subjects, classes and exams
+## Curriculum, classes and exams
 
-- **Subjects:** name one inside the app it belongs to. Add chapters to it, then topics to a chapter. A topic holds cards: something to read, a question with choices, or a question to type the answer to. A finished topic gives 15 XP, like the built-in lessons.
-- **Classes:** a topic can have a video. Upload it from the dashboard (up to 4 GB), or copy it to the computer with `sudo cp class.mp4 /featherOS/academic/videos/` and pick it in the topic. `sudo` runs the command as administrator and `cp` copies the file into that folder. Use `ilm` or `build` in place of `academic` for those apps.
-- **What counts as watched:** only the parts that really played. Skipping ahead, pausing or leaving the window open does not count. A few seconds lost at the ends are allowed (5% of a long video). The dashboard shows how much was watched and how long the player was open.
-- **Exams:** write the questions, then set a time limit and how many tries. The child sees no right or wrong until the end. You see the score, the time taken and each answer. A first try gives up to 30 XP, and 2 silver coins at 80% or more.
+On the dashboard under **Curriculum**, pick the app. A curriculum holds modules, a module holds chapters, and a chapter can hold topics. A class, note, question cards or checklist can sit on a topic or straight on the chapter (**Chapter lessons**). What you made before is kept, inside a module named "Module 1".
 
-## The home screen and Settings
+- **Locks:** lock a module or chapter, or press **Lock what is next** to lock everything after where your child is. Everything starts unlocked. Progress is kept, and a goal that needs something locked shows a warning.
+- **Cards:** something to read, a question with choices, or a question to type the answer to. A finished topic gives 15 XP.
+- **Notes and checklists:** a note gives 10 XP once. A checklist of study away from the computer gives 5 to 50 XP after you approve it.
+- **Video classes:** upload a video (up to 4 GB), or copy it with `sudo cp class.mp4 /featherOS/academic/videos/` and pick it in the topic. `sudo` runs the command as administrator and `cp` copies the file into that folder. Use `ilm` or `build` for those apps.
+- **What counts as watched:** only the parts that really played. A few seconds lost at the ends are allowed.
+- **Exams:** set the questions, a time limit and how many tries. You see the score, time and each answer.
 
-The home screen scrolls. The first view has the lesson path as a constellation, today's rings, screen time, now playing and the week. Below are quests, all the apps, today's screen time with the apps used and the last 7 days, and the progress in each subject. The **Settings** app holds Wi-Fi, Bluetooth, sound, display, wallpaper, full screen and power. Screen time, bedtime, stopped apps and the other rules stay on your dashboard, behind your password.
+## YouTube classes
+
+In a topic, choose **Add a YouTube link**. Your child sees a **Download** button on that class and can fetch only that video; they never type an address. Feather's own service downloads it with yt-dlp, as an account that can do nothing else. **Past class links** keeps the list.
+
+YouTube changes often, so before a download Feather renews yt-dlp if it is more than three days old. YouTube's terms allow downloading only where YouTube or the video's owner permits it. No real YouTube download has been tried yet.
+
+## Rewards, quests and goals
+
+- **Quests:** three daily, three weekly and two monthly ones run at a time, picked from a list you can edit under **Rewards**. Finishing them gives coins and XP.
+- **Rank, badges and streaks:** the weekly rank only goes up, badges have endless levels, and a full week earns a streak freeze.
+- **Goals:** under **Goals**, choose a percentage, a module or some lessons, a last day, and a reward: coins, XP, screen time, game time or your own words. Feather gives it once. A missed day just ends the goal; nothing is taken away.
+- **Time and coins:** **Home** has buttons to add or take away screen time, game time and coins.
+
+## The desktop
+
+The shelf holds the launcher, the apps, the desks and the status area. Press the status area for quick settings: Wi-Fi, Bluetooth, sound, brightness, full screen and power. Press the date for the calendar. Windows have minimize, maximize and close at the top right. **Settings** has the rest. Screen time, bedtime, stopped apps and the other rules stay on your dashboard.
+
+**Screenshots:** press Print Screen or `Super+Shift+S`. Pictures are saved in Pictures, Screenshots, which Files shows.
 
 ## Wi-Fi
 
@@ -153,7 +202,7 @@ The keyboard's volume up, down and mute keys and brightness up and down keys wor
 
 ## Seeing what your child does
 
-Under **Now > Monitor** on the dashboard:
+Under **Home > Monitor** on the dashboard:
 
 - **Network activity:** which program or game contacted which site, when, and how much data, including through VPNs. Alerts for VPNs, proxies, Tor, encrypted name lookups, another DNS server, network tunnels and programs the child copied. You can save the log as a spreadsheet.
 - **Performance and programs:** processor, memory, disk and running programs now, and every program that ran, for how long, by day and time.
@@ -232,33 +281,33 @@ If a listed disk is missing at a later start, Feather writes nothing in its plac
 
 Install Feather there the same way. Then copy from the old computer:
 
-- **Progress, coins, subjects, exams and rules:** on the old computer press **Back up now** (Now > Backups), then copy the newest file in `/var/lib/featherOS/backups/` into the same folder on the new one and restore it on the dashboard.
+- **Progress, coins, curriculum, exams and rules:** on the old computer press **Back up now** (Home > Backups), then copy the newest file in `/var/lib/featherOS/backups/` into the same folder on the new one and restore it on the dashboard.
 - **Class videos:** copy the `/featherOS` folder.
 
 A backup does **not** hold class videos, the child's own files, the monitor history, the update key and token (run `sudo feather-update setup` again), Tailscale (run `sudo tailscale up`), or passwords and accounts. Feather finds the screen size, battery, backlight, sound and network at each start, so nothing is tied to one model.
 
 ## Plan
 
-**Settings > Advanced > Plan** lists what may come later (WhatsApp, Viber, separate packages, an own app list, separate-monitor brightness, a locked Firefox). Edit `/usr/share/feather/data/plan.json` to change it.
+**Settings > Advanced > Plan** lists what may come later. Edit `/usr/share/feather/data/plan.json` to change it.
 
 ## The parent dashboard
 
-It is laid out like a phone app, with five tabs: **Now** (screen time, what is waiting for you, lock, message, monitor, games, updates, backups), **Rules**, **Study**, **Rewards** and **Progress**. It follows your phone's light or dark setting; the button at the top of Now changes that and your password.
+Six pages: **Home** (screen time, game time, coins, streaks, what waits for you, lock, message, monitor, games, updates, backups), **Curriculum**, **Goals**, **Rewards**, **Progress** and **Rules**. On a computer they are in a sidebar; on a phone, along the bottom. It follows the light or dark setting of your device; the button at the top of Home changes that and your password.
 
 ## Screen time and how it is counted
 
-The root service counts, not the desktop. It watches every process of the child's account, so a program started from the terminal, a file or a script is counted the same as one started from the dock. Sleep is not counted.
+The root service counts, not the desktop. It watches every process of the child's account, so a program started from the terminal, a file or a script is counted the same as one started from the shelf. Sleep is not counted.
 
 - A lock or break freezes every other program of the child until it ends.
 - A program the child copied, downloaded or built is stopped (**Rules > Only installed programs**, on by default).
 - A game opens only from **Games**, so its time is counted.
 - If the Feather bars are gone or frozen for a minute, the session ends.
 - Warnings appear above any window 5 minutes and 1 minute before the lock.
-- **Now > Everything opened today** lists each app and when it was opened.
+- **Home > Everything opened today** lists each app and when it was opened.
 
 ## Games
 
-Install and allow games under **Now > Games**, or install them yourself with `sudo apt-get install NAME` (`sudo` runs it as administrator, `apt-get install` installs the package `NAME`). Mark each one Puzzle or Action; an unmarked game does not run.
+Install and allow games under **Home > Games**, or install them yourself with `sudo apt-get install NAME` (`sudo` runs it as administrator, `apt-get install` installs the package `NAME`). Mark each one Puzzle or Action; an unmarked game does not run.
 
 - A **puzzle** game opens in a window.
 - An **action** game closes Feather to free memory, warns two minutes before the time ends, then closes the game and brings Feather back. `Super+Esc` ends a game early.
@@ -266,7 +315,7 @@ Install and allow games under **Now > Games**, or install them yourself with `su
 
 ## Updates from your private GitHub repository
 
-The computer looks once a day, downloads a newer release and waits. Your child installs it with **Settings > Update**; you can do it, stop the child from doing it, turn on installing by itself, or go back a version, under **Now > Software Update**. A release is installed only if it is signed with your key, and if the new version does not start, the old one comes back.
+The computer looks once a day, downloads a newer release and waits. Your child installs it with **Settings > Update**; you can do it, stop the child from doing it, turn on installing by itself, or go back a version, under **Home > Software Update**. A release is installed only if it is signed with your key, and if the new version does not start, the old one comes back.
 
 **Once, on your own computer:**
 
@@ -291,38 +340,22 @@ It asks for the repository as `owner/name`, the token (hidden while you paste) a
 **For each new version, on your own computer**, inside your copy of the repository (needs `gh`, signed in with `gh auth login`):
 
 ```
-bash tools/publish.sh 2.3.0 "What changed"
+bash tools/publish.sh 3.0.1 "What changed"
 ```
 
-It builds the programs (this needs Linux with the same Qt development files as `--build`), packs the folder, signs it and makes the GitHub release `v2.3.0`. If you changed nothing under `src/`, or are on a Mac or Windows, put `AS_IS=1` in front to publish the programs already in `bin/`. Without `gh`, it prints which two files to attach on github.com.
+It builds the programs (this needs Linux with the same Qt development files as `--build`), packs the folder, signs it and makes the GitHub release `v3.0.1`. If you changed nothing under `src/`, or are on a Mac or Windows, put `AS_IS=1` in front to publish the programs already in `bin/`. Without `gh`, it prints which two files to attach on github.com.
 
 Other commands on the child's computer: `sudo feather-update check`, `install`, `rollback` or `status`. An update changes Feather only. One that needs new system packages or services is refused, and you run `sudo bash install.sh` for it.
 
 ## Backups
 
-Progress, coins, subjects, exams and rules are saved every day and before each update (14 daily ones are kept). Restore one under **Now > Backups**. Class videos, the child's own files and the monitor history are not in them.
+Progress, coins, curriculum, exams and rules are saved every day and before each update (14 daily ones are kept). Restore one under **Home > Backups**. Class videos, the child's own files and the monitor history are not in them.
 
-## The frame
+## Keys
 
-A thin border runs along the top, left and bottom, with the bar on the right, all in one piece. The dock rises out of the bottom edge and the island hangs from the top one. Pop-ups and search grow out of the border, joined by curves. The bar shows a struck-through Wi-Fi mark when no Wi-Fi is joined. Rest the pointer on the left edge and the volume and brightness sliders come out of the border.
+`Super+Space` launcher, `Super+L` lock, `Super+F` full screen, `Super+Enter` terminal, `Super+1` to `Super+4` desks, Print Screen or `Super+Shift+S` screenshot, `Super+Shift+E` log out. `Super` is the Windows key.
 
-**The island** has four tabs: Today, Notifications, Music (songs in the Music folder) and Laptop (processor, memory, storage and battery).
-
-**Windows.** Feather's own apps and the Browser have their own title bar with round red, yellow and green buttons. The green button, a double press on the title bar, or `Super+Up` fills the screen: the window goes under the island, the dock and the three borders go away, the island shows the app's name, and the dock comes back while the pointer is at the bottom edge. Terminal, video classes and games still use the window manager's title bar, whose buttons can only be drawn with hard edges.
-
-**Full screen** is a switch in the display pop-up and in Settings (or `Super+F`): the border goes, the four corners stay round, the bar and the island stay, and the dock waits at the bottom edge until the pointer touches it.
-
-## What moves
-
-Pop-ups grow out of the right bar and glide from one icon to the next. The dock grows into the search panel. App windows fade in and out, the workspace marker stretches to the next one, the island grows out of the top edge, and the home cards rise in after a break or lock. Lessons, arena and reward pages slide in.
-
-If it feels slow on your computer, the window fade is the first thing to turn off: set `fading = false;` in `/usr/share/feather/config/picom.conf`, then log out and in.
-
-## Using it
-
-The shortcuts work as in the first version: `Super+Space` search, `Super+L` take a break, `Super+F` full screen, `Super+Enter` terminal, `Super+1` to `Super+4` workspaces, `Super+Shift+E` log out. Lesson rules and prices are the same.
-
-To remove Feather: `sudo bash uninstall.sh`. Add `--purge` to also delete XP, coins, the monitor history and the parent password. Lesson files in `/featherOS` stay.
+To remove Feather: `sudo bash uninstall.sh`. It also removes the app packages and the YouTube downloader. Add `--purge` to also delete XP, coins, the monitor history and the parent password. Lesson files in `/featherOS` stay.
 
 ## If something is wrong
 
@@ -354,14 +387,9 @@ sudo cat /home/NAME/.cache/feather.log
 
 All on a test computer in the cloud, not on yours.
 
-- **Code check:** the whole code was read for bugs and built with extra warnings and memory checkers. Fixed, among others: deeply nested requests or a flood of connections could stop the rules service or the dashboard; the effects program was never detected, which cost processor time all day; a clock set back paused saving; spare log files could grow without limit.
-- **Game rules:** the old and new rules services played the same long game and gave the same answer at all 237 steps.
-- **Upgrade:** progress and classes from the old folders were moved, also from another disk; uploads, a missing lesson disk and the child's permissions behaved as described above.
-- **Monitor:** stand-in websites, proxy, VPN, custom DNS and tunnel were all flagged; the child's account could neither stop nor read it. Cost measured: about 0.02% of a processor core when quiet, 0.4 seconds of processor time for 280 MB of small packets, 2 to 3 MB of memory.
-- **Load while idle:** the desktop used about 0.3% of a processor core, with or without the effects program. Files open added about 5 MB, the Plan page about 2 MB.
-- **Screens:** every screen in dark and white, at 1024x600, 1366x768 and 1920x1080, and the dashboard at phone and computer widths.
-- **Keys:** with a stand-in sound server and backlight, not real keys.
-- **antiX 26:** this version installed on a copy of the official full image and started its services there, moved old progress, made `/featherOS`, and the recorder ran. The fonts, the effects program, the window manager, the web engine and Qt's screen files were stand-ins, so the Browser was not tried.
-- **Updates and games:** tested earlier against a stand-in GitHub and two stand-in games, never against github.com or a real game.
+- **Rules:** the old and new rules services played the same long game and gave the same answer at all 237 steps. Separate tests cover streaks, quests, goals, locks and 120 days of puzzles.
+- **Screens:** the desktop, apps and dashboard at computer and phone sizes.
+- **YouTube:** the whole path from link to downloaded class, with a stand-in downloader.
+- **Installer:** run on a copy of the antiX 26 image, where it installed Feather and the four app packages, then removed them. The web engine there was a stand-in, so the Browser was left out of that check, and the YouTube downloader could not be set up there.
 
-**Not tested:** your computer and its graphics chip (so how smooth motion feels is unknown), real volume and brightness keys, real package downloads on antiX (including `mpv`, `mupdf` and `fonts-beng`), playing a video, the Browser on antiX, `--build` on antiX, installing over the first version, removing this version, a real Tailscale connection, Wi-Fi, Bluetooth, sleep, a real second disk on `/featherOS`, and installing a game with apt from the dashboard.
+**Not tested:** your computer and its graphics chip, the new login screen there, a real YouTube download, real package downloads on antiX, the Browser on antiX, real volume and brightness keys, Wi-Fi, Bluetooth, sleep, and updating from a real GitHub release.

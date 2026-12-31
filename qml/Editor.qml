@@ -34,7 +34,7 @@ Rectangle {
             persistentSelection: true
             activeFocusOnTab: true
             textFormat: TextEdit.PlainText
-            font.family: e.mono ? "Geist Mono" : "Geist"
+            font.family: e.mono ? "Geist Mono" : "Roboto"
             font.pixelSize: 14
             renderType: Text.NativeRendering
             onCursorRectangleChanged: f.follow(cursorRectangle)

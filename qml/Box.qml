@@ -1,4 +1,4 @@
-// A block inside the island or a pop-up: raised surface, 18 px corners.
+// A block on a raised surface.
 import QtQuick
 import "."
 

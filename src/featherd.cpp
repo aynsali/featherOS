@@ -18,6 +18,8 @@
 #include <regex>
 #include <sys/file.h>
 #include <atomic>
+#include <crypt.h>
+#include <shadow.h>
 #include <thread>
 
 static std::string ETC, VAR, RUN, SHELL_PATH, SHARE, UPDATER;
@@ -43,7 +45,7 @@ static json newState() {
                           {"allowed_sites", SITES}, {"blocked", BROWSERS}, {"games", GAMES}, {"only_installed", true}, {"game_minutes", 0}}},
             {"lock", {{"manual", false}, {"note", ""}}}, {"today", newDay()}, {"days", o}, {"xp", 0}, {"wallet", {{"g", 0}, {"s", 0}, {"b", 0}}},
             {"ready", json::array()}, {"owned", o}, {"skin", "gold"}, {"accent", ""}, {"wall", "forest"}, {"mode", "dark"}, {"done", o}, {"step", o},
-            {"streak", {{"count", 0}, {"last", ""}}}, {"quests", json::array()}, {"requests", json::array()}, {"items", json::array()},
+            {"streak", {{"count", 0}, {"last", ""}}}, {"streaks", o}, {"quests", json::array()}, {"requests", json::array()}, {"items", json::array()},
             {"messages", json::array()}, {"events", json::array()}, {"override_until", 0.0}, {"game_until", 0.0}, {"stars", o}, {"run", o},
             {"combo", 0}, {"stats", {{"correct", 0}, {"flawless", 0}, {"daily_wins", 0}}}, {"bosses", o}, {"trials", o}, {"badges", o}, {"battle", nullptr},
             {"subjects", json::array()}, {"exams", json::array()}, {"results", json::array()}, {"watch", o}, {"taken", o}, {"sitting", nullptr}, {"checks", o}, {"notes_read", o}, {"credit", o},
@@ -107,6 +109,7 @@ static void prepend(json &list, const json &item, size_t keep) {
 
 #include "study.hpp"
 #include "apps.hpp"
+#include "quests.hpp"
 #include "enforce.hpp"
 
 struct Feather : Watch {
@@ -179,6 +182,8 @@ struct Feather : Watch {
         fresh.update(saved);
         fresh["settings"] = settings;
         for (const char *k : {"today", "lock", "override_until", "game_until", "game_left", "game_tags", "update_auto", "update_child", "update_told"}) fresh[k] = s[k];
+        for (const char *k : {"plan", "plan_rev", "goals", "screen_owed", "locks"})   // what the parent set stays
+            if (s.contains(k)) fresh[k] = s[k];
         fresh["battle"] = nullptr;
         fresh["sitting"] = nullptr;
         s = fresh;
@@ -247,6 +252,43 @@ struct Feather : Watch {
         prepend(s["messages"], {{"id", randomHex(4)}, {"at", (long)nowSec()}, {"text", text}, {"kind", kind}, {"read", false}}, 30);
     }
 
+    // ---------- a YouTube class, fetched by the download account ----------
+    void download(const std::string &id) {
+        if (closed(id)) throw Refused{"Your parent has locked this for now."};
+        const std::string dir = testMode() ? envOr("FEATHER_YTDLP_DIR", (VAR + "/ytdlp").c_str()) : "/var/lib/feather-ytdlp";
+        static passwd account;
+        static bool have = false;
+        if (const passwd *p = testMode() ? nullptr : getpwnam("feather-dl")) { account = *p; have = true; }
+        if (!testMode() && !have) throw Refused{"The downloader is not set up on this computer. Ask your parent to run the installer again."};
+        const std::string tool = testMode() ? envOr("FEATHER_YTDLP", (dir + "/venv/bin/yt-dlp").c_str()) : dir + "/venv/bin/yt-dlp";
+        const auto job = downloadStart(id);
+        const passwd *as = testMode() ? nullptr : &account;
+        std::thread([this, id, job, dir, tool, as] {
+            yt::Result got;
+            try {
+                mkdir(dir.c_str(), 0755);
+                if (!testMode()) yt::renew(dir, as);
+                if (access(tool.c_str(), X_OK) != 0) got.error = "The downloader could not be installed. Is the internet working?";
+                else got = yt::fetch(tool, dir, as, job.first, [this](int percent) {
+                    std::lock_guard<std::recursive_mutex> g(lock);
+                    downloaded = percent;
+                });
+            } catch (const std::exception &e) {
+                got.error = e.what();
+            }
+            std::lock_guard<std::recursive_mutex> g(lock);
+            try {
+                downloadDone(id, job.second, got);
+                save(true);
+            } catch (const std::exception &e) {
+                downloading.clear();
+                std::cerr << "download failed: " << e.what() << std::endl;
+            } catch (const Refused &e) {
+                downloading.clear();
+            }
+        }).detach();
+    }
+
     // ---------- password ----------
     void checkPassword(const std::string &password, const std::string &where) {
         // counted per place, so wrong guesses at the computer cannot lock the parent out of the dashboard
@@ -303,13 +345,23 @@ struct Feather : Watch {
         s["ready_day"] = dayString();
         json &streak = s["streak"];
         std::string yesterday = dayString(1);
-        if (streak["count"].get<int>() && streak["last"].get<std::string>() < yesterday) {
+        bool shielded = false;
+        std::string missedFrom = streak["last"].get<std::string>();
+        if (streak["count"].get<int>() && missedFrom < yesterday) {
             if (num(s["owned"], "shield") > 0) {
                 s["owned"]["shield"] = num(s["owned"], "shield") - 1;
                 streak["last"] = yesterday;
+                shielded = true;
                 log("A streak shield kept the streak");
             } else
                 streak["count"] = 0;
+        }
+        // an app's own streak ends the same way; a shield also saves those that were still going that day
+        for (auto &[app, own] : s["streaks"].items()) {
+            std::string last = own["last"];
+            if (!own["count"].get<int>() || last >= yesterday) continue;
+            if (shielded && last >= missedFrom) own["last"] = yesterday;
+            else own["count"] = 0;
         }
         dirty = true;
     }
@@ -332,16 +384,19 @@ struct Feather : Watch {
         expireExam();
         for (auto &les : all) {
             std::string id = les["id"], track = les["track"];
-            bool done = s["done"].contains(id), locked = !done && openNext.count(track);
-            if (!done) openNext.insert(track);
+            const bool shut = closed(id);
+            bool done = s["done"].contains(id), locked = shut || (!done && openNext.count(track));
+            if (!done && !shut) openNext.insert(track);
             json row = {{"id", id}, {"track", track}, {"title", les["title"]}, {"xp", les["xp"]}, {"mins", les["mins"]},
                         {"done", done}, {"locked", locked}, {"stars", num(s["stars"], id)}};
+            if (shut) row["closed"] = true;
             if (les.contains("subject"))
                 for (const char *k : {"subject", "kind", "chapter", "video"}) row[k] = les[k];
+            if (les.contains("app")) row["app"] = les["app"];
             row["cards"] = les["cards"].size();
             list.push_back(row);
         }
-        json daily = dailyQuests(), requests = json::array(), events = json::array(), badges = json::array();
+        json requests = json::array(), events = json::array(), badges = json::array();
         for (size_t i = 0; i < s["requests"].size() && i < 20; ++i) requests.push_back(s["requests"][i]);
         for (size_t i = 0; i < s["events"].size() && i < 60; ++i) events.push_back(s["events"][i]);
         for (auto &b : CONTENT["badges"])
@@ -349,15 +404,18 @@ struct Feather : Watch {
         json &t = today();
         json v = {{"xp", xp}, {"level", lv}, {"rank", CONTENT["ranks"][rank]}, {"rank_i", rank}, {"xp_from", xpAt(lv)},
                   {"xp_to", xpAt(std::min(MAXLV, lv + 1))}, {"wallet", s["wallet"]}, {"ready", s["ready"]}, {"owned", s["owned"]},
-                  {"skin", s["skin"]}, {"accent", s["accent"]}, {"wall", s["wall"]}, {"mode", s["mode"]}, {"streak", s["streak"]["count"]}, {"lessons", list},
+                  {"skin", s["skin"]}, {"accent", s["accent"]}, {"wall", s["wall"]}, {"mode", s["mode"]}, {"streak", s["streak"]["count"]}, {"streak_today", s["streak"]["last"] == t["date"]},
+                  {"lessons", list},
                   {"quests", s["quests"]}, {"requests", requests}, {"items", items()}, {"messages", s["messages"]}, {"events", events},
                   {"settings", s["settings"]}, {"used", (int)t["used"].get<double>()}, {"limit", limitSeconds()}, {"today_xp", t["xp"]},
                   {"today_lessons", t["lessons"]}, {"read", t["read"]}, {"goal_xp", GOAL_XP}, {"apps", t["apps"]}, {"hours", t.value("hours", json::object())}, {"days", s["days"]},
                   {"lock", lockReason()}, {"lock_note", s["lock"]["note"]}, {"parent_online", nowSec() - webSeen < 30},
-                  {"game_left", (int)gameLeft()}, {"game_running", game ? game->name : ""}, {"daily_quests", daily},
-                  {"big_chest", t.value("big_chest", false)}, {"mult", multiplier()}, {"arena", arena()}, {"badges", badges}};
+                  {"game_left", (int)gameLeft()}, {"game_running", game ? game->name : ""},
+                  {"mult", multiplier()}, {"day", t["date"]}, {"puzzles", t.value("puzzles", json::object())}, {"arena", arena()}, {"badges", badges}};
         studyView(v, parent);
         v["learn"] = studyApps();
+        for (auto &app : appIds()) v["streaks"][app] = streakOf(app);
+        boardView(v, parent);
         v["update"] = updateView(parent);
         v["launches"] = t.value("launches", json::array());
         json shelf = json::array();
@@ -443,6 +501,11 @@ struct Feather : Watch {
             return checkSend(str(a, "id"));
         }
         if (op == "lesson") return lessonOpen(str(a, "id"));
+        if (op == "class_download") {
+            if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            download(str(a, "id"));
+            return true;
+        }
         if (op == "class_open" || op == "class_report") {
             // only the desktop itself may say what was watched
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
@@ -470,10 +533,10 @@ struct Feather : Watch {
         if (op == "trial_start") return trialOpen(str(a, "id"));
         if (op == "trial_check") return trialCheck(str(a, "id"), str(a, "key"), a.value("outputs", json()));
         if (op == "code_ok") {
-            todayCount("code");
+            tally("build", "programs", 1, "day");
             if (!today()["code"].get<bool>()) {
                 today()["code"] = true;
-                award(10, "First working program today");
+                award(10, "First working program today", "build");
                 return {{"gained", 10}};
             }
             return {{"gained", 0}};
@@ -483,8 +546,8 @@ struct Feather : Watch {
             if (today()["read"].get<bool>()) return {{"gained", 0}};
             if (readingAt == 0 || nowSec() - readingAt < (testMode() ? 1 : 60)) throw Refused{"Take your time. Read for at least a minute."};
             today()["read"] = true;
-            todayCount("read");
-            award(10, "Daily reading");
+            tally("ilm", "reading", 1, "day");
+            award(10, "Daily reading", "ilm");
             return {{"gained", 10}};
         }
         if (op == "claim") {
@@ -513,6 +576,10 @@ struct Feather : Watch {
             return true;
         }
         if (op == "buy") return buy(str(a, "item"));
+        if (op == "puzzle_solved") {   // the puzzle screens are part of the desktop; each puzzle pays once a day
+            if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return puzzleSolved(str(a, "puzzle"), integer(a, "seconds", 0));
+        }
         if (op == "quest_done") {
             for (auto &q : s["quests"])
                 if (q["id"] == str(a, "id") && q["status"] == "open") {
@@ -551,6 +618,26 @@ struct Feather : Watch {
             for (auto &m : s["messages"]) m["read"] = true;
             dirty = true;
             return true;
+        }
+        if (op == "child_unlock") {   // coming back from a break: the child's own password, checked the way the login does
+            if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            passwd *kid = getpwuid(childUid);
+            const spwd *sp = kid ? getspnam(kid->pw_name) : nullptr;
+            const char *want = sp ? sp->sp_pwdp : nullptr;
+            if (!want || !*want || *want == '!' || *want == '*') return {{"open", true}};   // no password to ask for
+            const std::string password = str(a, "password");
+            if (password.empty()) return {{"open", false}};
+            const double until = blockedUntil["child"];
+            if (nowSec() < until) throw Refused{"Too many wrong tries. Wait " + S((int)(until - nowSec() + 1)) + " seconds."};
+            auto data = std::make_unique<crypt_data>();
+            const char *got = crypt_r(cut(password, 500).c_str(), want, data.get());
+            const size_t n = strlen(want);
+            if (!got || strlen(got) != n || CRYPTO_memcmp(got, want, n) != 0) {
+                if (++fails["child"] >= 5) { fails["child"] = 0; blockedUntil["child"] = nowSec() + 60; }
+                throw Refused{"That password is not right."};
+            }
+            fails["child"] = 0;
+            return {{"open", true}};
         }
         if (op == "parent_here") {
             // only the lock screen asks, so no script can lock the parent out by guessing wrong on purpose
@@ -592,6 +679,7 @@ struct Feather : Watch {
         std::string need = it->value("need", "");
         if (!need.empty() && !s["bosses"].contains(need)) throw Refused{"Beat the " + (*find(bosses(), need))["title"].get<std::string>() + " first."};
         if ((kind == "heart" || kind == "clock") && num(s["owned"], kind) >= 3) throw Refused{"You can hold three at most."};
+        if (kind == "shield" && num(s["owned"], kind) >= 2) throw Refused{"You can keep two streak freezes at a time."};
         for (auto &[k, v] : cost.items())
             if (s["wallet"][k].get<int>() < v.get<int>()) throw Refused{"Not enough coins yet."};
         bool asks = kind == "time" || kind == "family" || kind == "custom";
@@ -745,7 +833,7 @@ struct Feather : Watch {
             return view(true);
         }
         made.clear();
-        if (parentStudy(op, a) || parentApps(op, a)) {
+        if (parentStudy(op, a) || parentApps(op, a) || planOp(op, a) || goalOp(op, a) || lockOp(op, a)) {
             save(true);
             json v = view(true);
             if (!made.empty()) v["made"] = made;
@@ -785,6 +873,37 @@ struct Feather : Watch {
             int minutes = (int)std::max(5L, std::min(240L, integer(a, "minutes", 15)));
             grant(minutes, "Parent");
             message("Your parent added " + S(minutes) + " minutes.", "info");
+        } else if (op == "adjust") {   // the parent adds or takes away screen time, game time or coins; it counts at once
+            const std::string what = str(a, "what");
+            const long amount = std::max(-999L, std::min(999L, integer(a, "amount", 0)));
+            if (!amount) throw Refused{"Say how much to add or take away."};
+            const std::string signedWord = amount > 0 ? "added " + S((int)amount) : "took away " + S((int)-amount);
+            std::string unit;
+            if (what == "screen") {
+                unit = " minutes of screen time";
+                json &t = today();
+                if (amount > 0) grant((int)std::min(240L, amount), "Parent");
+                else {   // never below nothing for the day
+                    const int base = limitSeconds() - t["bonus"].get<int>();
+                    t["bonus"] = std::max(-base, t["bonus"].get<int>() + (int)amount * 60);
+                }
+            } else if (what == "game") {
+                unit = " minutes of game time";
+                if (amount > 0) s["game_left"] = s["game_left"].get<double>() + std::min(240L, amount) * 60;
+                else {   // bought time goes first, then today's free play
+                    double take = -amount * 60.0, bought = std::min(take, std::max(0.0, s["game_left"].get<double>()));
+                    s["game_left"] = s["game_left"].get<double>() - bought;
+                    const double free = std::min(take - bought, freeLeft());
+                    if (free > 0) today()["free_used"] = today().value("free_used", 0.0) + free;
+                }
+            } else if (what == "g" || what == "s" || what == "b") {
+                unit = what == "g" ? " gold coins" : what == "s" ? " silver coins" : " bronze coins";
+                s["wallet"][what] = std::max(0L, std::min(99999L, s["wallet"][what].get<long>() + amount));
+            } else
+                throw Refused{"Pick screen time, game time or a coin."};
+            if (!(what == "screen" && amount > 0)) log("Parent " + signedWord + unit);   // grant() has its own line
+            message("Your parent " + signedWord + unit + ".", "info");
+            dirty = true;
         } else if (op == "message") {
             std::string text = cut(trim(str(a, "text")), 300);
             if (text.empty()) throw Refused{"Write a message first."};
@@ -964,6 +1083,34 @@ struct Feather : Watch {
         return std::max(0.0, s["settings"]["game_minutes"].get<int>() * 60.0 - today().value("free_used", 0.0));
     }
     double gameLeft() { return freeLeft() + std::max(0.0, s["game_left"].get<double>()); }
+    bool puzzleOpen(const std::string &app) const {
+        for (auto &p : catalog().packages)
+            if (p.type == "game" && p.name == app) return true;
+        return false;
+    }
+    json puzzleSolved(const std::string &puzzle, long seconds) {
+        bool known = false;
+        for (auto &p : catalog().packages) known |= p.type == "game";
+        if (!known || !std::regex_match(puzzle, std::regex("[a-z]{3,16}"))) throw Refused{"No such puzzle."};
+        json &done = today()["puzzles"];
+        if (!done.is_object()) done = json::object();
+        if (done.contains(puzzle)) return {{"gained", 0}};
+        if (seconds < 3 || gameLeft() < 1) throw Refused{"That did not count."};
+        done[puzzle] = seconds;
+        chest("Puzzle solved", {{"b", 3}});
+        award(5, "Puzzle solved");
+        save(true);
+        return {{"gained", 5}};
+    }
+    // screen time from a goal: only when it can be used, so bedtime and a parent's lock stay as they are
+    bool screenReward(int minutes) override {
+        if (inBedtime() || s["lock"]["manual"].get<bool>()) return false;
+        json &t = today();
+        const int over = std::max(0, (int)t["used"].get<double>() - limitSeconds());
+        t["bonus"] = t["bonus"].get<int>() + over + minutes * 60;
+        log("A goal reward added " + S(minutes) + " minutes of screen time");
+        return true;
+    }
     void spendGame(double secs) {
         json &t = today();
         t["game_used"] = t.value("game_used", 0.0) + secs;
@@ -1167,6 +1314,10 @@ struct Feather : Watch {
             if (!netServiceUp && !testMode() && netRetries < 3 && sys::reviveConnman()) ++netRetries;
             storage::prepareContent(MEDIA, webUid, webGid);
             storage::moveOldClasses(OLD_MEDIA, MEDIA, [this](const std::string &file) { return folderOfFile(file); });
+            if (packageSignature(appsRoot()) != catalog().signature) {   // an app package was added, removed or updated
+                catalog() = loadCatalog();
+                rebuild();
+            }
         }
         // the steady clock stops while the computer sleeps, so sleep is never counted
         double m = mono(), gap = std::max(0.0, std::min(60.0, m - lastTick));
@@ -1193,6 +1344,7 @@ struct Feather : Watch {
             std::string hour = std::to_string(local.tm_hour);
             t["hours"][hour] = (t["hours"].contains(hour) ? t["hours"][hour].get<double>() : 0.0) + gap;
             std::string app = game ? game->name : beating ? beatApp : "";
+            if (!game && puzzleOpen(app)) spendGame(gap);
             if (!app.empty()) t["apps"][app] = (t["apps"].contains(app) ? t["apps"][app].get<double>() : 0.0) + gap;
             dirty = true;
             double left = secondsToStop();  // screen time or bedtime, whichever comes first

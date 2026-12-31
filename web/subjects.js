@@ -22,13 +22,13 @@ const examPath = e => {
 };
 function classLine(t) {
   if (uploading && uploading.topic === t.id) return "Sending the video, " + uploading.pct + "%";
-  if (!t.video) return "";
+  if (!t.video) return t.link ? "YouTube class not downloaded yet" : "";
   const w = S.watch[t.id];
   return !w ? "Class not started" : w.done ? "Class watched in full" : "Class " + w.percent + "% watched";
 }
 
 function studyPage() {
-  const top = seg("ssub", [["subjects","Subjects"],["exams","Exams"]], sub.study);
+  const top = seg("ssub", [["subjects","Curriculum"],["exams","Exams"]], sub.study);
   if (sub.study === "exams") return top + examsPage();
   if (!S.subjects.length) return top + group(cell({title:"New subject", attr:"data-subject", cls:"tint"})) + foot("Make a subject, add chapters to it, then topics with questions or a video class.");
   return top + S.subjects.map(x => head(esc(x.title), '<span class="tile" style="background:' + KIND_TILE[x.kind][1] + '" title="' + kindName(x.kind) + '">' + icon(KIND_TILE[x.kind][0]) + '</span><button class="pillbtn" data-subject-more="' + x.id + '" aria-label="More for ' + esc(x.title) + '">Edit</button>') +
@@ -36,12 +36,18 @@ function studyPage() {
     x.chapters.map(c => label(esc(c.title)) + group(c.topics.map((t, i) => cell({title:(i + 1) + ". " + esc(t.title),
         sub:[count(t.cards.length, "card"), classLine(t), S.lessons.some(l => l.id === t.id && l.done) ? "finished" : ""].filter(Boolean).join(" · "), attr:'data-topic="' + t.id + '"', chev:true})).join("") +
       cell({title:"Add a topic", attr:'data-tnew="' + c.id + '"', cls:"tint"}) + cell({title:"Remove chapter", attr:'data-cdel="' + c.id + '"', cls:"red"}))).join("") +
-    group(cell({title:"Add a chapter", attr:'data-cadd="' + x.id + '"', cls:"tint"}))).join("");
+    group(cell({title:"Add a chapter", attr:'data-cadd="' + x.id + '"', cls:"tint"}))).join("") + pastLinks();
+}
+// every YouTube class link ever sent, newest first
+function pastLinks() {
+  if (!(S.links || []).length) return "";
+  return head("Past class links") + group(S.links.map(l => '<a class="cell" href="' + esc(l.url) + '" target="_blank" rel="noreferrer noopener"><span class="grow">' + esc(l.title) +
+    '<small>' + esc(l.url) + ' · added ' + when(l.added) + ' · ' + (l.downloaded ? "downloaded " + when(l.downloaded) : "not downloaded") + '</small></span></a>').join(""));
 }
 function examsPage() {
   return (S.subjects.length ? (S.exam_papers.length ? label("Exams") + group(S.exam_papers.map(e => cell({icon:"pen", colour:"#ff9500", title:esc(e.title),
         sub:examPath(e) + " · " + count(e.questions.length, "question") + " · " + (e.minutes ? e.minutes + " min" : "no time limit") + " · " + (e.tries === 1 ? "1 try" : e.tries + " tries"), attr:'data-exam="' + e.id + '"', chev:true})).join("")) : "") +
-      group(cell({title:"New exam", attr:"data-xnew", cls:"tint"})) : empty("Add a subject first.")) +
+      group(cell({title:"New exam", attr:"data-xnew", cls:"tint"})) : empty("Add a curriculum first.")) +
     head("Results") + (S.results.length ? group(S.results.map(r => '<details class="cellbox"><summary class="cell"><span class="grow">' + esc(r.title) + '<small>' + mins(r.seconds) + ' · ' + when(r.at) + '</small></span><span class="value">' + r.score + " of " + r.total + '</span>' + chev() + '</summary>' +
       r.answers.map((a, i) => '<div class="answer ' + (a.ok ? "ok" : "no") + '"><b>' + (i + 1) + ". " + esc(a.q) + '</b><span>' + (a.given ? "Answered: " + esc(a.given) : "Not answered") + (a.ok ? "" : ". Right answer: " + esc(a.right)) + '</span></div>').join("") + '</details>').join("")) : empty("No exam taken yet."));
 }
@@ -78,7 +84,8 @@ function topicSheet(id) {
       if (uploading && uploading.topic === id) klass = group('<div class="pad">Sending the video. Keep this page open.<div class="meter"><i id="up" style="width:' + uploading.pct + '%"></i></div></div>');
       else if (t.video) klass = group(cell({icon:"film", colour:"#ff2d55", title:esc(t.video.name), sub:!w ? "Not started" : w.done ? "Watched in full. It took " + mins(w.took) + "." : "Watched " + w.percent + "% so far, " + mins(w.spent) + " with it open."}) +
         cell({title:"Remove class", attr:"data-classoff", cls:"red"}));
-      else klass = group('<label class="cell tint">Choose a video to send<input type="file" accept="video/*" class="hidden" data-upload></label>' + (files.length ? cell({title:"Use one already on the computer", attr:"data-pick", chev:true}) : ""));
+      else if (t.link) klass = group(cell({icon:"film", colour:"#ff2d55", title:"YouTube class", sub:"Waiting for your child to press Download. " + esc(t.link.url)}) + cell({title:"Remove link", attr:"data-unlink", cls:"red"}));
+      else klass = group('<label class="cell tint">Choose a video to send<input type="file" accept="video/*" class="hidden" data-upload></label>' + cell({title:"Add a YouTube link", attr:"data-link", cls:"tint"}) + (files.length ? cell({title:"Use one already on the computer", attr:"data-pick", chev:true}) : ""));
       return {title:esc(t.title), right:'<button class="barbtn strong" data-close>Done</button>', left:'<span></span>',
         body:label("Questions") + group(cell({icon:"pen", colour:"#0a84ff", title:"Edit cards", value:count(t.cards.length, "card"), attr:"data-edit", chev:true})) +
           label("Video class") + klass + foot("Only the parts that are really played count as watched.") + group(cell({title:"Remove topic", attr:"data-tdel", cls:"center red"}))};
@@ -86,6 +93,9 @@ function topicSheet(id) {
     wire(el) {
       on(el, "[data-edit]", () => { const t = findTopic(id); closeSheet(); openEditor("topic", {id:t.id, title:t.title, cards:t.cards.map(toForm)}); });
       on(el, "[data-tdel]", () => sure("Its class video goes too.", "Remove topic", async () => { if (await act("topic_delete", {id}, "Removed")) closeSheet(); }));
+      on(el, "[data-link]", () => formSheet("YouTube class", "Add", group(field("yl", "Link to one YouTube video", 200)) + foot("Your child gets a Download button on this topic. Only this video is fetched; they can't type or change the address. Use videos you are allowed to keep."),
+        v => act("class_link", {topic:id, url:v("yl").value.trim()}, "Link added")));
+      on(el, "[data-unlink]", async () => { if (await act("class_link", {topic:id, url:""}, "Removed")) drawSheet(true); });
       on(el, "[data-classoff]", () => sure("The video is deleted from the computer.", "Remove class", async () => { if (await act("class_remove", {topic:id}, "Removed")) drawSheet(true); }));
       on(el, "[data-pick]", () => picker("Videos on the computer", (S.class_files || []).map(f => [f, f]), "", async file => { if (await act("class_pick", {topic:id, file}, "Class added")) drawSheet(true); }));
       on(el, "[data-upload]", i => { if (i.files[0]) upload(id, i.files[0]); }, "change");
@@ -107,14 +117,14 @@ function where() {
   const x = S.subjects.find(v => v.id === ed.subject) || {chapters:[]};
   const c = x.chapters.find(v => v.id === ed.chapter) || {topics:[]};
   const row = (name, key, value) => cell({title:name, value:esc(value), attr:'data-where="' + key + '"', chev:true});
-  return group(row("Subject", "subject", x.title || "") + row("Chapter", "chapter", c.title || "Whole subject") + row("Topic", "topic", (c.topics.find(v => v.id === ed.topic) || {}).title || "Whole chapter"));
+  return group(row("Curriculum", "subject", x.title || "") + row("Chapter", "chapter", c.title || "Whole curriculum") + row("Topic", "topic", (c.topics.find(v => v.id === ed.topic) || {}).title || "Whole chapter"));
 }
 function pickWhere(key) {
   read();
   const x = S.subjects.find(v => v.id === ed.subject) || {chapters:[]};
   const c = x.chapters.find(v => v.id === ed.chapter) || {topics:[]};
-  const options = key === "subject" ? S.subjects.map(v => [v.id, v.title]) : key === "chapter" ? [["", "Whole subject"]].concat(x.chapters.map(v => [v.id, v.title])) : [["", "Whole chapter"]].concat(c.topics.map(v => [v.id, v.title]));
-  picker(key[0].toUpperCase() + key.slice(1), options, ed[key], v => {
+  const options = key === "subject" ? S.subjects.map(v => [v.id, v.title]) : key === "chapter" ? [["", "Whole curriculum"]].concat(x.chapters.map(v => [v.id, v.title])) : [["", "Whole chapter"]].concat(c.topics.map(v => [v.id, v.title]));
+  picker(key === "subject" ? "Curriculum" : key[0].toUpperCase() + key.slice(1), options, ed[key], v => {
     if (ed[key] === v) return;
     ed[key] = v;
     if (key === "subject") ed.chapter = "";

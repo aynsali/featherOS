@@ -32,9 +32,16 @@ if [ -n "$LOGIN_CONF" ] && [ -e "$LOGIN_CONF" ]; then
     sed -i '/^# >>> Feather OS/,/^# <<< Feather OS/d' "$LOGIN_CONF"
 fi
 rm -rf /usr/share/feather /usr/share/feather.previous /usr/share/feather.new /usr/share/themes/Feather /var/spool/feather-upload
+rm -rf /usr/share/slimski/themes/feather /usr/local/share/fonts/feather
 rm -f /usr/local/sbin/feather-update /etc/feather/update-token /etc/feather/release.signers /etc/feather/update.json
 rm -f /usr/local/bin/feather-session /usr/local/bin/feather-ctl /usr/local/bin/feather-login /etc/X11/Xsession.d/98feather-session
 rm -f /etc/sudoers.d/zz-feather-child /etc/feather/login-conf /etc/feather/atlogin.orig
+# the learning apps and games, and the YouTube downloader
+for name in $(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'feather-app-*' 2>/dev/null | awk '$1 != "un" {print $2}'); do
+    dpkg --purge "$name" >/dev/null
+done
+rm -rf /var/lib/feather-ytdlp
+id feather-dl >/dev/null 2>&1 && userdel feather-dl 2>/dev/null
 if [ "${1:-}" = --purge ]; then
     rm -rf /var/lib/featherOS /var/lib/feather /var/lib/feather-classes /etc/feather/config.json /etc/feather/child /etc/feather/parent.json /etc/feather/content-dir
 fi

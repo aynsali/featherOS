@@ -14,11 +14,11 @@ Tap {
     property bool last: false
     implicitHeight: sub ? 54 : 44
     ringRadius: 12
-    Rectangle { anchors.fill: parent; anchors.margins: 3; radius: 11; color: cell.selected ? Theme.tint(Theme.accent, Theme.light ? 0.14 : 0.2) : cell.hovered && cell.enabled ? Theme.line : "transparent" }
+    Rectangle { anchors.fill: parent; anchors.margins: 3; radius: height / 2; color: cell.selected ? Theme.tonal : cell.hovered && cell.enabled ? Theme.tint(Theme.text, 0.08) : "transparent" }
     Rectangle {
         visible: cell.icon !== ""
         x: 12; anchors.verticalCenter: parent.verticalCenter
-        width: 28; height: 28; radius: 7
+        width: 28; height: 28; radius: 14
         color: cell.tile
         Gl { anchors.centerIn: parent; size: 16; name: cell.icon || "spark"; color: "#ffffff" }
     }

@@ -14,11 +14,11 @@ Rectangle {
     StudyStyle { id: look; kind: app.kind }
     color: "transparent"
     // the window's lower corners stay round: the colour runs up under the title bar, past the clip
-    Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width; height: parent.height + 30; radius: 30; color: look.bg } }
+    Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width; height: parent.height + 30; radius: 16; color: look.bg } }
 
     // rebuilt only when something in it really changed, so scrolling and typing are never disturbed
     readonly property string text_: JSON.stringify((S.learn || {})[kind] || null)
-    readonly property var info: JSON.parse(text_) || ({subjects: [], xp: 0, level: 1, into: 0, need: 150, count: 0, week: [0, 0, 0, 0, 0, 0, 0]})
+    readonly property var info: JSON.parse(text_) || ({subjects: [], xp: 0, level: 1, into: 0, need: 150, count: 0, week: [0, 0, 0, 0, 0, 0, 0], streak: 0})
     readonly property var title: ({academic: "Academic", ilm: "Ilm", build: "Build"})
     readonly property var exams: (S.exams || []).filter(function (e) { return (e.kind === "deeni" ? "ilm" : e.kind === "extra" ? "build" : "academic") === app.kind })
 
@@ -29,9 +29,9 @@ Rectangle {
             s.chapters.forEach(function (c) {
                 c.topics.forEach(function (t) {
                     var from = {subject: s.title, chapter: c.title, topic: t.title, id: t.id}
-                    function add(type, more) { var o = {type: type, check: "", title: t.title, locked: false, done: false, state: "", word: "", note: ""}; for (var k in from) o[k] = from[k]; for (var m in more) o[m] = more[m]; out.push(o) }
+                    function add(type, more) { var o = {type: type, check: "", title: t.title, locked: false, done: false, state: "", word: "", note: ""}; for (var k in from) o[k] = from[k]; for (var m in more) o[m] = more[m]; if (c.closed) { o.locked = true; if (!o.done) o.word = "Locked" } out.push(o) }
                     if (t.video) add("video", {done: t.video.done, locked: t.video.locked && !t.video.done, note: "Video class",
-                        state: t.video.done ? "done" : "", word: t.video.done ? "Done" : t.video.locked ? "Locked" : t.video.percent > 0 ? t.video.percent + "% watched" : "+15 XP"})
+                        state: t.video.done ? "done" : "", word: t.video.done ? "Done" : t.video.locked ? "Locked" : t.video.link ? "Download" : t.video.percent > 0 ? t.video.percent + "% watched" : "+15 XP"})
                     if (t.note) add("note", {done: t.note.read, note: "Note", state: t.note.read ? "done" : "", word: t.note.read ? "Read" : "+10 XP"})
                     if (t.practice) add("practice", {done: t.practice.done, locked: t.practice.locked, note: "Practice",
                         state: t.practice.done ? "done" : "", word: t.practice.done ? t.practice.stars + " of 3 stars" : t.practice.locked ? "Locked" : "+" + t.practice.xp + " XP"})
@@ -86,7 +86,7 @@ Rectangle {
     function go(v) { view = v; open = null; exam = "" }
 
     readonly property bool wide: width >= 640
-    readonly property var pages: [["today", "Today", "sun"], ["subjects", "Subjects", "book"], ["exams", "Exams", "doc"], ["progress", "Progress", "target"]]
+    readonly property var pages: [["today", "Today", "sun"], ["subjects", "Curriculum", "book"], ["exams", "Exams", "doc"], ["progress", "Progress", "target"]]
 
     // ---------- the sidebar, or a row of tabs in a narrow window ----------
     Rectangle {
@@ -95,7 +95,7 @@ Rectangle {
         width: app.wide ? 176 : 0
         height: parent.height
         color: "transparent"
-        Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width + 30; height: parent.height + 30; radius: 30; color: look.side } }
+        Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width + 30; height: parent.height + 30; radius: 16; color: look.side } }
         Column {
             x: 10; y: 16; width: parent.width - 20
             spacing: 4
@@ -105,7 +105,7 @@ Rectangle {
                     width: parent.width; height: 40; ringRadius: 12
                     readonly property bool here: app.view === modelData[0]
                     onClicked: app.go(modelData[0])
-                    Rectangle { anchors.fill: parent; radius: 12; color: parent.here ? look.accent : parent.hovered ? Theme.line : "transparent" }
+                    Rectangle { anchors.fill: parent; radius: height / 2; color: parent.here ? look.accent : parent.hovered ? Theme.line : "transparent" }
                     Gl { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 16; name: modelData[2]; color: parent.here ? look.ink : Theme.text2 }
                     Label { x: 38; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; size: 14; font.weight: Font.Medium; color: parent.here ? look.ink : Theme.text2 }
                 }
@@ -184,10 +184,10 @@ Rectangle {
                         width: parent.width
                         spacing: 10
                         Repeater {
-                            model: [[S.streak + (S.streak === 1 ? " day" : " days"), "Streak"], [Math.floor(((S.apps || {})[app.title[app.kind]] || 0) / 60) + " min", "Open today"], ["" + app.info.xp, "XP here"]]
+                            model: [[app.info.streak + (app.info.streak === 1 ? " day" : " days"), "Streak here"], [Math.floor(((S.apps || {})[app.title[app.kind]] || 0) / 60) + " min", "Open today"], ["" + app.info.xp, "XP here"]]
                             Rectangle {
                                 width: (parent.width - 20) / 3; height: 62; radius: 16; color: look.card
-                                Label { x: 12; y: 9; size: 18; text: modelData[0]; font.weight: Font.Bold; font.family: app.kind === "ilm" ? "Geist" : look.display }  // Marcellus numbers read as letters
+                                Label { x: 12; y: 9; size: 18; text: modelData[0]; font.weight: Font.Medium }
                                 Muted { x: 12; y: 36; text: modelData[1]; size: 12 }
                             }
                         }
@@ -217,8 +217,8 @@ Rectangle {
             visible: app.view === "subjects" && !app.open
             readonly property var subject: app.info.subjects.filter(function (s) { return s.id === app.subjectId })[0] || app.info.subjects[0] || null
             id: list
-            StudyTitle { st: look; text: "Subjects" }
-            Muted { visible: !list.subject; width: parent.width; text: "No subjects yet. Your parent adds them from the dashboard." }
+            StudyTitle { st: look; text: "Curriculum" }
+            Muted { visible: !list.subject; width: parent.width; text: "Nothing here yet. Your parent adds a curriculum from the dashboard." }
             Flow {
                 width: parent.width
                 spacing: 6
@@ -234,10 +234,23 @@ Rectangle {
                     spacing: 8
                     topPadding: 8
                     readonly property var chapter: modelData
+                    // the module's name stands over its first chapter, with how far the whole module is
+                    Item {
+                        readonly property var all: list.subject.chapters.filter(function (c) { return c.module === chapter.module })
+                        visible: !!chapter.module_title && all[0].id === chapter.id
+                        width: parent.width; height: 30
+                        Label { anchors.bottom: parent.bottom; text: chapter.module_title || ""; size: 13; font.weight: Font.Bold; color: look.accent }
+                        Muted { anchors.right: parent.right; anchors.bottom: parent.bottom; size: 12
+                            text: parent.all.reduce(function (n, c) { return n + c.done }, 0) + " of " + parent.all.reduce(function (n, c) { return n + c.total }, 0) + " in this module" }
+                    }
                     Item {
                         width: parent.width; height: 24
                         StudyTitle { st: look; size: 17; text: chapter.title }
-                        Muted { anchors.right: parent.right; text: chapter.done + " of " + chapter.total }
+                        Row {
+                            anchors.right: parent.right; spacing: 6
+                            Gl { visible: chapter.closed === true; size: 15; name: "lock"; color: Theme.text2 }
+                            Muted { text: chapter.closed ? "Locked by your parent" : chapter.done + " of " + chapter.total; wrapMode: Text.NoWrap }
+                        }
                     }
                     Bar { width: parent.width; fill: look.accent; value: chapter.total ? chapter.done / chapter.total : 0 }
                     Repeater {
@@ -246,7 +259,7 @@ Rectangle {
                             width: parent.width
                             spacing: 6
                             readonly property var t: modelData
-                            Muted { text: t.title; topPadding: 4; font.weight: Font.DemiBold }
+                            Muted { visible: !t.direct; text: t.title; topPadding: 4; font.weight: Font.DemiBold }
                             Repeater {
                                 model: app.things.filter(function (x) { return x.id === t.id })
                                 StudyRow {
@@ -282,8 +295,22 @@ Rectangle {
             Rectangle {
                 visible: one.type === "video" && !!one.t && !!one.t.video
                 width: parent.width; height: Math.min(260, width * 0.42); radius: 20
-                gradient: Gradient { GradientStop { position: 0; color: look.kind === "academic" ? "#27407f" : look.hero1 } GradientStop { position: 1; color: look.kind === "academic" ? "#152449" : look.hero2 } }
+                gradient: Gradient { GradientStop { position: 0; color: look.kind === "academic" ? "#1f3055" : look.hero1 } GradientStop { position: 1; color: look.kind === "academic" ? "#1f3055" : look.hero2 } }
+                ClassDownload {
+                    visible: !!one.t && !!one.t.video && one.t.video.link === true
+                    anchors.centerIn: parent; width: parent.width - 48
+                    topic: app.open ? app.open.topic : ""
+                    busy: visible && one.t.video.busy === true; got: busy ? one.t.video.got : 0
+                    error: visible ? one.t.video.error : ""
+                    ink: "#ffffff"
+                }
+                Label {
+                    visible: !!one.t && !!one.t.video && one.t.video.link !== true && one.t.video.locked === true && !one.t.video.done
+                    anchors.centerIn: parent; width: parent.width - 48; horizontalAlignment: Text.AlignHCenter
+                    text: "Downloaded. Finish the lessons before this one to watch it."; color: "#ffffff"
+                }
                 Tap {
+                    visible: !(one.t && one.t.video && (one.t.video.link === true || (one.t.video.locked === true && !one.t.video.done)))
                     anchors.centerIn: parent; width: 64; height: 64; ringRadius: 32
                     enabled: M.playing === ""
                     onClicked: Theme.act("sys.class", {id: app.open.topic})
@@ -402,7 +429,7 @@ Rectangle {
                     }
                 }
             }
-            StudyTitle { st: look; size: 17; text: "By subject" }
+            StudyTitle { st: look; size: 17; text: "By curriculum" }
             Repeater {
                 model: app.info.subjects
                 Rectangle {

@@ -1,0 +1,600 @@
+[
+ {
+  "id": "en1",
+  "track": "English",
+  "level": 1,
+  "title": "Hello and goodbye",
+  "xp": 15,
+  "mins": 5,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "We say hello in the morning with 'Good morning'. In the afternoon it is 'Good afternoon', and before sleep it is 'Good night'."
+   },
+   {
+    "type": "choice",
+    "q": "It is 8 in the morning. What do you say?",
+    "options": [
+     "Good morning",
+     "Good night",
+     "Good evening"
+    ],
+    "answer": "Good morning"
+   },
+   {
+    "type": "choice",
+    "q": "Someone says 'How are you?' Which answer fits?",
+    "options": [
+     "I am fine, thank you.",
+     "I am ten o'clock.",
+     "It is a table."
+    ],
+    "answer": "I am fine, thank you."
+   },
+   {
+    "type": "type",
+    "q": "Finish the word: Good___ (you say it when you leave)",
+    "answer": "bye"
+   },
+   {
+    "type": "order",
+    "q": "Put the words in order.",
+    "tiles": [
+     "My",
+     "name",
+     "is",
+     "Sara"
+    ],
+    "sep": " ",
+    "answer": "My name is Sara"
+   },
+   {
+    "type": "choice",
+    "q": "Which is a polite way to ask for water?",
+    "options": [
+     "Could I have some water, please?",
+     "Water. Now.",
+     "You water me."
+    ],
+    "answer": "Could I have some water, please?"
+   }
+  ],
+  "chapter": "First words"
+ },
+ {
+  "id": "en2",
+  "track": "English",
+  "level": 1,
+  "title": "A, an and the",
+  "xp": 15,
+  "mins": 6,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Use 'a' before a consonant sound and 'an' before a vowel sound (a, e, i, o, u). Use 'the' for one particular thing.",
+    "code": "a book\nan apple\nthe sun"
+   },
+   {
+    "type": "choice",
+    "q": "Choose: ___ orange",
+    "options": [
+     "an",
+     "a"
+    ],
+    "answer": "an"
+   },
+   {
+    "type": "choice",
+    "q": "Choose: ___ car",
+    "options": [
+     "a",
+     "an"
+    ],
+    "answer": "a"
+   },
+   {
+    "type": "choice",
+    "q": "Choose: ___ moon is bright tonight.",
+    "options": [
+     "The",
+     "A",
+     "An"
+    ],
+    "answer": "The"
+   },
+   {
+    "type": "type",
+    "q": "a or an: ___ elephant",
+    "answer": "an"
+   },
+   {
+    "type": "choice",
+    "q": "'An hour' is right because",
+    "options": [
+     "the h is silent, so it starts with a vowel sound",
+     "h is a vowel",
+     "hour is plural"
+    ],
+    "answer": "the h is silent, so it starts with a vowel sound"
+   }
+  ],
+  "chapter": "First words"
+ },
+ {
+  "id": "en3",
+  "track": "English",
+  "level": 1,
+  "title": "One and many",
+  "xp": 15,
+  "mins": 6,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Most words add -s for more than one. Words ending in s, x, ch or sh add -es. A few change completely.",
+    "code": "cat  cats\nbox  boxes\nchild  children"
+   },
+   {
+    "type": "type",
+    "q": "Plural of 'box'",
+    "answer": "boxes"
+   },
+   {
+    "type": "type",
+    "q": "Plural of 'child'",
+    "answer": "children"
+   },
+   {
+    "type": "choice",
+    "q": "Plural of 'baby'",
+    "options": [
+     "babies",
+     "babys",
+     "babyes"
+    ],
+    "answer": "babies"
+   },
+   {
+    "type": "choice",
+    "q": "Plural of 'foot'",
+    "options": [
+     "feet",
+     "foots",
+     "feets"
+    ],
+    "answer": "feet"
+   },
+   {
+    "type": "type",
+    "q": "Plural of 'watch'",
+    "answer": "watches"
+   }
+  ],
+  "chapter": "First words"
+ },
+ {
+  "id": "en4",
+  "track": "English",
+  "level": 2,
+  "title": "Every day",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "For habits we use the present simple. With he, she or it the verb takes -s.",
+    "code": "I play.\nShe plays.\nThey go.\nHe goes."
+   },
+   {
+    "type": "choice",
+    "q": "She ___ to school by bus.",
+    "options": [
+     "goes",
+     "go",
+     "going"
+    ],
+    "answer": "goes"
+   },
+   {
+    "type": "choice",
+    "q": "We ___ football on Friday.",
+    "options": [
+     "play",
+     "plays",
+     "playing"
+    ],
+    "answer": "play"
+   },
+   {
+    "type": "type",
+    "q": "Fill in: The baby ___ (sleep) a lot.",
+    "answer": "sleeps"
+   },
+   {
+    "type": "order",
+    "q": "Make a question.",
+    "tiles": [
+     "Do",
+     "you",
+     "like",
+     "mangoes"
+    ],
+    "sep": " ",
+    "answer": "Do you like mangoes"
+   },
+   {
+    "type": "choice",
+    "q": "Choose the negative: He ___ like noise.",
+    "options": [
+     "does not",
+     "do not",
+     "is not"
+    ],
+    "answer": "does not"
+   }
+  ],
+  "chapter": "Everyday sentences"
+ },
+ {
+  "id": "en5",
+  "track": "English",
+  "level": 2,
+  "title": "Right now",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "For something happening now use am, is or are and the verb with -ing.",
+    "code": "I am reading.\nShe is writing.\nThey are running."
+   },
+   {
+    "type": "choice",
+    "q": "Look! The bird ___ flying.",
+    "options": [
+     "is",
+     "are",
+     "am"
+    ],
+    "answer": "is"
+   },
+   {
+    "type": "choice",
+    "q": "I ___ learning English.",
+    "options": [
+     "am",
+     "is",
+     "are"
+    ],
+    "answer": "am"
+   },
+   {
+    "type": "type",
+    "q": "Add -ing to 'run'",
+    "answer": "running"
+   },
+   {
+    "type": "type",
+    "q": "Add -ing to 'write'",
+    "answer": "writing"
+   },
+   {
+    "type": "order",
+    "q": "Put the words in order.",
+    "tiles": [
+     "They",
+     "are",
+     "playing",
+     "in",
+     "the",
+     "garden"
+    ],
+    "sep": " ",
+    "answer": "They are playing in the garden"
+   }
+  ],
+  "chapter": "Everyday sentences"
+ },
+ {
+  "id": "en6",
+  "track": "English",
+  "level": 2,
+  "title": "Yesterday",
+  "xp": 20,
+  "mins": 7,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "For finished things use the past simple. Many verbs add -ed. Common ones change.",
+    "code": "walk  walked\ngo  went\nsee  saw"
+   },
+   {
+    "type": "type",
+    "q": "Past of 'play'",
+    "answer": "played"
+   },
+   {
+    "type": "type",
+    "q": "Past of 'go'",
+    "answer": "went"
+   },
+   {
+    "type": "choice",
+    "q": "Past of 'buy'",
+    "options": [
+     "bought",
+     "buyed",
+     "brought"
+    ],
+    "answer": "bought"
+   },
+   {
+    "type": "choice",
+    "q": "Yesterday I ___ a rainbow.",
+    "options": [
+     "saw",
+     "see",
+     "seen"
+    ],
+    "answer": "saw"
+   },
+   {
+    "type": "order",
+    "q": "Put the words in order.",
+    "tiles": [
+     "We",
+     "visited",
+     "our",
+     "grandmother",
+     "last",
+     "week"
+    ],
+    "sep": " ",
+    "answer": "We visited our grandmother last week"
+   }
+  ],
+  "chapter": "Everyday sentences"
+ },
+ {
+  "id": "en7",
+  "track": "English",
+  "level": 3,
+  "title": "Where is it?",
+  "xp": 25,
+  "mins": 8,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Prepositions say where or when: in the box, on the table, under the bed. For time: at 5 o'clock, on Monday, in June."
+   },
+   {
+    "type": "choice",
+    "q": "The cat is ___ the table. It is below it.",
+    "options": [
+     "under",
+     "on",
+     "over"
+    ],
+    "answer": "under"
+   },
+   {
+    "type": "choice",
+    "q": "School starts ___ eight o'clock.",
+    "options": [
+     "at",
+     "on",
+     "in"
+    ],
+    "answer": "at"
+   },
+   {
+    "type": "choice",
+    "q": "My birthday is ___ March.",
+    "options": [
+     "in",
+     "on",
+     "at"
+    ],
+    "answer": "in"
+   },
+   {
+    "type": "choice",
+    "q": "We visit family ___ Friday afternoon.",
+    "options": [
+     "on",
+     "in",
+     "at"
+    ],
+    "answer": "on"
+   },
+   {
+    "type": "type",
+    "q": "The keys are ___ the drawer. (inside)",
+    "answer": "in"
+   }
+  ],
+  "chapter": "Building blocks"
+ },
+ {
+  "id": "en8",
+  "track": "English",
+  "level": 3,
+  "title": "Comparing",
+  "xp": 25,
+  "mins": 8,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Short words add -er and -est. Long words use more and most. Good becomes better, best.",
+    "code": "tall  taller  tallest\ncareful  more careful\ngood  better  best"
+   },
+   {
+    "type": "type",
+    "q": "Comparative of 'big'",
+    "answer": "bigger"
+   },
+   {
+    "type": "choice",
+    "q": "This road is ___ than that one.",
+    "options": [
+     "longer",
+     "longest",
+     "more long"
+    ],
+    "answer": "longer"
+   },
+   {
+    "type": "choice",
+    "q": "Which is correct?",
+    "options": [
+     "more interesting",
+     "interestinger",
+     "most interestinger"
+    ],
+    "answer": "more interesting"
+   },
+   {
+    "type": "type",
+    "q": "Superlative of 'good'",
+    "answer": "best"
+   },
+   {
+    "type": "order",
+    "q": "Put the words in order.",
+    "tiles": [
+     "Mount",
+     "Everest",
+     "is",
+     "the",
+     "highest",
+     "mountain"
+    ],
+    "sep": " ",
+    "answer": "Mount Everest is the highest mountain"
+   }
+  ],
+  "chapter": "Building blocks"
+ },
+ {
+  "id": "en9",
+  "track": "English",
+  "level": 3,
+  "title": "Capitals and full stops",
+  "xp": 25,
+  "mins": 8,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "A sentence starts with a capital letter and ends with a full stop, a question mark or an exclamation mark. Names, days and months take capitals."
+   },
+   {
+    "type": "choice",
+    "q": "Which is written correctly?",
+    "options": [
+     "On Monday, Amir went to Dhaka.",
+     "on monday, amir went to dhaka.",
+     "On monday, Amir went to dhaka."
+    ],
+    "answer": "On Monday, Amir went to Dhaka."
+   },
+   {
+    "type": "choice",
+    "q": "A question ends with",
+    "options": [
+     "?",
+     ".",
+     ","
+    ],
+    "answer": "?"
+   },
+   {
+    "type": "choice",
+    "q": "Where is the comma right?",
+    "options": [
+     "I bought rice, eggs and milk.",
+     "I bought, rice eggs and milk.",
+     "I, bought rice eggs and milk."
+    ],
+    "answer": "I bought rice, eggs and milk."
+   },
+   {
+    "type": "type",
+    "q": "Write this with the right capital: friday",
+    "answer": "Friday"
+   },
+   {
+    "type": "choice",
+    "q": "'Its' and 'it's': The dog wagged ___ tail.",
+    "options": [
+     "its",
+     "it's"
+    ],
+    "answer": "its"
+   }
+  ],
+  "chapter": "Building blocks"
+ },
+ {
+  "id": "en10",
+  "track": "English",
+  "level": 4,
+  "title": "Read and answer",
+  "xp": 30,
+  "mins": 10,
+  "cards": [
+   {
+    "type": "learn",
+    "text": "Read slowly, then answer. You can look back at the words above the question.",
+    "code": "Rafi planted a small seed in a pot.\nHe watered it every morning.\nAfter six days a green shoot came out.\nRafi was so happy that he drew it."
+   },
+   {
+    "type": "choice",
+    "q": "Where did Rafi plant the seed?",
+    "options": [
+     "In a pot",
+     "In a field",
+     "In a cup of water"
+    ],
+    "answer": "In a pot"
+   },
+   {
+    "type": "choice",
+    "q": "How often did he water it?",
+    "options": [
+     "Every morning",
+     "Every evening",
+     "Once a week"
+    ],
+    "answer": "Every morning"
+   },
+   {
+    "type": "type",
+    "q": "After how many days did the shoot come out? Write the number.",
+    "answer": "6"
+   },
+   {
+    "type": "choice",
+    "q": "Why was Rafi happy?",
+    "options": [
+     "His seed had started to grow",
+     "He got a new pot",
+     "It was a holiday"
+    ],
+    "answer": "His seed had started to grow"
+   },
+   {
+    "type": "order",
+    "q": "Make the sentence from the story.",
+    "tiles": [
+     "He",
+     "watered",
+     "it",
+     "every",
+     "morning"
+    ],
+    "sep": " ",
+    "answer": "He watered it every morning"
+   }
+  ],
+  "chapter": "Reading"
+ }
+]

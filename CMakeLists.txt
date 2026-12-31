@@ -17,7 +17,7 @@ pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 pkg_check_modules(WEBKIT REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
 
 add_executable(featherd src/featherd.cpp)
-target_link_libraries(featherd OpenSSL::Crypto Threads::Threads)
+target_link_libraries(featherd OpenSSL::Crypto Threads::Threads crypt)
 add_executable(feather-web src/feather-web.cpp)
 target_link_libraries(feather-web Threads::Threads)
 add_executable(feather-ctl src/feather-ctl.cpp)

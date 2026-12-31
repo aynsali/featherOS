@@ -3,6 +3,7 @@
 #pragma once
 #include "common.hpp"
 #include "content_json.hpp"
+#include "packages.hpp"
 #include <cmath>
 #include <ctime>
 #include <map>
@@ -234,7 +235,33 @@ inline const json *find(const json &list, const std::string &id) {
     for (auto &x : list) if (x.value("id", "") == id) return &x;
     return nullptr;
 }
-inline const json &lessons() { return CONTENT["lessons"]; }
+// The apps that are installed as packages, their lessons, and every app that keeps a streak and XP of its own.
+struct Catalog {
+    std::vector<Package> packages;
+    json lessons;                    // Python and Linux, then each package's
+    std::vector<std::string> apps;   // the three core apps, then each learning package
+    std::string signature;
+};
+inline Catalog loadCatalog() {
+    Catalog c;
+    const std::string root = appsRoot();
+    c.signature = packageSignature(root);
+    c.packages = scanPackages(root);
+    c.lessons = CONTENT["lessons"];
+    c.apps = {"academic", "ilm", "build"};
+    for (auto &p : c.packages)
+        if (p.type == "learning") {
+            c.apps.push_back(p.id);
+            for (auto &l : p.lessons) c.lessons.push_back(l);
+        }
+    return c;
+}
+inline Catalog &catalog() {
+    static Catalog c = loadCatalog();
+    return c;
+}
+inline const json &lessons() { return catalog().lessons; }
+inline const std::vector<std::string> &appIds() { return catalog().apps; }
 inline const json &bosses() { return CONTENT["bosses"]; }
 inline const json &trialList() { return CONTENT["trials"]; }
 
@@ -279,6 +306,15 @@ struct Game {
     json trialPending;
     json all = lessons();  // every lesson: the built-in ones, then the parent's topics
     virtual void rebuild() {}
+    // which learning app a topic or an exam's subject belongs to; the study layers above know
+    virtual std::string appOfTopic(const std::string &id) {
+        for (auto &l : lessons())
+            if (l["id"] == id) return l.value("app", "build");
+        return "build";
+    }
+    virtual bool closed(const std::string &) { return false; }   // locked by the parent
+    virtual void settle() {}   // quests, rank, badges and goals; the layer above knows them
+    virtual bool screenReward(int) { return false; }   // adds screen time now; false while it could not be used
 
     virtual void log(const std::string &text) = 0;
     virtual void message(const std::string &text, const std::string &kind = "parent") = 0;
@@ -305,59 +341,46 @@ struct Game {
         dirty = true;
         return coins;
     }
-    void todayCount(const std::string &key, int n = 1) {
-        json &t = today();
-        if (!t.contains("q")) t["q"] = json::object();
-        t["q"][key] = num(t["q"], key) + n;
-        if (!t.contains("quests_done")) t["quests_done"] = json::array();
-        for (auto &q : dailyQuests()) {
-            if (q["done"].get<bool>() && !has(today()["quests_done"], q["id"])) {
-                today()["quests_done"].push_back(q["id"]);
-                chest("Daily quest: " + q["title"].get<std::string>(), {{"s", 2}});
-            }
+    // What was done, by day and app, kept four months: quests, the weekly rank and the streak calendar are read from it.
+    void tally(const std::string &app, const std::string &metric, int n = 1, const std::string &once = "") {
+        if (app.empty()) return;
+        json &day = s["tally"][todayDate()];
+        if (!day.is_object()) day = json::object();
+        if (!once.empty()) {   // the same lesson twice in a day counts once
+            json &seen = day["seen"];
+            if (!seen.is_array()) seen = json::array();
+            const std::string key = metric + ":" + once;
+            if (has(seen, key)) return;
+            seen.push_back(key);
         }
-        if (today()["quests_done"].size() >= 3 && !today().value("big_chest", false)) {
-            today()["big_chest"] = true;
-            chest("All daily quests done", {{"g", 1}}, false);
+        auto bump = [&](const std::string &who, const std::string &what, int by) {
+            json &row = s["life"][who];
+            if (!row.is_object()) row = json::object();
+            row[what] = row.value(what, 0) + by;
+        };
+        if (!day.contains(app)) {
+            bool first = true;
+            for (auto &other : appIds()) first &= !day.contains(other);
+            if (first) bump("any", "days", 1);
+            bump(app, "days", 1);
+            day[app] = json::object();
         }
+        day[app][metric] = day[app].value(metric, 0) + n;
+        bump(app, metric, n);
+        while (s["tally"].size() > 124) s["tally"].erase(s["tally"].begin());
         dirty = true;
+        settle();
     }
-    json dailyQuests() {
-        // The same two picks all day: seeded by the date.
-        std::string seed = "quests " + todayDate();
-        std::seed_seq seq(seed.begin(), seed.end());
-        std::mt19937 gen(seq);
-        std::vector<std::string> pool = {"lesson", "flawless", "correct", "read", "code"}, pick;
-        for (int i = 0; i < 2; ++i) {
-            std::swap(pool[i], pool[i + gen() % (pool.size() - i)]);
-            pick.push_back(pool[i]);
-        }
-        std::string first = today().value("first_quest", "");
-        if (first.empty()) {  // settled once a day, so a quest does not change under the child's feet
-            if (builtDone() >= 2) first = "daily";
-            else
-                for (const char *k : {"lesson", "read", "code"})
-                    if (std::find(pick.begin(), pick.end(), k) == pick.end()) { first = k; break; }
-            today()["first_quest"] = first;
-        }
-        pick.insert(pick.begin(), first);
-        json out = json::array();
-        for (auto &k : pick) {
-            int need = CONTENT["quests"][k][1], have = today().contains("q") ? num(today()["q"], k) : 0;
-            out.push_back({{"id", k}, {"title", CONTENT["quests"][k][0]}, {"need", need}, {"have", std::min(have, need)}, {"done", have >= need}});
-        }
-        return out;
-    }
-    void answered(bool right) {
+    void answered(bool right, const std::string &app) {
         if (!right) { s["combo"] = 0; return; }
         s["combo"] = s["combo"].get<int>() + 1;
         s["stats"]["correct"] = num(s["stats"], "correct") + 1;
         if (s["combo"].get<int>() % 10 == 0) chest(S(s["combo"]) + " right in a row", {{"b", 5}});
-        todayCount("correct");
+        tally(app, "correct");
     }
     int builtDone() {
         int n = 0;
-        for (auto &x : lessons()) n += s["done"].contains(x["id"].get<std::string>());
+        for (auto &x : lessons()) n += !x.contains("app") && s["done"].contains(x["id"].get<std::string>());
         return n;
     }
     bool trackDone(const std::string &track) {
@@ -366,12 +389,14 @@ struct Game {
     }
     void checkBadges() {
         int lv = levelOf(s["xp"]), three = 0, streak = s["streak"].value("count", 0);
-        for (auto &x : lessons()) three += num(s["stars"], x["id"]) == 3;
+        size_t core = 0;   // the all-stars medal is about Python and Linux, as before
+        for (auto &x : lessons())
+            if (!x.contains("app")) ++core, three += num(s["stars"], x["id"]) == 3;
         bool allTrials = true;
         for (auto &t : trialList()) allTrials &= s["trials"].contains(t["id"].get<std::string>());
         std::map<std::string, bool> earned = {
             {"first", s["done"].size() >= 1}, {"pypath", trackDone("Python")}, {"lxpath", trackDone("Linux")},
-            {"sharp", num(s["stats"], "flawless") >= 5}, {"flawless", three >= (int)lessons().size()},
+            {"sharp", num(s["stats"], "flawless") >= 5}, {"flawless", three >= (int)core},
             {"trials", allTrials}, {"brain", num(s["stats"], "correct") >= 100}, {"week", streak >= 7}, {"month", streak >= 30},
             {"lv5", lv >= 5}, {"lv10", lv >= 10}, {"lv25", lv >= 25}};
         for (auto &b : bosses()) earned[b["id"]] = s["bosses"].contains(b["id"].get<std::string>());
@@ -390,18 +415,35 @@ struct Game {
         const std::map<int, json> gifts = {{3, {{"s", 3}}}, {7, {{"g", 1}}}, {14, {{"g", 3}}}, {30, {{"g", 8}}}};
         if (gifts.count(n)) chest(S(n) + " day streak", gifts.at(n), false);
     }
-    void award(int xp, const std::string &why) {
+    // Each learning app keeps its own streak. The one global streak is built from the three: a day counts
+    // when any one of them has something new finished. Chores and quests alone keep neither.
+    void studied(const std::string &app) {
+        json &own = s["streaks"][app];
+        if (!own.is_object()) own = {{"count", 0}, {"last", ""}};
+        if (own["last"] != todayDate()) {
+            own["count"] = own["count"].get<int>() + 1;
+            own["last"] = todayDate();
+            dirty = true;
+        }
+        json &streak = s["streak"];
+        if (streak["last"] != todayDate()) {
+            streak["count"] = streak["count"].get<int>() + 1;
+            streak["last"] = todayDate();
+            dirty = true;
+            streakGift();
+        }
+    }
+    int streakOf(const std::string &app) { return s["streaks"].contains(app) ? s["streaks"][app].value("count", 0) : 0; }
+    void award(int xp, const std::string &why, const std::string &app = "") {
         int before = s["xp"], after = before + xp;
         s["xp"] = after;
         today()["xp"] = num(today(), "xp") + xp;
         for (int m = before / 50 + 1; m <= after / 50; ++m) s["ready"].push_back({{"why", S(m * 50) + " XP reached"}, {"c", {{"b", 10}}}});
         for (int lv = levelOf(before) + 1; lv <= levelOf(after); ++lv) s["ready"].push_back({{"why", "Level " + S(lv) + " reached"}, {"c", levelCoins(lv)}});
         log("+" + S(xp) + " XP: " + why);
-        json &streak = s["streak"];
-        if (streak["last"] != todayDate()) {
-            streak["count"] = streak["count"].get<int>() + 1;
-            streak["last"] = todayDate();
-            streakGift();
+        if (!app.empty()) {
+            studied(app);
+            tally(app, "xp", xp);
         }
         if (!today().value("rings_bonus", false) && num(today(), "lessons") && today().value("read", false) && num(today(), "xp") >= GOAL_XP) {
             today()["rings_bonus"] = true;
@@ -415,10 +457,11 @@ struct Game {
     const json &lessonRow(const std::string &id) {
         const json *les = find(all, id);
         if (!les) throw Refused{"No such lesson."};
+        if (closed(id)) throw Refused{"Your parent has locked this for now."};
         if (!s["done"].contains(id))
             for (auto &x : all) {
                 if (x["id"] == id) break;
-                if (x["track"] == (*les)["track"] && !s["done"].contains(x["id"].get<std::string>()))
+                if (x["track"] == (*les)["track"] && !s["done"].contains(x["id"].get<std::string>()) && !closed(x["id"]))
                     throw Refused{"Finish the lesson before this one first."};
             }
         return *les;
@@ -433,8 +476,8 @@ struct Game {
         json order = json::object();
         int n = 0;
         for (auto &c : les["cards"]) {
-            if (c["type"] == "choice") {
-                auto opts = c["options"].get<std::vector<std::string>>();
+            if (c["type"] == "choice" || c["type"] == "order") {
+                auto opts = c[c["type"] == "choice" ? "options" : "tiles"].get<std::vector<std::string>>();
                 order[S(n)] = RNG.sample(opts, (int)opts.size());
             }
             ++n;
@@ -445,6 +488,7 @@ struct Game {
         const json &les = lessonRow(id);
         if (les["cards"].empty()) throw Refused{"Watch the class for this topic."};
         if (!s["run"].contains(id)) s["run"][id] = newRun(les);
+        s["run"][id]["since"] = nowSec();   // a typing drill is timed from when it was shown
         const json &run = s["run"][id];
         dirty = true;
         json cards = json::array();
@@ -453,6 +497,7 @@ struct Game {
             json out = c;
             out.erase("answer");
             if (c["type"] == "choice" && run["order"].contains(S(n))) out["options"] = run["order"][S(n)];
+            if (c["type"] == "order" && run["order"].contains(S(n))) out["tiles"] = run["order"][S(n)];
             if (n >= own) out["challenge"] = true;
             cards.push_back(out);
             ++n;
@@ -461,6 +506,10 @@ struct Game {
         for (auto &c : run["extra"]) add(c);
         return {{"cards", cards}, {"step", run["step"]}, {"hearts", run["hearts"]}, {"title", les["title"]}, {"xp", les["xp"]}, {"stars", num(s["stars"], id)}};
     }
+    static json timed(json out, const json &score) {   // a drill's speed and accuracy ride along
+        if (!score.is_null()) out["drill"] = score;
+        return out;
+    }
     json lessonAnswer(const std::string &id, int step, const std::string &value) {
         const json &les = lessonRow(id);
         if (!s["run"].contains(id) || step != s["run"][id]["step"].get<int>()) throw Refused{"Open the lesson again."};
@@ -468,32 +517,65 @@ struct Game {
         int own = (int)les["cards"].size(), total = own + (int)run["extra"].size();
         json card = step < own ? les["cards"][step] : run["extra"][step - own];
         dirty = true;
+        json score;   // a typing drill's speed and accuracy
         if (card["type"] != "learn") {
-            // what a parent typed is not case sensitive; Linux and Python commands are
-            std::string given = norm(value), want = norm(card["answer"]);
-            if (les.contains("subject"))
-                for (std::string *x : {&given, &want}) for (char &c : *x) c = std::tolower((unsigned char)c);
-            if (given != want) {
+            bool right;
+            if (card["type"] == "drill") {
+                score = drill(id, card, value, nowSec() - run.value("since", nowSec()));
+                right = score["passed"];
+            } else {
+                // what a parent typed is not case sensitive, nor is English; Linux and Python commands are
+                std::string given = norm(value), want = norm(card["answer"]);
+                if (les.contains("subject") || les.contains("app"))
+                    for (std::string *x : {&given, &want}) {
+                        for (char &c : *x) c = std::tolower((unsigned char)c);
+                        if (les.contains("app") && card["type"] == "type")
+                            while (!x->empty() && std::string(".!?").find(x->back()) != std::string::npos) x->pop_back();
+                    }
+                right = given == want;
+            }
+            run["since"] = nowSec();
+            if (!right) {
                 int hearts = run["hearts"].get<int>() - 1;
                 run["hearts"] = hearts;
                 run["miss"] = run["miss"].get<int>() + 1;
-                answered(false);
+                answered(false, appOfTopic(id));
                 if (hearts <= 0) {
                     s["run"].erase(id);
-                    return {{"correct", false}, {"failed", true}, {"hearts", 0}};
+                    return timed({{"correct", false}, {"failed", true}, {"hearts", 0}}, score);
                 }
-                return {{"correct", false}, {"hearts", hearts}};
+                return timed({{"correct", false}, {"hearts", hearts}}, score);
             }
-            answered(true);
+            answered(true, appOfTopic(id));
         }
         json &r = s["run"][id];
         r["step"] = step + 1;
         int hearts = r["hearts"], miss = r["miss"];
-        if (step + 1 < total) return {{"correct", true}, {"finished", false}, {"hearts", hearts}};
+        if (step + 1 < total) return timed({{"correct", true}, {"finished", false}, {"hearts", hearts}}, score);
         s["run"].erase(id);
         json out = finishLesson(les, miss);
         out.update({{"correct", true}, {"finished", true}, {"hearts", hearts}});
-        return out;
+        return timed(out, score);
+    }
+    // The screen sends what was typed, how long it took and how many wrong keys were pressed. The time is
+    // held to what really passed here, and to a speed no hand can beat.
+    json drill(const std::string &id, const json &card, const std::string &value, double passed) {
+        const json in = json::parse(value, nullptr, false);
+        const std::string text = card["text"];
+        if (!in.is_object() || !in.contains("typed") || !in["typed"].is_string() || in["typed"] != text)
+            return {{"passed", false}, {"wpm", 0}, {"acc", 0}, {"need_wpm", card["wpm"]}, {"need_acc", card["acc"]}};
+        const int errors = std::max(0, in.contains("errors") && in["errors"].is_number() ? (int)in["errors"].get<double>() : 0);
+        double ms = in.contains("ms") && in["ms"].is_number() ? in["ms"].get<double>() : 0;
+        ms = std::max({std::min(ms > 0 ? ms : passed * 1000, (passed + 2) * 1000), text.size() * 45.0, 500.0});
+        const int wpm = (int)(text.size() / 5.0 / (ms / 60000.0) + 0.5), acc = (int)(100.0 * text.size() / (text.size() + errors));
+        const bool ok = wpm >= card["wpm"].get<int>() && acc >= card["acc"].get<int>();
+        if (ok) {
+            json &best = s["typing"][id];
+            if (!best.is_object()) best = {{"wpm", 0}, {"acc", 0}};
+            best["wpm"] = std::max(best["wpm"].get<int>(), wpm);
+            best["acc"] = std::max(best["acc"].get<int>(), acc);
+        }
+        return {{"passed", ok}, {"wpm", wpm}, {"acc", acc}, {"need_wpm", card["wpm"]}, {"need_acc", card["acc"]}};
     }
     json finishLesson(const json &les, int miss) {
         std::string id = les["id"], title = les["title"];
@@ -509,12 +591,13 @@ struct Game {
         json coins = json::object();
         if (gain > 0) coins = chest(S(stars) + " star" + (stars == 1 ? "" : "s") + ": " + title, {{"b", gain}});
         int xp = first ? les["xp"].get<int>() : 0;
-        if (xp) award(xp, "Lesson: " + title);
+        if (xp) award(xp, "Lesson: " + title, appOfTopic(les["id"]));
+        const std::string app = appOfTopic(id);
+        tally(app, "lessons", 1, id);
         if (stars == 3) {
             s["stats"]["flawless"] = num(s["stats"], "flawless") + 1;
-            todayCount("flawless");
+            tally(app, "stars3", 1, id);
         }
-        todayCount("lesson");
         checkBadges();
         return {{"gained", xp}, {"stars", stars}, {"coins", coins}};
     }
@@ -607,7 +690,7 @@ struct Game {
         bool late = nowSec() > b["deadline"].get<double>() + 2;
         bool right = !late && norm(value) == norm(b["card"]["answer"]);
         json out = {{"correct", right}, {"late", late}, {"answer", b["card"]["answer"]}};
-        answered(right);
+        answered(right, "build");
         if (right) b["n"] = b["n"].get<int>() + 1;
         else {
             b["hearts"] = b["hearts"].get<int>() - 1;
@@ -641,7 +724,6 @@ struct Game {
             s["stats"]["daily_wins"] = num(s["stats"], "daily_wins") + 1;
             coins = chest("Daily challenge won", {{"s", flawless ? 5 : 3}});
             xp = 30;
-            todayCount("daily");
         } else if (!s["bosses"].contains(id)) {
             const json &boss = *find(bosses(), id);
             s["bosses"][id] = todayDate();
@@ -651,7 +733,7 @@ struct Game {
             message("You beat the " + name + "!", "info");
         } else
             coins = chest("Rematch won: " + (*find(bosses(), id))["title"].get<std::string>(), {{"b", 10}});
-        if (xp) award(xp, title + " won");
+        if (xp) award(xp, title + " won", "build");
         log("Won a battle: " + title);
         checkBadges();
         return {{"xp", xp}, {"coins", coins}, {"flawless", flawless}};
@@ -692,9 +774,10 @@ struct Game {
             out["fail"] = {{"input", pyrepr(p["args"][bad])}, {"expected", expected[bad]}, {"got", bad < (int)got.size() ? got[bad] : "nothing"}};
         else if (!s["trials"].contains(id)) {
             s["trials"][id] = todayDate();
+            tally("build", "trials", 1, id);
             out["xp"] = tr["xp"];
             out["coins"] = chest("Code trial: " + title, tr["coins"], false);
-            award(tr["xp"], "Code trial: " + title);
+            award(tr["xp"], "Code trial: " + title, "build");
             message("Code trial passed: " + title, "info");
             checkBadges();
             save(true);

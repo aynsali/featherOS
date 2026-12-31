@@ -8,6 +8,7 @@ let S = null, tab = "now", toastTimer;
 
 /* ---------- small pictures, drawn here ---------- */
 const PATHS = {
+  home:'<path d="M4 11 12 4l8 7v8a1.500 1.500 0 0 1-1.500 1.500H15v-6H9v6H5.500A1.500 1.500 0 0 1 4 19Z"/>', flame:'<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.500 2-4.500 0 2 1 3 2 3 0-4 1-7 2-9.500Z"/>',
   now:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', rules:'<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   study:'<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.500 0 8.500 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500Zm0 0v13"/>',
   gift:'<path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C9 7 7.500 6 7.500 4.800S8.600 3 9.600 3.500 12 7 12 7Zm0 0c3 0 4.500-1 4.500-2.200S15.400 3 14.400 3.500 12 7 12 7Z"/>',
@@ -204,14 +205,13 @@ function backupSheet() {
     draw:() => ({title:"Backups", left:'<span></span>', right:'<button class="barbtn strong" data-close>Done</button>',
       body:group(cell({title:"Back up now", attr:"data-now", cls:"tint"})) +
         (S.backups.length ? label("Restore") + group(S.backups.map(b => cell({title:when(b.at), sub:backupKind(b.name), attr:'data-name="' + esc(b.name) + '"', chev:true})).join("")) : empty("No backup yet.")) +
-        foot("A backup holds progress, coins, subjects, exams and rules. Class videos and the child's own files are not in it. One is made every day.")}),
+        foot("A backup holds progress, coins, curriculum, exams and rules. Class videos and the child's own files are not in it. One is made every day.")}),
     wire(el) {
       on(el, "[data-now]", () => act("backup_now", {}, "Backed up").then(() => drawSheet(true)));
-      on(el, "[data-name]", b => sure("Progress, subjects, exams and rules go back to how they were then. Today's screen time stays as it is.", "Restore", () => act("backup_restore", {name:b.dataset.name}, "Restored").then(() => drawSheet(true))));
+      on(el, "[data-name]", b => sure("Progress, curriculum, exams and rules go back to how they were then. Today's screen time stays as it is.", "Restore", () => act("backup_restore", {name:b.dataset.name}, "Restored").then(() => drawSheet(true))));
     }
   });
 }
-const gameTimeSheet = () => formSheet("Game time", "Add", group(number("gm", "Minutes", 30, 5, 240)) + foot("It only runs down while a game is open."), v => act("game_time", {minutes:+v("gm").value}, "Game time added"));
 function openedSheet() {
   openSheet({
     live:true,
@@ -236,35 +236,32 @@ const rulesNow = () => { const s = S.settings; return {daily_minutes:s.daily_min
 const changed = () => draft && JSON.stringify(draft) !== JSON.stringify(rulesNow());
 
 const PAGES = {
-  now:{title:"Now", html() {
+  now:{title:"Home", html() {
     const apps = Object.entries(S.apps).sort((a, b) => b[1] - a[1]).slice(0, 8), top = apps.length ? apps[0][1] : 1, waiting = waitingRows();
-    return '<div class="group pad"><div class="muted">Screen time today</div><div class="big">' + hm(S.used) + '</div><div class="meter"><i style="width:' + Math.min(100, S.used / Math.max(1, S.limit) * 100) + '%"></i></div><div class="muted">' + hm(S.limit - S.used) + ' left of ' + hm(S.limit) + '</div>' +
-        '<div class="chips"><button data-add="15">+15 min</button><button data-add="30">+30 min</button><button data-add="60">+1 hour</button></div></div>' +
+    return controlCards() + '<div class="cols"><div>' +
       (S.net_service === false ? group(cell({icon:"stop", colour:"#ff9500", title:"Network service is off", sub:"Your child's computer can't list or join Wi-Fi until ConnMan or NetworkManager is running."})) : "") +
       (S.content && S.content.missing.length ? group(cell({icon:"stop", colour:"#ff9500", title:"Lesson disk not connected", sub:"Set up for " + esc(S.content.missing.join(", ")) + ". Uploads wait until it is back."})) : "") +
       (S.monitor && S.monitor.unseen ? group(cell({icon:"stop", colour:"#ff3b30", title:S.monitor.unseen + (S.monitor.unseen === 1 ? " network alert" : " network alerts"), sub:esc(S.monitor.last), attr:'data-open="network"', chev:true})) : "") +
-      group(cell({icon:"game", colour:"#af52de", title:S.game_running ? "Playing " + esc(S.game_running) : "Game time", sub:S.game_running ? "Counted while it is open" : "", value:hm(S.game_left) + " left", attr:"data-gtime", chev:true})) +
       (waiting ? head("Waiting for you") + group(waiting) : "") +
       head("Actions") + group((S.lock === "parent" ? cell({icon:"unlock", colour:"#34c759", title:"Unlock", sub:lockWords[S.lock], attr:"data-unlock"})
           : cell({icon:"lock", colour:"#ff3b30", title:"Lock now", sub:S.lock ? lockWords[S.lock] + ". Add time to unlock it." : "The screen locks at once", attr:"data-lock", chev:true})) +
         cell({icon:"send", colour:"#0a84ff", title:"Send a message", attr:"data-msg", chev:true})) +
       head("Apps today") + (apps.length ? group(apps.map(a => '<div class="cell"><span class="grow">' + esc(a[0] === "Desktop" ? "Home screen" : a[0]) + '<div class="meter thin"><i style="width:' + Math.max(3, a[1] / top * 100) + '%"></i></div></span><span class="value">' + hm(a[1]) + '</span></div>').join("")) : empty("Nothing yet.")) +
       (S.launches.length ? group(cell({title:"Everything opened today", value:S.launches.length, attr:"data-opened", chev:true})) : "") +
-      head("Monitor") + group(cell({icon:"globe", colour:"#0a84ff", title:"Network activity", value:S.monitor && S.monitor.recording ? "Recording" : "Off", attr:'data-open="network"', chev:true}) +
+      '</div><div>' + head("Monitor") + group(cell({icon:"globe", colour:"#0a84ff", title:"Network activity", value:S.monitor && S.monitor.recording ? "Recording" : "Off", attr:'data-open="network"', chev:true}) +
         cell({icon:"chart", colour:"#34c759", title:"Performance and programs", attr:'data-open="computer"', chev:true}) + cell({icon:"folder", colour:"#3ea6ff", title:"Files", attr:'data-open="files"', chev:true})) +
       head("Computer") + group(cell({icon:"game", colour:"#af52de", title:"Games", value:S.games.filter(g => g.tag).length + " allowed", attr:"data-games", chev:true}) +
         cell({icon:"update", colour:"#0a84ff", title:"Software Update", value:esc(updateWords()), attr:"data-update", chev:true}) +
         cell({icon:"calendar", colour:"#34c759", title:"Backups", value:S.backups.length, attr:"data-backups", chev:true})) +
       group(cell({icon:"restart", colour:"#ff9500", title:"Restart", attr:'data-power="reboot"'}) + cell({icon:"power", colour:"#ff3b30", title:"Shut down", attr:'data-power="off"'})) +
-      foot("A computer that is off or asleep cannot be reached or woken from here.");
+      foot("A computer that is off or asleep cannot be reached or woken from here.") + '</div></div>';
   }, wire(el) {
-    on(el, "[data-gtime]", gameTimeSheet);
+    wireAdjust(el);
     on(el, "[data-open]", b => open_(b.dataset.open));
     on(el, "[data-opened]", openedSheet);
     on(el, "[data-games]", gamesSheet);
     on(el, "[data-update]", updateSheet);
     on(el, "[data-backups]", backupSheet);
-    on(el, "[data-add]", b => act("add_time", {minutes:+b.dataset.add}, "Added " + b.dataset.add + " minutes"));
     on(el, "[data-unlock]", () => act("lock", {on:false, note:""}, "Unlocked"));
     on(el, "[data-lock]", () => textSheet("Lock now", "Lock", "Note shown on the lock screen (optional)", 200, note => act("lock", {on:true, note}, "Locked")));
     on(el, "[data-msg]", () => textSheet("Message", "Send", "Dinner in ten minutes", 300, text => act("message", {text}, "Sent")));
@@ -297,12 +294,14 @@ const PAGES = {
   rewards:{title:"Rewards", html() {
     const waiting = waitingRows(), custom = S.items.filter(i => i.kind === "custom"), quests = S.quests.filter(q => q.status !== "waiting");
     return (waiting ? head("Waiting for you") + group(waiting) : "") +
+      '<div class="cols"><div>' + questsBlock() + '</div><div>' +
       head("Coins") + '<div class="stats" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">' + COIN.map(c => '<div><b>' + S.wallet[c[0]] + '</b><span>' + c[1] + '</span></div>').join("") + '</div>' +
-      group(cell({icon:"coin", colour:"#ff9500", title:"Give coins", attr:"data-give", chev:true})) +
+      group(cell({icon:"coin", colour:"#ff9500", title:"Add or take away coins", attr:"data-give", chev:true})) +
       head("Your rewards") + group(custom.map(i => cell({icon:"gift", colour:"#ff2d55", title:esc(i.title), sub:price(i.cost), attr:'data-idel="' + i.id + '"', chev:true})).join("") + cell({title:"Add a reward", attr:"data-item", cls:"tint"})) +
-      head("Quests") + group(quests.map(q => cell({icon:"flag", colour:q.status === "done" ? "#8e8e93" : "#34c759", title:esc(q.title), sub:q.xp + " XP · " + (q.status === "done" ? "approved" : "not done yet"), attr:'data-qdel="' + q.id + '"', chev:true})).join("") + cell({title:"New quest", attr:"data-quest", cls:"tint"}));
+      head("Chores you set") + group(quests.map(q => cell({icon:"flag", colour:q.status === "done" ? "#8e8e93" : "#34c759", title:esc(q.title), sub:q.xp + " XP · " + (q.status === "done" ? "approved" : "not done yet"), attr:'data-qdel="' + q.id + '"', chev:true})).join("") + cell({title:"New chore", attr:"data-quest", cls:"tint"})) + '</div></div>';
   }, wire(el) {
-    on(el, "[data-give]", giveSheet);
+    wireQuests(el);
+    on(el, "[data-give]", () => picker("Which coins", [["g","Gold"],["s","Silver"],["b","Bronze"]], "", c => setTimeout(() => amountSheet(c), 0)));
     on(el, "[data-item]", rewardSheet);
     on(el, "[data-quest]", questSheet);
     on(el, "[data-idel]", b => sure("This reward leaves the market.", "Remove reward", () => act("item_delete", {id:b.dataset.idel}, "Removed")));
@@ -317,12 +316,12 @@ const PAGES = {
     const days = Object.entries(S.days).sort().slice(-13).map(d => [d[0], d[1].used]).concat([["today", S.used]]);
     const max = Math.max(3600, ...days.map(d => d[1]));
     return top + '<div class="stats"><div><b>' + S.level + '</b><span>Level · ' + S.xp + ' XP</span></div><div><b>' + S.streak + '</b><span>Day streak</span></div><div><b>' + done.length + '/' + S.lessons.length + '</b><span>Lessons finished</span></div><div><b>' + S.arena.bosses.filter(b => b.beaten).length + '/' + S.arena.bosses.length + '</b><span>Bosses · ' + S.arena.trials.filter(t => t.done).length + ' of ' + S.arena.trials.length + ' code trials</span></div></div>' +
-      head("Screen time, two weeks") + '<div class="group pad"><div class="chart">' + days.map(d => '<div title="' + hm(d[1]) + '"><i style="height:' + (d[1] / max * 96) + 'px"></i>' + (d[0] === "today" ? "now" : d[0].slice(8)) + '</div>').join("") + '</div></div>' +
+      appProgressBlock() + head("Screen time, two weeks") + '<div class="group pad"><div class="chart">' + days.map(d => '<div title="' + hm(d[1]) + '"><i style="height:' + (d[1] / max * 96) + 'px"></i>' + (d[0] === "today" ? "now" : d[0].slice(8)) + '</div>').join("") + '</div></div>' +
       head("Finished lessons") + (done.length ? group(done.map(l => cell({title:esc(l.title), value:l.stars + " of 3 stars"})).join("")) : empty("None yet."));
   }, wire(el) { wireSegs(el, (id, v) => { sub.progress = v; draw(true); }); }}
 };
 const sub = {study:"subjects", progress:"progress"};
-const TABS = [["now","Now","now"],["rules","Rules","rules"],["study","Study","study"],["rewards","Rewards","gift"],["progress","Progress","chart"]];
+const TABS = [["now","Home","home"],["study","Curriculum","study"],["goals","Goals","flag"],["rewards","Rewards","gift"],["progress","Progress","chart"],["rules","Rules","rules"]];
 
 function saveRules() { act("settings", draft, "Rules saved").then(ok => { if (ok) { draft = null; draw(true); } }); }
 function showSave() { bar.querySelector(".right").innerHTML = PAGES.rules.right(); on(bar, "[data-save]", saveRules); }
@@ -349,9 +348,8 @@ function formSheet(title, ok, body, run) {
     wire:el => on(el, "[data-ok]", async () => { if (await run(id => el.querySelector("#" + id))) closeSheet(); })
   });
 }
-const giveSheet = () => formSheet("Give coins", "Give", seg("gc", COIN, "b") + group(number("gn", "How many", 5, 1, 500)), v => act("give", {coin:v("gc").dataset.value, n:+v("gn").value}, "Coins given"));
 const rewardSheet = () => formSheet("New reward", "Add", group(field("it", "Trip to the park", 50)) + seg("ic", COIN, "g") + group(number("in", "Price in coins", 3, 1, 500)), v => act("item_add", {title:v("it").value, coin:v("ic").dataset.value, n:+v("in").value}, "Reward added"));
-const questSheet = () => formSheet("New quest", "Add", group(field("qt", "Tidy your desk", 80) + field("qd", "Details (optional)", 300)) + group(number("qx", "XP", 20, 5, 100)), v => act("quest_add", {title:v("qt").value, detail:v("qd").value, xp:+v("qx").value}, "Quest added"));
+const questSheet = () => formSheet("New chore", "Add", group(field("qt", "Tidy your desk", 80) + field("qd", "Details (optional)", 300)) + group(number("qx", "XP", 20, 5, 100)), v => act("quest_add", {title:v("qt").value, detail:v("qd").value, xp:+v("qx").value}, "Chore added"));
 
 /* ---------- drawing ---------- */
 let shown = "";
@@ -361,20 +359,22 @@ function draw(force) {
   const page = PAGES[tab], under = page.back || tab;
   const focused = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && root.contains(document.activeElement);
   const waiting = S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length;
-  const sig = JSON.stringify([tab, sub, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, page.sig && page.sig()]);
+  const sig = JSON.stringify([tab, sub, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, S.goals, S.board, S.plan, S.curriculum, S.by_app, S.streak, S.links, page.sig && page.sig()]);
   if (!force && (focused || sig === shown)) return;
   shown = sig;
   const y = scrollY;
   const status = '<div class="sub"><span class="dot ' + (S.online ? "on" : "") + '"></span>' + (S.online ? (S.on_break ? "On a break" : "In use: " + esc(S.app || "Desktop")) : "No one is logged in to Feather") + '</div>';
   root.innerHTML = '<h1>' + page.title + '</h1>' + (tab === "now" ? status : "") + page.html();
-  bar.innerHTML = '<span class="left">' + (page.back ? '<button type="button" class="barbtn" data-back>' + icon("back") + 'Now</button>' : "") + '</span><h2>' + page.title + '</h2><span class="right" style="margin-left:auto">' + (page.right ? page.right() : "") + (tab === "now" ? '<button class="avatar" data-account aria-label="Settings">' + icon("person") + '</button>' : "") + '</span>';
-  tabbar.innerHTML = TABS.map(t => '<button type="button" data-tab="' + t[0] + '" class="' + (under === t[0] ? "on" : "") + '"' + (under === t[0] ? ' aria-current="page"' : "") + '>' + icon(t[2]) + t[1] + (t[0] === "rewards" && waiting ? '<span class="count">' + waiting + '</span>' : "") + '</button>').join("");
+  bar.innerHTML = '<span class="left">' + (page.back ? '<button type="button" class="barbtn" data-back>' + icon("back") + 'Home</button>' : "") + '</span><h2>' + page.title + '</h2><span class="right" style="margin-left:auto">' + (page.right ? page.right() : "") + (tab === "now" ? '<button class="avatar" data-account aria-label="Settings">' + icon("person") + '</button>' : "") + '</span>';
+  root.className = "page-" + tab;
+  tabbar.innerHTML = '<div class="brand">' + icon("feather") + '<span>Feather Parent</span></div>' + TABS.map(t => '<button type="button" data-tab="' + t[0] + '" class="' + (under === t[0] ? "on" : "") + '"' + (under === t[0] ? ' aria-current="page"' : "") + '>' + icon(t[2]) + t[1] + (t[0] === "rewards" && waiting ? '<span class="count">' + waiting + '</span>' : "") + '</button>').join("");
   scrollTo(0, y);
   on(tabbar, "[data-tab]", b => { tab = b.dataset.tab; draw(true); scrollTo(0, 0); });
   on(bar, "[data-account]", account);
   on(bar, "[data-back]", () => open_(page.back));
   on(bar, "[data-save]", saveRules);
   if (tab === "study") wireStudyBar(bar);
+  on(bar, "[data-gnew]", goalSheet);
   // answers to what is waiting, wherever it is listed
   on(root, "[data-qok]", b => act("quest_review", {id:b.dataset.qok, approve:true}, "Approved"));
   on(root, "[data-qno]", b => act("quest_review", {id:b.dataset.qno, approve:false}, "Sent back"));
