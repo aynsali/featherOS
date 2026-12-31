@@ -240,6 +240,7 @@ const PAGES = {
     const apps = Object.entries(S.apps).sort((a, b) => b[1] - a[1]).slice(0, 8), top = apps.length ? apps[0][1] : 1, waiting = waitingRows();
     return '<div class="group pad"><div class="muted">Screen time today</div><div class="big">' + hm(S.used) + '</div><div class="meter"><i style="width:' + Math.min(100, S.used / Math.max(1, S.limit) * 100) + '%"></i></div><div class="muted">' + hm(S.limit - S.used) + ' left of ' + hm(S.limit) + '</div>' +
         '<div class="chips"><button data-add="15">+15 min</button><button data-add="30">+30 min</button><button data-add="60">+1 hour</button></div></div>' +
+      (S.net_service === false ? group(cell({icon:"stop", colour:"#ff9500", title:"Network service is off", sub:"Your child's computer can't list or join Wi-Fi until ConnMan or NetworkManager is running."})) : "") +
       (S.content && S.content.missing.length ? group(cell({icon:"stop", colour:"#ff9500", title:"Lesson disk not connected", sub:"Set up for " + esc(S.content.missing.join(", ")) + ". Uploads wait until it is back."})) : "") +
       (S.monitor && S.monitor.unseen ? group(cell({icon:"stop", colour:"#ff3b30", title:S.monitor.unseen + (S.monitor.unseen === 1 ? " network alert" : " network alerts"), sub:esc(S.monitor.last), attr:'data-open="network"', chev:true})) : "") +
       group(cell({icon:"game", colour:"#af52de", title:S.game_running ? "Playing " + esc(S.game_running) : "Game time", sub:S.game_running ? "Counted while it is open" : "", value:hm(S.game_left) + " left", attr:"data-gtime", chev:true})) +
@@ -360,7 +361,7 @@ function draw(force) {
   const page = PAGES[tab], under = page.back || tab;
   const focused = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && root.contains(document.activeElement);
   const waiting = S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length;
-  const sig = JSON.stringify([tab, sub, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, page.sig && page.sig()]);
+  const sig = JSON.stringify([tab, sub, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, page.sig && page.sig()]);
   if (!force && (focused || sig === shown)) return;
   shown = sig;
   const y = scrollY;

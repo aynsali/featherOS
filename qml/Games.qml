@@ -20,8 +20,7 @@ Scroll {
     Row {
         width: parent.width
         spacing: 10
-        Label { text: "Games"; size: 24; tight: -0.025; font.weight: Font.DemiBold }
-        Muted { anchors.baseline: parent.children[0].baseline; text: (S.game_left || 0) > 0 ? Theme.hm(S.game_left) + " of game time left" : "No game time left. Get some in Rewards." }
+        Muted { text: (S.game_left || 0) > 0 ? Theme.hm(S.game_left) + " of game time left" : "No game time left. Get some in Rewards." }
     }
     Muted { width: parent.width; visible: play.all.length === 0; text: "No games yet. Your parent installs them and adds them here." }
 

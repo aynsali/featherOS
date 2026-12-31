@@ -12,7 +12,7 @@ Item {
         anchors.fill: parent
         spacing: 14
         RowLayout {
-            Label { Layout.fillWidth: true; text: "Rewards"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
+            Item { Layout.fillWidth: true; implicitHeight: 1 }
             Muted { text: "Coins come from learning, never real money"; wrapMode: Text.NoWrap; size: 13 }
         }
         Tabs { Layout.alignment: Qt.AlignHCenter; list: [["journey", "Journey"], ["market", "Fun Market"], ["medals", "Medals"]]; current: rewards.tab; onPicked: function (k) { rewards.tab = k } }

@@ -56,6 +56,14 @@ inline bool onPath(const std::string &name) {
     return false;
 }
 
+// antiX puts its own scripts named connmanctl and mpv in /usr/local/bin. The connmanctl one prints a page of hints
+// before the real answer, and the mpv one leaves the player running when it is told to stop. So the real programs
+// are used. (Test mode keeps the plain name, so stand-ins are found.)
+inline std::string systemTool(const std::string &name) {
+    std::string full = "/usr/bin/" + name;
+    return !testMode() && access(full.c_str(), X_OK) == 0 ? full : name;
+}
+
 struct Ran { int code; std::string out; };
 // Runs a program directly (never through a shell) with a time limit.
 inline Ran runCmd(const std::vector<std::string> &args, int timeoutSec = 15) {

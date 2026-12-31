@@ -12,7 +12,9 @@ Rectangle {
     property string subjectId
 
     StudyStyle { id: look; kind: app.kind }
-    color: look.bg
+    color: "transparent"
+    // the window's lower corners stay round: the colour runs up under the title bar, past the clip
+    Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width; height: parent.height + 30; radius: 30; color: look.bg } }
 
     // rebuilt only when something in it really changed, so scrolling and typing are never disturbed
     readonly property string text_: JSON.stringify((S.learn || {})[kind] || null)
@@ -92,11 +94,11 @@ Rectangle {
         visible: app.wide
         width: app.wide ? 176 : 0
         height: parent.height
-        color: look.side
+        color: "transparent"
+        Item { anchors.fill: parent; clip: true; Rectangle { y: -30; width: parent.width + 30; height: parent.height + 30; radius: 30; color: look.side } }
         Column {
             x: 10; y: 16; width: parent.width - 20
             spacing: 4
-            StudyTitle { st: look; x: 10; text: app.title[app.kind]; size: 22; bottomPadding: 12 }
             Repeater {
                 model: app.pages
                 Tap {

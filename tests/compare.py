@@ -57,7 +57,7 @@ def clean(v):
         v = {k: x for k, x in v.items() if not (k == "hours" or (k == "mode" and x == "dark"))}
         # newer than the Python version: the study apps, updates, backups, game mode and the diary of openings
         v = {k: x for k, x in v.items() if k not in ("learn", "update", "backups", "health", "launches", "games", "game_running", "install",
-                                                      "only_installed", "game_minutes", "game_used", "free_used", "monitor", "content")}
+                                                      "only_installed", "game_minutes", "game_used", "free_used", "monitor", "content", "net_service")}
         if set(v) == {"used", "xp", "apps"}: v.pop("apps")
         if "track" in v and "stars" in v: v = {k: x for k, x in v.items() if k != "cards"}
         return {k: clean(x) for k, x in v.items() if k not in VOLATILE}

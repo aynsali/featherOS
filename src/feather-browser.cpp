@@ -113,6 +113,26 @@ static void button(GtkWidget *bar, const char *icon, GCallback fn) {
     gtk_box_pack_start(GTK_BOX(bar), b, FALSE, FALSE, 0);
 }
 
+// The window's own lights, drawn by GTK so their edges are smooth. The window manager's can only be hard-edged.
+static void light(GtkWidget *bar, const char *kind, const char *name, GCallback fn, GtkWidget *win) {
+    GtkWidget *b = gtk_button_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), "light");
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), kind);
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request(b, 14, 14);
+    atk_object_set_name(gtk_widget_get_accessible(b), name);
+    g_signal_connect(b, "clicked", fn, win);
+    gtk_box_pack_start(GTK_BOX(bar), b, FALSE, FALSE, 1);
+}
+static void toggleMax(GtkWindow *w) { gtk_window_is_maximized(w) ? gtk_window_unmaximize(w) : gtk_window_maximize(w); }
+// the bar is the title bar: it moves the window, and a double press fills the screen
+static gboolean barPress(GtkWidget *, GdkEventButton *e, gpointer win) {
+    if (e->button != 1) return FALSE;
+    if (e->type == GDK_2BUTTON_PRESS) toggleMax(GTK_WINDOW(win));
+    else if (e->type == GDK_BUTTON_PRESS) gtk_window_begin_move_drag(GTK_WINDOW(win), 1, (int)e->x_root, (int)e->y_root, e->time);
+    return TRUE;
+}
+
 int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
     g_set_prgname("feather-browser");  // its own name, so its time is counted as Browser
@@ -129,7 +149,13 @@ int main(int argc, char **argv) {
     gtk_window_set_default_size(GTK_WINDOW(win), 960, 620);
     gtk_window_set_position(GTK_WINDOW(win), GTK_WIN_POS_CENTER);
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", white ? FALSE : TRUE, nullptr);
-    g_object_set(bar, "margin", 8, nullptr);
+    g_object_set(bar, "margin", 8, "margin-start", 16, nullptr);
+    light(bar, "shut", "Close", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_close(GTK_WINDOW(w)); }), win);
+    light(bar, "down", "Minimise", G_CALLBACK(+[](GtkButton *, gpointer w) { gtk_window_iconify(GTK_WINDOW(w)); }), win);
+    light(bar, "fill", "Full size", G_CALLBACK(+[](GtkButton *, gpointer w) { toggleMax(GTK_WINDOW(w)); }), win);
+    GtkWidget *space = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_size_request(space, 8, -1);
+    gtk_box_pack_start(GTK_BOX(bar), space, FALSE, FALSE, 0);
     button(bar, "go-previous-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_go_back(web); }));
     button(bar, "go-next-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_go_forward(web); }));
     button(bar, "view-refresh-symbolic", G_CALLBACK(+[](GtkButton *, gpointer) { webkit_web_view_reload(web); }));
@@ -141,13 +167,19 @@ int main(int argc, char **argv) {
     note = gtk_label_new("");
     g_object_set(note, "xalign", 0.0, "margin", 8, "no-show-all", TRUE, nullptr);
     GtkCssProvider *css = gtk_css_provider_new();
-    gtk_css_provider_load_from_data(css, white
+    std::string look = white
         ? "window,box{background:#ffffff} label{color:#101613} entry{background:#e2eae5;color:#101613;border:0;border-radius:16px;padding:4px 14px;background-image:none}"
           "button{background:#e2eae5;background-image:none;color:#101613;border:0;border-radius:16px;box-shadow:none} button image{color:#101613}"
         : "window,box{background:#141e19} label{color:#f4f7f5} entry{background:#1d2a23;color:#f4f7f5;border:0;border-radius:16px;padding:4px 14px}"
-          "button{background:#1d2a23;color:#f4f7f5;border:0;border-radius:16px;box-shadow:none} button image{color:#f4f7f5}", -1, nullptr);
+          "button{background:#1d2a23;color:#f4f7f5;border:0;border-radius:16px;box-shadow:none} button image{color:#f4f7f5}";
+    look += "button.light{min-width:14px;min-height:14px;padding:0;border-radius:7px;background-image:none;border:0;box-shadow:none;-gtk-outline-radius:7px}"
+            "button.light.shut{background:#ff5f57} button.light.down{background:#febc2e} button.light.fill{background:#28c840}";
+    gtk_css_provider_load_from_data(css, look.c_str(), -1, nullptr);
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
+    GtkWidget *top = gtk_event_box_new();
+    gtk_container_add(GTK_CONTAINER(top), bar);
+    g_signal_connect(top, "button-press-event", G_CALLBACK(barPress), win);
+    gtk_box_pack_start(GTK_BOX(box), top, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(box), GTK_WIDGET(web), TRUE, TRUE, 0);
     gtk_container_add(GTK_CONTAINER(win), box);

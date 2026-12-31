@@ -112,7 +112,30 @@ Learning is three apps: **Academic** (school subjects), **Ilm** (deeni subjects)
 
 ## The home screen and Settings
 
-The home screen scrolls. Below the three cards are all the apps, today's screen time with the apps used and the last 7 days, and the progress in each subject. The **Settings** app holds Wi-Fi, Bluetooth, sound, display, wallpaper, full screen and power. Screen time, bedtime, stopped apps and the other rules stay on your dashboard, behind your password.
+The home screen scrolls. The first view has the lesson path as a constellation, today's rings, screen time, now playing and the week. Below are quests, all the apps, today's screen time with the apps used and the last 7 days, and the progress in each subject. The **Settings** app holds Wi-Fi, Bluetooth, sound, display, wallpaper, full screen and power. Screen time, bedtime, stopped apps and the other rules stay on your dashboard, behind your password.
+
+## Wi-Fi
+
+Feather uses the network service your computer already runs: ConnMan (antiX's own) or NetworkManager. If neither
+is running, the Wi-Fi panel and your dashboard say so. Just after the computer starts, Feather asks ConnMan to
+start once more if antiX gave up on it.
+
+If Wi-Fi is missing, look at it from your own account:
+
+```
+sudo sv status /etc/service/connman      # runit: "run:" means it is running, "down:" means it is not
+sudo sv up /etc/service/connman          # start it
+connmanctl technologies                  # lists wifi when ConnMan is running
+sudo tail -n 20 /var/log/runit/connman/current    # why it stopped
+```
+
+- `sudo` runs the command as administrator.
+- `sv` is runit's tool for services: `status` shows one, `up` starts it and keeps it running.
+- `connmanctl technologies` asks ConnMan which kinds of network it can use.
+- `tail -n 20` shows the last 20 lines of a file.
+
+If you started the computer with SysVinit instead, use `sudo /etc/init.d/connman status` and
+`sudo /etc/init.d/connman start`.
 
 ## Files
 
@@ -281,11 +304,17 @@ Progress, coins, subjects, exams and rules are saved every day and before each u
 
 ## The frame
 
-A thin fixed border runs along the top, left and bottom, with the bar on the right. The dock rises out of the bottom edge and the island hangs from the top one, where notifications arrive. Pop-ups and search grow out of the border, joined by curves. Rest the pointer on the left edge and the volume and brightness sliders come out of the border. Full screen is a switch in the display pop-up and in Settings (or `Super+F`): the border goes, the four corners stay round, the bar and the island stay, and the dock waits at the bottom edge until the pointer touches it.
+A thin border runs along the top, left and bottom, with the bar on the right, all in one piece. The dock rises out of the bottom edge and the island hangs from the top one. Pop-ups and search grow out of the border, joined by curves. The bar shows a struck-through Wi-Fi mark when no Wi-Fi is joined. Rest the pointer on the left edge and the volume and brightness sliders come out of the border.
+
+**The island** has four tabs: Today, Notifications, Music (songs in the Music folder) and Laptop (processor, memory, storage and battery).
+
+**Windows.** Feather's own apps and the Browser have their own title bar with round red, yellow and green buttons. The green button, a double press on the title bar, or `Super+Up` fills the screen: the window goes under the island, the dock and the three borders go away, the island shows the app's name, and the dock comes back while the pointer is at the bottom edge. Terminal, video classes and games still use the window manager's title bar, whose buttons can only be drawn with hard edges.
+
+**Full screen** is a switch in the display pop-up and in Settings (or `Super+F`): the border goes, the four corners stay round, the bar and the island stay, and the dock waits at the bottom edge until the pointer touches it.
 
 ## What moves
 
-Pop-ups grow out of the right bar and glide from one icon to the next. The dock grows into the search panel. App windows fade in and out, the workspace marker stretches to the next one, the top bar opens and closes smoothly, and the home cards rise in after a break or lock. Lessons, arena and reward pages slide in.
+Pop-ups grow out of the right bar and glide from one icon to the next. The dock grows into the search panel. App windows fade in and out, the workspace marker stretches to the next one, the island grows out of the top edge, and the home cards rise in after a break or lock. Lessons, arena and reward pages slide in.
 
 If it feels slow on your computer, the window fade is the first thing to turn off: set `fading = false;` in `/usr/share/feather/config/picom.conf`, then log out and in.
 

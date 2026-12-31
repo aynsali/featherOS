@@ -74,7 +74,7 @@ ColumnLayout {
 
     RowLayout {
         spacing: 12
-        Label { Layout.fillWidth: true; text: "Screen Time"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
+        Item { Layout.fillWidth: true; implicitHeight: 1 }
         Tabs { list: [["week", "Week"], ["day", "Day"]]; current: st.span; onPicked: function (k) { st.span = k } }
     }
 

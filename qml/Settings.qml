@@ -25,7 +25,6 @@ RowLayout {
         Layout.preferredWidth: 196
         Layout.alignment: Qt.AlignTop
         spacing: 6
-        Label { text: "Settings"; size: 22; tight: -0.025; font.weight: Font.DemiBold; bottomPadding: 8 }
         Group {
             width: 196
             fill: Theme.s1

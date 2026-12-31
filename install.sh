@@ -61,7 +61,7 @@ PACKAGES=(python3 libqt6core6t64 libqt6gui6 libqt6qml6 libqt6quick6 libqt6svg6 l
           qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-layouts qml6-module-qtquick-shapes
           qml6-module-qtqml-workerscript libssl3t64 libxcb1 libgtk-3-0t64 libwebkit2gtk-4.1-0 libgl1-mesa-dri libegl1
           adwaita-icon-theme mpv mupdf fonts-beng openbox picom wmctrl xdotool x11-utils x11-xserver-utils dbus-x11 xterm curl
-          ca-certificates adduser procps e2fsprogs openssh-client)
+          ca-certificates adduser procps e2fsprogs openssh-client dbus-bin)
 if [ "$BUILD" = 1 ]; then
     PACKAGES+=(g++ cmake make pkg-config qt6-base-dev qt6-declarative-dev qt6-svg-dev nlohmann-json3-dev libssl-dev
                libxcb1-dev libgtk-3-dev libwebkit2gtk-4.1-dev)
@@ -141,7 +141,32 @@ case $DM in
     *) echo "WARNING: this login screen ($DM) has not been tried with Feather. Keep this line." ;;
 esac
 
+# ---------- the network service ----------
+# Feather joins Wi-Fi through ConnMan (antiX's own) or NetworkManager, so one of them has to be running.
+on_bus() {
+    dbus-send --system --print-reply --reply-timeout=3000 --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null | grep -q 'boolean true'
+}
+network_ok() { on_bus net.connman || on_bus org.freedesktop.NetworkManager; }
+# Something else looking after the network: then ConnMan is not to be switched on beside it.
+other_network() {
+    on_bus net.connman.iwd && return 0
+    pgrep -x 'NetworkManager|wicd|iwd' >/dev/null && return 0
+    pgrep -f wicd-daemon >/dev/null && return 0
+    grep -qsE '^[[:space:]]*iface[[:space:]]+wl' /etc/network/interfaces /etc/network/interfaces.d/*  # set up with ceni
+}
+network_warning() {
+    echo "WARNING: no network service is running, so Feather cannot list or join Wi-Fi."
+    if other_network; then
+        echo "Something else looks after this computer's network (ceni, wicd or iwd), so ConnMan is left as it is."
+        echo "To use Wi-Fi from Feather, switch to ConnMan with antiX's own 'WiFi Switch' tool, then restart."
+    elif [ ! -x /usr/sbin/connmand ]; then
+        echo "ConnMan is not installed here. Install it, or NetworkManager, and start it."
+    fi
+}
+
 if [ "$CHECK" = 1 ]; then
+    network_ok || network_warning
     echo "$(cat /etc/antix-version 2>/dev/null || echo "Debian $(cat /etc/debian_version)"), init system: $INIT"
     echo
     echo "The checks passed. Feather was not installed. (Only apt's package list was refreshed.)"
@@ -355,6 +380,35 @@ if command -v tailscaled >/dev/null; then
 fi
 service_add featherd root /usr/share/feather/bin/featherd
 service_add feather-web feather-web /usr/share/feather/bin/feather-web
+
+if ! network_ok; then
+    say "Checking Wi-Fi"
+    network_warning
+    if ! other_network && [ -x /usr/sbin/connmand ] &&
+       ask "Turn ConnMan, antiX's network service, on now and at every start?" y; then
+        if [ "$INIT" = runit ]; then
+            rm -f /etc/sv/connman/down
+            [ -e "$SVDIR/connman" ] || ln -sfn /etc/sv/connman "$SVDIR/connman"
+            sleep 6
+            sv up "$SVDIR/connman" || true
+        else
+            update-rc.d connman defaults >/dev/null || true
+            update-rc.d connman enable >/dev/null || true
+            /etc/init.d/connman start || true
+        fi
+        sleep 5
+        if on_bus net.connman; then
+            echo "ConnMan is running."
+        elif [ "$INIT" = runit ]; then
+            echo "ConnMan did not start. Keep these lines:"
+            sv status "$SVDIR/dbus" "$SVDIR/connman" || true
+            tail -n 15 /var/log/runit/connman/current 2>/dev/null || true
+        else
+            echo "ConnMan did not start. Keep these lines:"
+            /etc/init.d/connman status || true
+        fi
+    fi
+fi
 
 say "Done"
 cat <<EOF

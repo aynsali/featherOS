@@ -57,6 +57,8 @@
   </mouse>
   <applications>
     <application role="feather-chrome"><decor>no</decor><focus>yes</focus></application>
+    <!-- the browser draws its own title bar; openbox keeps only the thin edge around it -->
+    <application class="FeatherBrowser"><decor>no</decor></application>
     <!-- a class fills the screen inside the bezel -->
     <application title="Class: *"><maximized>yes</maximized><focus>yes</focus></application>
   </applications>

@@ -10,7 +10,7 @@ ColumnLayout {
     function refresh() { Theme.act("sys.notes", {}, function (l) { notes.list = l }) }
     Component.onCompleted: refresh()
     RowLayout {
-        Label { Layout.fillWidth: true; text: "Notes"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
+        Item { Layout.fillWidth: true; implicitHeight: 1 }
         Cta { ghost: true; small: true; label: "New note"; onClicked: { notes.current = ""; name.text = ""; body.text = ""; name.take() } }
     }
     RowLayout {

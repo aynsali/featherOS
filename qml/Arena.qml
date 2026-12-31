@@ -77,7 +77,7 @@ Item {
         anchors.fill: parent
         spacing: 14
         RowLayout {
-            Label { Layout.fillWidth: true; text: "Arena"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
+            Item { Layout.fillWidth: true; implicitHeight: 1 }
             Price { cost: S.wallet; coinSize: 20; spacing: 14 }
         }
         Tabs { Layout.alignment: Qt.AlignHCenter; list: [["daily", "Daily"], ["bosses", "Bosses"], ["trials", "Code trials"]]; current: arena.tab; onPicked: function (k) { arena.tab = k } }

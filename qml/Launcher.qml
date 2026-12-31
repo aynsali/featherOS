@@ -6,8 +6,8 @@ Item {
     // t runs from the dock's shape (0) to the full launcher (1)
     property real t: 0
     readonly property real band: M.fs ? 0 : 12
-    readonly property real fromH: M.fs ? 64 : 75
-    readonly property real fromW: Math.min(813, width - 40)
+    readonly property real fromH: 63 + band
+    readonly property real fromW: Math.min(M.dockw, width - 40)
     readonly property real fullW: Math.min(540, width - 40)
     readonly property real fullH: height - 20
     property var all: []
@@ -40,7 +40,7 @@ Item {
         height: Math.max(0, launch.fromH + (launch.fullH - launch.fromH) * launch.t)
         x: (launch.width - width) / 2
         y: launch.height - height
-        r: 30
+        r: 24 + 6 * Math.max(0, Math.min(1, launch.t))
         tl: true
         tr: true
         clip: true
@@ -57,16 +57,16 @@ Item {
             anchors.margins: 14
             anchors.bottomMargin: 68
             clip: true
-            spacing: 6
+            spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             model: launch.found
             delegate: Tap {
                 width: list.width
-                height: 52
-                ringRadius: 18
+                height: 54
+                ringRadius: 17
                 onClicked: launch.run(modelData)
                 onEntered: launch.sel = index
-                Rectangle { anchors.fill: parent; radius: 18; color: index === launch.sel ? Theme.s2 : "transparent" }
+                Rectangle { anchors.fill: parent; radius: 17; color: index === launch.sel ? Theme.s2 : "transparent" }
                 Art { x: 12; anchors.verticalCenter: parent.verticalCenter; size: 34; source: Theme.img("app", modelData.desktop ? "program" : modelData.id) }
                 Column {
                     x: 58

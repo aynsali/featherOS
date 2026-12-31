@@ -5,18 +5,23 @@ import "."
 Column {
     id: wifi
     property var nets           // undefined while looking
+    property string problem: ""  // why there is no list
     property var passFor: null
     property int limit: 8
     signal wantsKeys()          // a password is about to be typed
     spacing: 10
-    function load() { sh.call("net_list", {}, function (ok, d) { wifi.nets = ok ? d : [] }) }
+    function load() { sh.call("net_list", {}, function (ok, d) { wifi.problem = ok ? "" : String(d); wifi.nets = ok ? d : [] }) }
     function join(n, pass) {
         sh.note("Connecting to " + n.name + "…")
         Theme.act("net_connect", {id: n.id, passphrase: pass}, function (ok) { sh.note(ok ? "Connected to " + n.name : "Could not connect to " + n.name); wifi.load() })
         wifi.passFor = null
     }
     Muted { visible: wifi.nets === undefined; text: "Looking…" }
-    Muted { visible: !!wifi.nets && wifi.nets.length === 0; text: "No networks found." }
+    Muted {
+        visible: !!wifi.nets && wifi.nets.length === 0
+        width: wifi.width; wrapMode: Text.WordWrap
+        text: wifi.problem || "No networks found."
+    }
     Repeater {
         model: wifi.nets ? wifi.nets.slice(0, wifi.limit) : []
         ListItem {

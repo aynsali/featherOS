@@ -93,7 +93,6 @@ RowLayout {
         Layout.preferredWidth: 184
         Layout.alignment: Qt.AlignTop
         spacing: 6
-        Label { text: "Files"; size: 22; tight: -0.025; font.weight: Font.DemiBold; bottomPadding: 8 }
         Group {
             width: 184
             fill: Theme.s1

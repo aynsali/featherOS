@@ -113,6 +113,8 @@ struct Feather : Watch {
     uid_t webUid;
     gid_t webGid = 0;
     double storageAt = -1e9;
+    bool netServiceUp = true;  // looked at every 20 seconds, for the dashboard
+    int netRetries = 0;
     std::recursive_mutex lock;
     std::map<std::string, double> tokens, blockedUntil, blockedSeen;
     std::map<std::string, int> fails;
@@ -369,6 +371,7 @@ struct Feather : Watch {
             v["backups"] = kept;
             v["health"] = upd::health();
             v["content"] = contentState();
+            v["net_service"] = netServiceUp;
             v["monitor"] = monitorState();
             v["online"] = nowSec() - beatAt < 15;
             v["on_break"] = beatBreak;
@@ -533,6 +536,16 @@ struct Feather : Watch {
             s["wall"] = w;
             dirty = true;
             return true;
+        }
+        if (op == "clear_messages") {   // from the child's own list: one by its id, or all of them
+            const std::string id = a.contains("id") ? str(a, "id") : std::string();
+            json keep = json::array();
+            if (!id.empty())
+                for (auto &m : s["messages"])
+                    if (m["id"] != id) keep.push_back(m);
+            s["messages"] = keep;
+            dirty = true;
+            return view();
         }
         if (op == "read_messages") {
             for (auto &m : s["messages"]) m["read"] = true;
@@ -929,7 +942,11 @@ struct Feather : Watch {
     }
 
     json hardware(const std::string &op, const json &a) {
-        if (op == "net_list") return sys::netList();
+        if (op == "net_list") {
+            std::string service = sys::netService();
+            if (service.empty()) throw Refused{"Wi-Fi can't be used: this computer's network service isn't running. Ask your parent."};
+            return sys::netList(service);
+        }
         if (op == "net_connect") return sys::netConnect(str(a, "id"), str(a, "passphrase"));
         if (op == "bt_list") return sys::btList();
         if (op == "bt_power") return sys::btPower(truth(a, "on"));
@@ -1146,6 +1163,8 @@ struct Feather : Watch {
         expireExam();
         if (mono() - storageAt >= 20) {  // a lesson disk may be plugged in late, and old class videos may wait to move
             storageAt = mono();
+            netServiceUp = !sys::netService().empty();
+            if (!netServiceUp && !testMode() && netRetries < 3 && sys::reviveConnman()) ++netRetries;
             storage::prepareContent(MEDIA, webUid, webGid);
             storage::moveOldClasses(OLD_MEDIA, MEDIA, [this](const std::string &file) { return folderOfFile(file); });
         }
