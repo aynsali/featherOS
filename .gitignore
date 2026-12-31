@@ -1,0 +1,9 @@
+# never commit these
+__pycache__/
+*.pyc
+*.log
+*.tar.gz
+state.json
+parent.json
+.env
+build/

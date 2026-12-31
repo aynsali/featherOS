@@ -1,0 +1,8 @@
+[
+  {"title": "WhatsApp", "note": "Its own window and icon, using Firefox with the toolbars hidden. It stays off until a parent turns it on.", "state": "Later"},
+  {"title": "Viber", "note": "From Viber's official Linux package. It stays off until a parent turns it on.", "state": "Later"},
+  {"title": "A package for each Feather app", "note": "Each app can be updated on its own, still built from one project.", "state": "Later"},
+  {"title": "Feather's own app list", "note": "A public list added to the computer's sources, so new apps arrive through the Update tab and the parent's dashboard.", "state": "Later"},
+  {"title": "Brightness for a separate monitor", "note": "Uses the monitor's own brightness control, for computers that are not laptops.", "state": "Later"},
+  {"title": "A locked Firefox as the browser", "note": "Only a possibility. The small Feather browser stays for now.", "state": "Idea"}
+]

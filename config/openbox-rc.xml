@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <focus><focusNew>yes</focusNew><followMouse>no</followMouse></focus>
+  <placement><policy>Smart</policy><center>yes</center></placement>
+  <theme><name>@THEME@</name><titleLayout>CIML</titleLayout>    <!-- close, minimise, full size on the left, as on macOS -->
+    <font place="ActiveWindow"><name>sans</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>sans</name><size>10</size></font></theme>
+  <desktops><number>4</number><firstdesk>1</firstdesk><popupTime>0</popupTime>
+    <names><name>Home</name><name>Ilm</name><name>Build</name><name>Play</name></names></desktops>
+  <margins><top>@TOP@</top><bottom>@BOTTOM@</bottom><left>@LEFT@</left><right>@RIGHT@</right></margins>
+  <keyboard>
+    <keybind key="W-space"><action name="Execute"><command>/usr/local/bin/feather-ctl launcher</command></action></keybind>
+    <keybind key="W-l"><action name="Execute"><command>/usr/local/bin/feather-ctl lock</command></action></keybind>
+    <keybind key="W-f"><action name="Execute"><command>/usr/local/bin/feather-ctl fullscreen</command></action></keybind>
+    <keybind key="W-Return"><action name="Execute"><command>/usr/local/bin/feather-ctl terminal</command></action></keybind>
+    <keybind key="W-1"><action name="GoToDesktop"><to>1</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-2"><action name="GoToDesktop"><to>2</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-3"><action name="GoToDesktop"><to>3</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-4"><action name="GoToDesktop"><to>4</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-S-1"><action name="SendToDesktop"><to>1</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-S-2"><action name="SendToDesktop"><to>2</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-S-3"><action name="SendToDesktop"><to>3</to><wrap>no</wrap></action></keybind>
+    <keybind key="W-S-4"><action name="SendToDesktop"><to>4</to><wrap>no</wrap></action></keybind>
+    <keybind key="A-F4"><action name="Close"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="W-Escape"><action name="Execute"><command>/usr/local/bin/feather-ctl --end-game</command></action></keybind>
+    <keybind key="W-S-e"><action name="Exit"><prompt>no</prompt></action></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>/usr/local/bin/feather-ctl volume-up</command></action></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>/usr/local/bin/feather-ctl volume-down</command></action></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute"><command>/usr/local/bin/feather-ctl volume-mute</command></action></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute"><command>/usr/local/bin/feather-ctl brightness-up</command></action></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute"><command>/usr/local/bin/feather-ctl brightness-down</command></action></keybind>
+  </keyboard>
+  <mouse>
+    <dragThreshold>6</dragThreshold>
+    <context name="Frame">
+      <mousebind button="A-Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="A-Right" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+    <context name="Titlebar">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
+      <mousebind button="Left" action="DoubleClick"><action name="ToggleMaximize"/></mousebind>
+    </context>
+    <context name="Top Left Right Bottom TLCorner TRCorner BLCorner BRCorner">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Left" action="Drag"><action name="Resize"/></mousebind>
+    </context>
+    <context name="Client">
+      <mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+      <mousebind button="Right" action="Press"><action name="Focus"/><action name="Raise"/></mousebind>
+    </context>
+    <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context>
+    <context name="Maximize"><mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind></context>
+    <context name="Iconify"><mousebind button="Left" action="Click"><action name="Iconify"/></mousebind></context>
+  </mouse>
+  <applications>
+    <application role="feather-chrome"><decor>no</decor><focus>yes</focus></application>
+    <!-- a class fills the screen inside the bezel -->
+    <application title="Class: *"><maximized>yes</maximized><focus>yes</focus></application>
+  </applications>
+</openbox_config>

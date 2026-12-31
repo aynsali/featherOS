@@ -1,0 +1,542 @@
+#!/usr/bin/python3 -I
+"""Feather's updater. Runs as root; featherd starts it, and so can a parent with sudo.
+
+  sudo feather-update setup      say which private GitHub repository to read, give it a read-only token
+                                 and the public key your releases are signed with
+  sudo feather-update check      look for a newer release, and fetch and verify it
+  sudo feather-update install    install the fetched release
+  sudo feather-update rollback   switch back to the version that was there before
+  sudo feather-update status     show what it knows
+
+Nothing is installed unless its signature matches your key. The new version is tested before and
+after it takes over, and the old one comes back if it does not start.
+"""
+import ctypes, fcntl, getpass, json, os, pwd, re, shutil, signal, socket, subprocess, sys, tarfile, time
+import urllib.error, urllib.parse, urllib.request
+
+TEST = os.environ.get("FEATHER_TEST") == "1"
+
+
+def place(name, normal):
+    return os.environ.get(name, normal) if TEST else normal
+
+
+ETC = place("FEATHER_ETC", "/etc/feather")
+def private_folder():
+    """Where progress and backups are. Versions before 2.2 used /var/lib/feather."""
+    new, old = "/var/lib/featherOS", "/var/lib/feather"
+    if os.path.isdir(old) and not os.path.islink(old) and not os.path.exists(new + "/state.json"):
+        return old
+    return new
+
+
+VAR = place("FEATHER_VAR", private_folder())
+RUN = place("FEATHER_RUN", "/run/feather")
+SHARE = place("FEATHER_SHARE", "/usr/share/feather")
+BIN = place("FEATHER_BINDIR", "/usr/local/bin")
+SBIN = place("FEATHER_SBINDIR", "/usr/local/sbin")
+XSESSION = place("FEATHER_XSESSION", "/etc/X11/Xsession.d")
+API = place("FEATHER_UPDATE_API", "https://api.github.com")
+PORT = int(place("FEATHER_PORT", "8787"))
+WORK = VAR + "/update"
+ASSET = "feather-os-cpp.tar.gz"
+BIGGEST = 300 * 1024 * 1024
+PROGRAMS = ["featherd", "feather-web", "feather-shell", "feather-ctl", "feather-browser"]
+
+
+class Stop(Exception):
+    pass
+
+
+def read_json(path, otherwise):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return otherwise
+
+
+def write(path, text, mode=0o600):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def status():
+    s = read_json(WORK + "/status.json", {})
+    for k, v in (("state", "idle"), ("available", ""), ("notes", ""), ("published", ""), ("checked_at", 0),
+                 ("ready", False), ("error", ""), ("previous", ""), ("bad", [])):
+        s.setdefault(k, v)
+    return s
+
+
+def put(**changes):
+    s = status()
+    s.update(changes, at=int(time.time()), pid=os.getpid())
+    write(WORK + "/status.json", json.dumps(s))
+
+
+def log(text):
+    entries = read_json(WORK + "/log.json", [])
+    entries.insert(0, {"at": int(time.time()), "text": text})
+    write(WORK + "/log.json", json.dumps(entries[:50]))
+    print(text, flush=True)
+
+
+def version_of(tree):
+    try:
+        with open(tree + "/VERSION", encoding="ascii") as f:
+            return f.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def number(version):
+    m = re.fullmatch(r"v?(\d{1,6}(?:\.\d{1,6}){0,3})", version.strip())
+    if not m:
+        return None
+    parts = [int(x) for x in m.group(1).split(".")]
+    return tuple(parts + [0] * (4 - len(parts)))
+
+
+# ---------- GitHub ----------
+class DropSecretElsewhere(urllib.request.HTTPRedirectHandler):
+    """A release file is served from another host. The token never follows it there."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            old, to = urllib.parse.urlparse(req.full_url), urllib.parse.urlparse(newurl)
+            if to.scheme != "https" and not TEST:
+                raise Stop("GitHub sent the download to an address that is not secure.")
+            if (old.scheme, old.netloc) != (to.scheme, to.netloc):
+                new.remove_header("Authorization")
+                new.unredirected_hdrs.pop("Authorization", None)
+        return new
+
+
+def ask_github(url, accept):
+    if not url.startswith(API + "/"):
+        raise Stop("GitHub gave an address this updater does not trust.")
+    try:
+        with open(ETC + "/update-token", encoding="ascii") as f:
+            token = f.read().strip()
+    except OSError:
+        raise Stop("Updates are not set up. Run: sudo feather-update setup")
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "feather-update",
+                                               "X-GitHub-Api-Version": "2022-11-28"})
+    req.add_unredirected_header("Authorization", "Bearer " + token)
+    try:
+        return urllib.request.build_opener(DropSecretElsewhere).open(req, timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            raise Stop("GitHub did not accept the token. It may have expired; run setup again.")
+        if e.code == 404:
+            raise Stop("No release was found, or the token cannot see that repository.")
+        raise Stop("GitHub answered with error %d." % e.code)
+    except (urllib.error.URLError, OSError):
+        raise Stop("Could not reach GitHub. Is the computer online?")
+
+
+def fetch(url, path):
+    with ask_github(url, "application/octet-stream") as r, open(path, "wb") as f:
+        total = 0
+        while True:
+            part = r.read(1 << 16)
+            if not part:
+                break
+            total += len(part)
+            if total > BIGGEST:
+                raise Stop("The release file is far too large.")
+            f.write(part)
+
+
+def signed(path, sig):
+    with open(path, "rb") as f:
+        return subprocess.run(["ssh-keygen", "-Y", "verify", "-f", ETC + "/release.signers", "-I", "feather-release",
+                               "-n", "feather-os", "-s", sig], stdin=f, capture_output=True, timeout=300).returncode == 0
+
+
+def unpack(archive):
+    stage = WORK + "/stage"
+    shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(stage, 0o700)
+    try:
+        with tarfile.open(archive) as t:
+            t.extractall(stage, filter="data")
+    except (tarfile.TarError, OSError):
+        raise Stop("The release file could not be unpacked.")
+    tree = stage + "/feather-os-cpp"
+    if not os.path.isdir(tree):
+        raise Stop("The release does not hold a feather-os-cpp folder.")
+    return tree
+
+
+def check():
+    repo = read_json(ETC + "/update.json", {}).get("repo", "")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise Stop("Updates are not set up. Run: sudo feather-update setup")
+    put(state="checking", error="")
+    with ask_github(API + "/repos/" + repo + "/releases/latest", "application/vnd.github+json") as r:
+        try:
+            release = json.loads(r.read(1 << 20))
+        except ValueError:
+            raise Stop("GitHub's answer could not be read.")
+    tag = str(release.get("tag_name", ""))
+    new, have = number(tag), number(version_of(SHARE)) or (0, 0, 0, 0)
+    if new is None:
+        raise Stop("The newest release is named '%s'. Name releases like v2.2.0." % tag[:40])
+    version = tag.lstrip("v")
+    if new <= have:
+        put(state="idle", available="", ready=False, notes="", published="", checked_at=int(time.time()))
+        return
+    assets = {a.get("name"): a.get("url", "") for a in release.get("assets", [])}
+    if ASSET not in assets or ASSET + ".sig" not in assets:
+        raise Stop("Release %s lacks %s or its .sig file." % (version, ASSET))
+    notes, published = str(release.get("body") or "")[:2000], str(release.get("published_at") or "")[:10]
+    s = status()
+    ready = WORK + "/ready.tar.gz"
+    if not (s["available"] == version and s["ready"] and os.path.exists(ready) and signed(ready, ready + ".sig")):
+        put(state="downloading", available=version, ready=False, notes=notes, published=published)
+        fetch(assets[ASSET], ready)
+        fetch(assets[ASSET + ".sig"], ready + ".sig")
+        if not signed(ready, ready + ".sig"):
+            os.remove(ready)
+            put(available="", ready=False)
+            raise Stop("Release %s is not signed with your key, so it was thrown away." % version)
+        tree = unpack(ready)
+        inside = version_of(tree)
+        shutil.rmtree(WORK + "/stage", ignore_errors=True)
+        if number(inside) != new:
+            os.remove(ready)
+            put(available="", ready=False)
+            raise Stop("Release %s holds version '%s' inside, so it was thrown away." % (version, inside[:20]))
+        log("Version %s is downloaded and ready" % version)
+    put(state="idle", available=version, ready=True, notes=notes, published=published, checked_at=int(time.time()))
+
+
+# ---------- changing over ----------
+def exchange(a, b):
+    """Swap two folders in one step, so a power cut never leaves neither."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, a.encode(), -100, b.encode(), 2) != 0:
+        hold = a + ".swap"
+        os.rename(a, hold)
+        os.rename(b, a)
+        os.rename(hold, b)
+
+
+def put_file(source, folder, mode):
+    target = folder + "/" + os.path.basename(source)
+    os.makedirs(folder, exist_ok=True)
+    shutil.copyfile(source, target + ".new")
+    os.chmod(target + ".new", mode)
+    os.replace(target + ".new", target)
+
+
+def activate(tree):
+    for name in ("config/feather-session", "bin/feather-ctl", "config/feather-login"):
+        put_file(tree + "/" + name, BIN, 0o755)
+    put_file(tree + "/config/98feather-session", XSESSION, 0o644)
+
+
+def test(tree):
+    for p in PROGRAMS:
+        path = tree + "/bin/" + p
+        if not os.path.isfile(path):
+            raise Stop("The release lacks %s." % p)
+        found = subprocess.run(["ldd", path], capture_output=True, text=True, timeout=120)
+        if found.returncode != 0 or "not found" in found.stdout + found.stderr:
+            raise Stop("%s cannot run here. The release may need a new system package: run install.sh by hand." % p)
+    env = dict(os.environ, FEATHER_TEST="1", FEATHER_SHARE=tree, HOME=WORK)
+    try:
+        ran = subprocess.run([tree + "/bin/feather-shell", "--self-test"], env=env, capture_output=True, timeout=600)
+    except (OSError, subprocess.TimeoutExpired):
+        raise Stop("The new screens did not finish their test.")
+    if ran.returncode != 0:
+        raise Stop("The new screens did not pass their test.")
+    if os.path.exists(tree + "/tools/feather-update"):
+        with open(tree + "/tools/feather-update", encoding="utf-8") as f:
+            try:
+                compile(f.read(), "feather-update", "exec")
+            except SyntaxError:
+                raise Stop("The new updater has a mistake in it.")
+
+
+def child_name():
+    return read_json(ETC + "/config.json", {}).get("child", "")
+
+
+def desktops():
+    """Process ids of the child's Feather desktop."""
+    try:
+        uid = pwd.getpwnam(child_name()).pw_uid
+    except KeyError:
+        return []
+    found = []
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                if os.stat("/proc/" + pid).st_uid == uid and \
+                        os.readlink("/proc/%s/exe" % pid).replace(" (deleted)", "").endswith("/bin/feather-shell"):
+                    found.append(int(pid))
+            except OSError:
+                pass
+    return found
+
+
+def restart_services():
+    if TEST and os.environ.get("FEATHER_RESTART"):
+        subprocess.run([os.environ["FEATHER_RESTART"]], timeout=60)
+        return
+    with open("/proc/1/comm") as f:
+        runit = f.read().strip() == "runit"
+    for name in ("featherd", "feather-web"):
+        service = next((d + "/" + name for d in ("/etc/service", "/etc/runit/runsvdir/current", "/etc/runit/runsvdir/default")
+                        if os.path.exists(d + "/" + name)), "")
+        command = ["sv", "restart", service] if runit and service else ["/etc/init.d/" + name, "restart"]
+        subprocess.run(command, capture_output=True, timeout=90)
+
+
+def daemon_answers():
+    try:
+        with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(5)
+            c.connect(RUN + "/featherd.sock")
+            c.sendall(b'{"op":"health"}\n')
+            return json.loads(c.makefile().readline()).get("ok") is True
+    except (OSError, ValueError):
+        return False
+
+
+def web_answers():
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), 5) as c:
+            c.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            return c.recv(12).startswith(b"HTTP/")
+    except OSError:
+        return False
+
+
+def healthy(had_desktop):
+    """The rules service, the dashboard and the desktop all have to come back, and stay."""
+    deadline = time.time() + 60
+    while time.time() < deadline and not (daemon_answers() and web_answers()):
+        time.sleep(2)
+    if not (daemon_answers() and web_answers()):
+        return False
+    if had_desktop:
+        while time.time() < deadline + 30 and not desktops():
+            time.sleep(2)
+        first = desktops()
+        time.sleep(10)
+        if not first or desktops() != first:
+            return False
+    time.sleep(3)
+    return daemon_answers() and web_answers()
+
+
+def take_over(tree_to_use):
+    """Make tree_to_use (a folder beside SHARE) the running version. SHARE then lives where it was."""
+    running = desktops()
+    exchange(tree_to_use, SHARE)
+    activate(SHARE)
+    restart_services()
+    for pid in desktops():
+        try:
+            os.kill(pid, signal.SIGTERM)  # the session starts it again from the new files
+        except OSError:
+            pass
+    return bool(running)
+
+
+def backup(label):
+    source, folder = VAR + "/state.json", VAR + "/backups"
+    if not os.path.exists(source):
+        return
+    os.makedirs(folder, 0o700, exist_ok=True)
+    shutil.copyfile(source, "%s/before-%s-%s.json" % (folder, label, time.strftime("%Y%m%d-%H%M%S")))
+    for old in sorted((n for n in os.listdir(folder) if n.startswith("before-")),
+                      key=lambda n: os.path.getmtime(folder + "/" + n))[:-5]:
+        os.remove(folder + "/" + old)
+
+
+def install():
+    s = status()
+    ready, have = WORK + "/ready.tar.gz", version_of(SHARE)
+    version = s["available"]
+    if not (s["ready"] and version and os.path.exists(ready)):
+        raise Stop("There is nothing fetched to install. Run a check first.")
+    if (number(version) or (0,)) <= (number(have) or (0, 0, 0, 0)):
+        put(state="idle", available="", ready=False)
+        return
+    put(state="installing", error="")
+    if not signed(ready, ready + ".sig"):
+        raise Stop("The fetched file no longer matches its signature.")
+    new = SHARE + ".new"
+    try:
+        tree = unpack(ready)
+        shutil.rmtree(new, ignore_errors=True)
+        os.makedirs(new, 0o755)
+        for part in ("bin", "qml", "data", "ui", "web", "config", "tools"):
+            shutil.copytree(tree + "/" + part, new + "/" + part)
+        shutil.copyfile(tree + "/VERSION", new + "/VERSION")
+        for folder, dirs, files in os.walk(new):
+            os.chmod(folder, 0o755)
+            for name in files:
+                path = folder + "/" + name
+                run = os.stat(path).st_mode & 0o100 or folder == new + "/bin"
+                os.chmod(path, 0o755 if run else 0o644)
+        test(new)
+    except (Stop, OSError, shutil.Error) as e:
+        shutil.rmtree(new, ignore_errors=True)
+        put(bad=sorted(set(s["bad"] + [version])))
+        raise Stop(str(e) if isinstance(e, Stop) else "The release is not complete.")
+    finally:
+        shutil.rmtree(WORK + "/stage", ignore_errors=True)
+    backup(have or "unknown")
+    log("Installing version %s over %s" % (version, have))
+    had = take_over(new)  # SHARE.new now holds the old version
+    if not healthy(had):
+        log("Version %s did not start properly. Putting %s back" % (version, have))
+        take_over(new)
+        back = healthy(had)
+        shutil.rmtree(new, ignore_errors=True)
+        put(state="rolled_back", bad=sorted(set(s["bad"] + [version])),
+            error="Version %s did not start, so %s is back%s." % (version, have, "" if back else ". Restart the computer"))
+        return
+    shutil.rmtree(SHARE + ".previous", ignore_errors=True)
+    os.rename(new, SHARE + ".previous")
+    put_file(SHARE + "/tools/feather-update", SBIN, 0o755)
+    os.remove(ready)
+    log("Version %s is installed" % version)
+    put(state="done", available="", ready=False, notes="", previous=have, error="", bad=[v for v in s["bad"] if v != version])
+
+
+def classes_for_older(target):
+    """Versions before 2.2 look for class videos in one folder. Give them links there, or copies from another disk."""
+    if (number(target) or (0, 0, 0, 0)) >= (2, 2, 0, 0):
+        return
+    try:
+        with open(ETC + "/content-dir", encoding="utf-8") as f:
+            root = f.read().strip() or "/featherOS"
+    except OSError:
+        root = "/featherOS"
+    root = place("FEATHER_MEDIA", root)
+    old = place("FEATHER_OLD_MEDIA", "/var/lib/feather-classes")
+    os.makedirs(old, 0o755, exist_ok=True)
+    for app in ("academic", "ilm", "build"):
+        folder = root + "/" + app + "/videos"
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            source, to = folder + "/" + name, old + "/" + name
+            if os.path.islink(source) or not os.path.isfile(source) or os.path.exists(to) or name.endswith(".part"):
+                continue
+            try:
+                os.link(source, to)
+            except OSError:
+                if shutil.disk_usage(old).free < os.path.getsize(source) + (1 << 29):
+                    log("Not enough room to give the older version the class %s. It stays in %s" % (name[:60], folder))
+                    continue
+                shutil.copyfile(source, to + ".part")
+                os.chmod(to + ".part", 0o644)
+                os.replace(to + ".part", to)
+
+
+def rollback():
+    old = SHARE + ".previous"
+    target, have = version_of(old), version_of(SHARE)
+    if not target:
+        raise Stop("There is no earlier version to go back to.")
+    put(state="installing", error="")
+    test(old)
+    backup(have or "unknown")
+    had = take_over(old)  # SHARE.previous now holds what was running
+    if not healthy(had):
+        take_over(old)
+        healthy(had)
+        raise Stop("Version %s did not start, so %s stays." % (target, have))
+    classes_for_older(target)  # after the change, so the newer service cannot move them away again
+    log("Went back from version %s to %s" % (have, target))
+    bad = status()["bad"]
+    if (number(have) or (0,)) > (number(target) or (0,)):
+        bad = sorted(set(bad + [have]))  # automatic updates leave it alone; a tap can still install it
+    put(state="done", previous=have, available="", ready=False, checked_at=0, bad=bad)
+
+
+def setup():
+    print("Updates come from releases in one private GitHub repository of yours.")
+    repo = input("Repository, as owner/name: ").strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise Stop("That is not owner/name.")
+    print("\nA fine-grained token: GitHub > Settings > Developer settings > Fine-grained tokens.")
+    print("Give it only that repository, with 'Contents: Read-only'. It is not shown while you paste it.")
+    token = getpass.getpass("Token: ").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_]{20,300}", token):
+        raise Stop("That does not look like a token.")
+    print("\nThe public half of your release key: the one line in feather_release.pub.")
+    key = input("Public key line: ").strip().split()
+    if len(key) < 2 or not key[0].startswith(("ssh-", "ecdsa-")) or not re.fullmatch(r"[A-Za-z0-9+/=]+", key[1]):
+        raise Stop("That is not a public key line. It starts with ssh-ed25519.")
+    os.makedirs(ETC, 0o755, exist_ok=True)
+    write(ETC + "/update-token", token + "\n", 0o600)
+    write(ETC + "/release.signers", "feather-release %s %s\n" % (key[0], key[1]), 0o644)
+    write(ETC + "/update.json", json.dumps({"repo": repo}), 0o644)
+    print("\nSaved. Looking for a release now...")
+    put(available="", ready=False, bad=[], checked_at=0)
+
+
+def show():
+    s = status()
+    print("Installed: %s" % (version_of(SHARE) or "unknown"))
+    print("State:     %s %s" % (s["state"], s["error"]))
+    print("Ready:     %s" % (s["available"] if s["ready"] else "nothing"))
+    if s["checked_at"]:
+        print("Checked:   %s" % time.strftime("%d %b %H:%M", time.localtime(s["checked_at"])))
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) == 2 else ""
+    if what not in ("setup", "check", "install", "rollback", "status"):
+        print(__doc__)
+        return 2
+    if os.geteuid() != 0 and not TEST:
+        print("Run it with sudo.")
+        return 1
+    if what == "status":
+        show()
+        return 0
+    os.umask(0o022)
+    os.makedirs(WORK, 0o700, exist_ok=True)
+    lock = open(WORK + "/lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("Another check or install is running.")
+        return 1
+    try:
+        if what == "setup":
+            setup()
+            check()
+            show()
+        else:
+            {"check": check, "install": install, "rollback": rollback}[what]()
+    except Stop as e:
+        log(str(e))
+        put(state="failed", error=str(e))
+        return 1
+    except Exception as e:  # never leave the status saying "installing"
+        log("The updater stopped unexpectedly: %s" % type(e).__name__)
+        put(state="failed", error="The update stopped unexpectedly. Nothing else was changed.")
+        raise
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

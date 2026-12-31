@@ -1,0 +1,4 @@
+# Installed by Feather OS. Sourced by /etc/X11/Xsession: the child account always gets the Feather desktop.
+if [ -r /etc/feather/child ] && [ "$(id -un)" = "$(cat /etc/feather/child)" ]; then
+    STARTUP=/usr/local/bin/feather-session
+fi

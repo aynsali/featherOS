@@ -1,0 +1,6 @@
+# keep Linux line endings even if the repository passes through Windows
+* text=auto eol=lf
+bin/* binary
+*.jpg binary
+*.ttf binary
+*.woff2 binary

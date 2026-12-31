@@ -1,0 +1,62 @@
+border.width: 1
+padding.width: 9
+padding.height: 7
+window.handle.width: 0
+window.client.padding.width: 0
+window.label.text.justify: center
+window.active.border.color: #cfd9d3
+window.inactive.border.color: #dde4e0
+window.active.client.color: #eef3f0
+window.inactive.client.color: #eef3f0
+window.active.title.bg: flat solid
+window.active.title.bg.color: #ffffff
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #eef3f0
+window.active.label.bg: parentrelative
+window.inactive.label.bg: parentrelative
+window.active.label.text.color: #101613
+window.inactive.label.text.color: #8a958f
+menu.items.bg: flat solid
+menu.items.bg.color: #ffffff
+menu.items.text.color: #101613
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #e2eae5
+menu.items.active.text.color: #0a7f54
+osd.bg: flat solid
+osd.bg.color: #ffffff
+osd.label.text.color: #101613
+window.active.button.unpressed.bg: parentrelative
+window.active.button.pressed.bg: parentrelative
+window.active.button.hover.bg: parentrelative
+window.active.button.toggled.unpressed.bg: parentrelative
+window.active.button.toggled.pressed.bg: parentrelative
+window.active.button.toggled.hover.bg: parentrelative
+window.inactive.button.unpressed.bg: parentrelative
+window.inactive.button.pressed.bg: parentrelative
+window.inactive.button.hover.bg: parentrelative
+window.inactive.button.toggled.unpressed.bg: parentrelative
+window.inactive.button.toggled.pressed.bg: parentrelative
+window.inactive.button.toggled.hover.bg: parentrelative
+window.active.button.close.unpressed.image.color: #ff5f57
+window.active.button.close.hover.image.color: #ff5f57
+window.active.button.close.pressed.image.color: #c14a44
+window.active.button.close.toggled.unpressed.image.color: #ff5f57
+window.active.button.close.toggled.hover.image.color: #ff5f57
+window.active.button.close.toggled.pressed.image.color: #c14a44
+window.active.button.iconify.unpressed.image.color: #febc2e
+window.active.button.iconify.hover.image.color: #febc2e
+window.active.button.iconify.pressed.image.color: #c29023
+window.active.button.iconify.toggled.unpressed.image.color: #febc2e
+window.active.button.iconify.toggled.hover.image.color: #febc2e
+window.active.button.iconify.toggled.pressed.image.color: #c29023
+window.active.button.max.unpressed.image.color: #28c840
+window.active.button.max.hover.image.color: #28c840
+window.active.button.max.pressed.image.color: #1f9a31
+window.active.button.max.toggled.unpressed.image.color: #28c840
+window.active.button.max.toggled.hover.image.color: #28c840
+window.active.button.max.toggled.pressed.image.color: #1f9a31
+window.inactive.button.unpressed.image.color: #c3cdc8
+window.inactive.button.hover.image.color: #c3cdc8
+window.inactive.button.pressed.image.color: #c3cdc8
+window.inactive.button.toggled.unpressed.image.color: #c3cdc8
+window.inactive.button.toggled.hover.image.color: #c3cdc8

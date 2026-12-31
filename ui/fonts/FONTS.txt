@@ -1,0 +1,5 @@
+Fonts in this folder are under the SIL Open Font License 1.1 (openfontlicense.org).
+Geist and Geist Mono: Vercel and contributors.
+Amiri Quran: The Amiri Project Authors.
+Literata: The Literata Project Authors. Marcellus: Brian J. Bonislawsky (Astigmatic).
+Bricolage Grotesque: The Bricolage Grotesque Project Authors.

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run by the login screen after a password is accepted. The child's account gets Feather.
+if [ -r /etc/feather/child ] && [ "$(id -un)" = "$(cat /etc/feather/child)" ]; then
+    exec /usr/local/bin/feather-session
+fi
+# Everyone else gets exactly what this computer did before Feather. The command was saved by the installer.
+session=$1
+command=$(cat /etc/feather/atlogin.orig 2>/dev/null)
+[ -n "$command" ] || command='exec /usr/bin/bash -login /etc/X11/Xsession "%sessiontype"'
+command=${command#setsid }
+command=${command#exec }
+command=$(printf '%s' "$command" | sed 's/"\{0,1\}%sessiontype"\{0,1\}/"$session"/g')
+eval "exec $command"

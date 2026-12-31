@@ -1,0 +1,7 @@
+#!/usr/bin/python3 -I
+"""Send one keyboard-shortcut command to the running Feather desktop."""
+import os, socket, sys
+path = (os.environ.get("XDG_RUNTIME_DIR") or "/tmp/runtime-%d" % os.getuid()) + "/feather-shell.sock"
+with socket.socket(socket.AF_UNIX) as c:
+    c.connect(path)
+    c.sendall(sys.argv[1].encode())

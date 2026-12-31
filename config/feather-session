@@ -1,0 +1,81 @@
+#!/bin/sh
+# The child's desktop session. Started by the login manager in place of the antiX desktop.
+export XDG_CURRENT_DESKTOP=Feather
+# nothing in the child's environment may load code into the desktop, which is what shows the lock screen
+unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT GTK_MODULES GTK3_MODULES QML_IMPORT_PATH QML2_IMPORT_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+export WEBKIT_DISABLE_DMABUF_RENDERER=1
+if [ -z "$XDG_RUNTIME_DIR" ] || [ ! -O "$XDG_RUNTIME_DIR" ]; then
+    export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)"
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+fi
+# Without a private folder we must not continue: the control socket lives there.
+[ -O "$XDG_RUNTIME_DIR" ] || exit 1
+chmod 700 "$XDG_RUNTIME_DIR"
+# antiX may name a message bus that nothing is listening on, so Feather starts its own.
+# dbus-run-session stops that bus again when this script ends.
+if [ -z "$FEATHER_BUS" ] && command -v dbus-run-session >/dev/null; then
+    export FEATHER_BUS=1
+    unset DBUS_SESSION_BUS_ADDRESS
+    exec dbus-run-session -- "$0" "$@"
+fi
+mkdir -p "$HOME/.cache"
+LOG="$HOME/.cache/feather.log"
+# the log starts again once it passes 1 MB, so it cannot slowly fill the disk
+if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ]; then mv -f "$LOG" "$LOG.old"; fi
+# Sound: antiX uses PipeWire, and its settings file may start the two helpers itself. Start only what is missing.
+if command -v pipewire >/dev/null; then
+    pgrep -u "$(id -u)" -x pipewire >/dev/null || pipewire >/dev/null 2>&1 &
+    ( sleep 3
+      for helper in wireplumber pipewire-pulse; do
+          if command -v "$helper" >/dev/null && ! pgrep -u "$(id -u)" -x "$helper" >/dev/null; then "$helper" >/dev/null 2>&1 & fi
+      done ) &
+elif command -v pulseaudio >/dev/null; then
+    pulseaudio --start >/dev/null 2>&1
+fi
+xsetroot -solid '#0a110e' 2>/dev/null
+# No rules service, no desktop. Without this, starting the computer with another init system would skip the rules.
+tries=0
+until /usr/local/bin/feather-ctl --ping 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 30 ]; then
+        xmessage -center -timeout 60 "Feather is not running. Ask your parent to restart the computer."
+        exit 1
+    fi
+    sleep 1
+done
+if ! RC=$(/usr/share/feather/bin/feather-shell --write-openbox 2>>"$LOG") || ! command -v openbox >/dev/null; then
+    xmessage -center -timeout 60 "Feather could not start. Ask your parent to run the installer again."
+    exit 1
+fi
+# picom rounds the windows and makes the see-through parts see-through, so it is up before the bars are.
+effects() {
+    command -v picom >/dev/null || return 0
+    pgrep -u "$(id -u)" -x picom >/dev/null && return 0
+    picom --config /usr/share/feather/config/picom.conf >/dev/null 2>&1 &
+    sleep 1
+}
+( # keep the Feather bars and the effects running if one of them ever crashes, and bring them back after a game
+  sleep 1
+  while xprop -root >/dev/null 2>&1; do
+      # game mode: the bars and effects stay down until featherd says the game is over
+      if /usr/local/bin/feather-ctl --game-on 2>/dev/null; then sleep 1; continue; fi
+      effects
+      /usr/share/feather/bin/feather-shell >>"$LOG" 2>&1 &
+      shell=$!
+      while kill -0 "$shell" 2>/dev/null; do
+          sleep 3
+          /usr/local/bin/feather-ctl --game-on 2>/dev/null || effects
+      done
+      wait "$shell"
+      sleep 1
+  done ) &
+BARS=$!
+openbox --config-file "$RC"
+# Logged out: stop the bars too, whatever the login manager does with the screen afterwards.
+kill "$BARS" 2>/dev/null
+pkill -u "$(id -u)" -x feather-shell 2>/dev/null
+pkill -u "$(id -u)" -x feather-browser 2>/dev/null
+pkill -u "$(id -u)" -x picom 2>/dev/null
+# Sound helpers and the message bus belong to this desktop; do not leave them running after log out.
+for helper in wireplumber pipewire-pulse pipewire; do pkill -u "$(id -u)" -x "$helper" 2>/dev/null; done
+exit 0
