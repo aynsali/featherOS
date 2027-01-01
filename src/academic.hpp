@@ -101,8 +101,9 @@ struct Academic : Apps {
 
     // ---------- is a chapter done? ----------
     json academicRules() const {
-        json r = {{"approval", false}, {"per_day", STUDIED_PER_DAY}};
+        json r = {{"per_day", STUDIED_PER_DAY}};
         if (s.contains("academic") && s["academic"].is_object()) r.update(s["academic"]);
+        r["approval"] = true;   // it is only a click, so a parent always agrees first
         return r;
     }
     std::string studiedState(const std::string &chapter) const {
@@ -117,8 +118,24 @@ struct Academic : Apps {
         const std::string mark = studiedState(id);
         const int total = out["total"], done = out["done"];
         out["studied"] = mark;
-        const bool complete = mark == "done" || (total > 0 && done == total);
+        // a lesson added since puts a finished chapter back to where it stood
+        const bool complete = total > 0 ? done == total : mark == "done";
         out["complete"] = complete;
+        bool gold = complete;
+        if (total > 0) {
+            for (auto &t : out["topics"]) {
+                for (const char *k : {"practice", "video", "note"})
+                    if (t.contains(k) && t[k].is_object() && t[k].value("revised", 0) < GOLD) gold = false;
+                for (auto &k : t.value("checks", json::array()))
+                    if (k.value("revised", 0) < GOLD) gold = false;
+            }
+        } else {
+            gold = gold && revisions("b:" + id) >= GOLD;
+            out["revised"] = revisions("b:" + id);
+            out["revise_waiting"] = claimState("rb:" + id) == "waiting";
+            out["may_revise"] = complete && mayReviseBook(id);
+        }
+        out["gold"] = gold;
         if (complete && x.contains("builtin") && !s["credit"].contains("m:" + id)) {
             s["credit"]["m:" + id] = {{"app", "academic"}, {"xp", 0}, {"day", todayDate()}};
             if (mark != "done") s["credit"]["m:" + id]["tut"] = true;   // its tutorials already counted as steps
@@ -135,6 +152,19 @@ struct Academic : Apps {
     json chapterOpened(const std::string &id) {
         if (chapter(id) && s.value("opened", "") != id) { s["opened"] = id; dirty = true; }
         return true;
+    }
+
+    // a chapter with no tutorial is revised from the book too: one a day, and a parent agrees to each
+    bool mayReviseBook(const std::string &id) {
+        return studiedState(id) == "done" && claimState("rb:" + id) != "waiting" && mayRevise("b:" + id, s["studied"][id].value("day", std::string("2000-01-01")));
+    }
+    json chapterRevise(const std::string &id) {
+        json *c = chapter(id);
+        if (!c) throw Refused{"That chapter is gone."};
+        if (closedChapter(*c)) throw Refused{"Your parent has locked this for now."};
+        if (claimState("rb:" + id) == "waiting") return {{"waiting", true}};
+        if (!mayReviseBook(id)) throw Refused{"One revision a day. Come back tomorrow."};
+        return claim("rb:" + id, (*c)["title"].get<std::string>(), "Revised from the book");
     }
 
     // ---------- the child: "I studied this from the book" ----------
@@ -155,10 +185,10 @@ struct Academic : Apps {
         if (!mark.empty() && mark != "back") return {{"state", mark}};
         const json rules = academicRules();
         if (marksToday() >= rules["per_day"].get<int>()) throw Refused{"That is enough chapters for one day. Carry on tomorrow."};
-        const std::string state = rules["approval"].get<bool>() ? "waiting" : "done";
+        const std::string state = "waiting";
         s["studied"][id] = {{"state", state}, {"asked", todayDate()}, {"day", todayDate()}};
-        log(std::string("Marked as studied from the book: ") + (*c)["title"].get<std::string>() + (state == "waiting" ? ", waiting for a parent" : ""));
-        if (state == "waiting") message("Your parent will check: " + (*c)["title"].get<std::string>(), "info");
+        log(std::string("Marked as studied from the book: ") + (*c)["title"].get<std::string>() + ", waiting for a parent");
+        message("Your parent will check: " + (*c)["title"].get<std::string>(), "study");
         rebuild();
         save(true);
         return {{"state", state}};
@@ -240,7 +270,7 @@ struct Academic : Apps {
             if (!s["links"].is_array()) s["links"] = json::array();
             prepend(s["links"], {{"topic", key}, {"title", title}, {"url", yt::canonical(vid)}, {"added", (long)nowSec()}, {"downloaded", 0}}, 100);
         }
-        if (fresh && !rehearsal) message("New in " + (*c)["title"].get<std::string>() + ": " + title, "info");
+        if (fresh && !rehearsal) message("New in " + (*c)["title"].get<std::string>() + ": " + title, "notice");
         return key;
     }
 
@@ -376,7 +406,7 @@ struct Academic : Apps {
         rehearsal = false;
         out["applied"] = true;
         const int n = (int)out["rows"].size();
-        if (doc.kind == "tutorials") message(std::to_string(n) + (n == 1 ? " new tutorial is" : " new tutorials are") + " waiting in your subjects", "info");
+        if (doc.kind == "tutorials") message(std::to_string(n) + (n == 1 ? " new tutorial is" : " new tutorials are") + " waiting in your subjects", "notice");
         log("Parent added a file of " + std::string(doc.kind == "test" ? "test questions" : "tutorials"));
         changed();
         return out;
@@ -648,11 +678,10 @@ struct Academic : Apps {
             const bool yes = truth(a, "approve");
             s["studied"][id]["state"] = yes ? "done" : "back";
             if (yes) s["studied"][id]["day"] = todayDate();
-            message((yes ? "Your parent approved: " : "Study this once more: ") + (*c)["title"].get<std::string>(), "info");
+            message((yes ? "Your parent approved: " : "Study this once more: ") + (*c)["title"].get<std::string>(), "notice");
             changed();
         } else if (op == "academic_save") {
             json r = academicRules();
-            if (a.contains("approval")) r["approval"] = truth(a, "approval");
             if (a.contains("per_day")) r["per_day"] = (int)std::max(0L, std::min(20L, integer(a, "per_day", STUDIED_PER_DAY)));
             s["academic"] = r;
             log("Parent changed the rule for chapters studied from the book");

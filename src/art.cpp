@@ -228,8 +228,8 @@ static QImage medal(int hue, int number, int size) {
 static const char *const METAL = "<stop offset=\"0\" stop-color=\"#fff6c9\"/><stop offset=\".22\" stop-color=\"#e8bc45\"/><stop offset=\".42\" stop-color=\"#fbe9a0\"/>"
                                  "<stop offset=\".62\" stop-color=\"#c2911f\"/><stop offset=\".82\" stop-color=\"#eecb62\"/><stop offset=\"1\" stop-color=\"#9c7010\"/>";
 
-// "gold" is -1 for a plain step, else the times a finished one was revised, 0 to 3.
-static QImage stepShape(const QString &shape, const QColor &face, const QColor &edge, int gold, int w, int h) {
+// "gold" is for a finished step that has been revised enough; every other step stays its own colour.
+static QImage stepShape(const QString &shape, const QColor &face, const QColor &edge, bool gold, int w, int h) {
     QString d;
     if (shape == "video") d = "M30 10H70Q96 10 96 36V58Q96 84 70 84H30Q4 84 4 58V36Q4 10 30 10Z";                      // a screen
     else if (shape == "note") d = "M24 4H62L90 32V78Q90 92 76 92H24Q10 92 10 78V18Q10 4 24 4Z";                          // a page
@@ -241,23 +241,14 @@ static QImage stepShape(const QString &shape, const QColor &face, const QColor &
     QString body = QString("<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>")
                        .arg(face.lighter(112).name(), face.name());
     body += covers::dot(50, 101, 0, "#000000") + "<ellipse cx=\"50\" cy=\"102\" rx=\"40\" ry=\"6\" fill=\"#000000\" fill-opacity=\".22\"/>";
-    body += "<g transform=\"translate(0 9)\">" + covers::fill(d, gold >= 0 ? QString("#80590a") : edge.name()) + "</g>";
+    body += "<g transform=\"translate(0 9)\">" + covers::fill(d, gold ? QString("#80590a") : edge.name()) + "</g>";
     body += "<path d=\"" + d + "\" fill=\"url(#f)\"/>";
-    if (gold >= 0) {
+    if (gold) {
         body += QString("<defs><linearGradient id=\"m\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">%1</linearGradient></defs>").arg(METAL);
-        if (gold >= 3)
-            body += "<path d=\"" + d + "\" fill=\"url(#m)\"/>";
-        else if (gold > 0) {   // each revision pours in another third, from the bottom
-            const double top = 1 - gold / 3.0;
-            body += QString("<defs><linearGradient id=\"p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"%1\" stop-color=\"#f4d46a\" stop-opacity=\"0\"/>"
-                            "<stop offset=\"%2\" stop-color=\"#f4d46a\"/><stop offset=\"1\" stop-color=\"#b98a17\"/></linearGradient></defs>")
-                        .arg(top, 0, 'f', 3).arg(top + .004, 0, 'f', 3);
-            body += "<path d=\"" + d + "\" fill=\"url(#p)\"/>";
-        }
-        // the gold rim every finished step wears
+        body += "<path d=\"" + d + "\" fill=\"url(#m)\"/>";
         body += "<g transform=\"translate(50 47) scale(.9) translate(-50 -47)\"><path d=\"" + d + "\" fill=\"none\" stroke=\"url(#m)\" stroke-width=\"9\" stroke-linejoin=\"round\"/></g>";
     }
-    if (gold >= 3)   // a band of light across it
+    if (gold)   // a band of light across it
         body += "<path d=\"M22 46L48 17L60 17L27 55Z\" fill=\"#ffffff\" fill-opacity=\".34\"/><path d=\"M36 62L70 24L75 24L41 66Z\" fill=\"#ffffff\" fill-opacity=\".22\"/>";
     body += "<g transform=\"translate(50 47) scale(.78) translate(-50 -47)\"><path d=\"" + d + "\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".2\" stroke-width=\"5\" stroke-linejoin=\"round\"/></g>";
     return render("0 0 100 108", body, w, h);
@@ -415,7 +406,7 @@ QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested)
     } else if (kind == "unit")
         img = medal(name.toInt(), p.value(2).toInt(), w);
     else if (kind == "step")
-        img = stepShape(name, QColor("#" + p.value(2)), QColor("#" + p.value(3)), p.value(4).startsWith("gold") ? p.value(4).mid(4).toInt() : -1, w, h);
+        img = stepShape(name, QColor("#" + p.value(2)), QColor("#" + p.value(3)), p.value(4) == "gold", w, h);
     else if (kind == "card") {   // drawn wide, then cut to the frame asked for, corners rounded
         const QStringList &extra = p;
         const QImage wide = render("0 0 320 140", profileart::card(name), std::max(w, h * 320 / 140), std::max(h, w * 140 / 320));

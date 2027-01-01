@@ -11,7 +11,7 @@ struct Salah : Review {
 
     // ---------- settings (every number is a parent's to change) ----------
     static json salahDefaults() {
-        return {{"on", false}, {"mode", "self"}, {"since", 0.0}, {"place", "Savar, Dhaka"}, {"lat", 23.8583}, {"lng", 90.2667},
+        return {{"on", false}, {"mode", "self"}, {"since", 0.0}, {"place", "Dhaka"}, {"lat", 23.8103}, {"lng", 90.4125},
                 {"fajr_angle", 18.0}, {"isha_angle", 18.0}, {"asr", 2}, {"shift", {0, 0, 0, 0, 0}},
                 {"reward_xp", 50}, {"reward_coins", 20}, {"day_xp", 100}, {"day_coins", 100}, {"week_coins", 300},
                 {"qadha_cost", 10}, {"false_cost", 100}, {"decay_first", 30}, {"decay_rate", 3}, {"browser", false},
@@ -182,7 +182,7 @@ struct Salah : Review {
     void missed(json &row, const std::string &name) {
         row["missed_at"] = (long)nowSec();
         takePoints(salahSettings()["decay_first"]);
-        message(name + " is missed. Build and games are closed until you pray it as qadha. Coins and XP go down while you use the computer.", "info");
+        message(name + " is missed. Build and games are closed until you pray it as qadha. Coins and XP go down while you use the computer.", "prayer");
     }
     void salahQadha(const std::string &date, const std::string &key) {
         const int which = whichOf(key);
@@ -219,7 +219,7 @@ struct Salah : Review {
         if (childSaid && state != "excused" && rank(state) < rank(before)) {
             takePoints(c["false_cost"]);
             row["fined"] = true;
-            message("Your parent changed " + name + " to " + word(state) + ". That costs " + std::to_string(c["false_cost"].get<int>()) + " coins.", "info");
+            message("Your parent changed " + name + " to " + word(state) + ". That costs " + std::to_string(c["false_cost"].get<int>()) + " coins.", "prayer");
         }
         row["state"] = state, row["at"] = (long)nowSec(), row["by"] = "parent", row["review"] = "";
         log("Parent set " + name + " (" + shortDay(date) + ") to " + word(state));

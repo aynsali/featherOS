@@ -360,7 +360,7 @@ struct Study : Game {
                 if ((*c)["topics"].size() >= 40) throw Refused{"Forty topics in a chapter at most."};
                 id = "t" + randomHex(6);
                 (*c)["topics"].push_back({{"id", id}, {"title", title}, {"cards", cards}, {"video", nullptr}});
-                message("New in " + (*owner)["title"].get<std::string>() + ": " + title, "info");
+                message("New in " + (*owner)["title"].get<std::string>() + ": " + title, "notice");
             }
             changed();
             made = id;
@@ -399,7 +399,7 @@ struct Study : Game {
                 downloadError.erase(topicId);
                 if (!s["links"].is_array()) s["links"] = json::array();
                 prepend(s["links"], {{"topic", topicId}, {"title", (*t)["title"]}, {"url", yt::canonical(vid)}, {"added", (long)nowSec()}, {"downloaded", 0}}, 100);
-                message("A class is ready to download: " + (*t)["title"].get<std::string>(), "info");
+                message("A class is ready to download: " + (*t)["title"].get<std::string>(), "notice");
                 log("Parent added a YouTube class link to " + (*t)["title"].get<std::string>());
             }
             changed();
@@ -423,7 +423,7 @@ struct Study : Game {
                 if (s["exams"].size() >= 200) throw Refused{"Two hundred tests at most. Remove an old one."};
                 row["id"] = "e" + randomHex(5);
                 s["exams"].push_back(row);
-                message("New exam: " + title, "info");
+                message("New exam: " + title, "notice");
             } else {
                 json *e = exam(id);
                 if (!e) throw Refused{"That exam is gone."};
@@ -689,7 +689,7 @@ struct Study : Game {
             if (r["pending"] == 0) {
                 json paid;
                 payExam(r, paid);
-                message("Your test is marked: " + r["title"].get<std::string>() + ", " + std::to_string(r["score"].get<int>()) + " of " + std::to_string(r["total"].get<int>()), "info");
+                message("Your test is marked: " + r["title"].get<std::string>() + ", " + std::to_string(r["score"].get<int>()) + " of " + std::to_string(r["total"].get<int>()), "notice");
             }
             keepAnswers(r);
             checkBadges();

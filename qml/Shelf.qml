@@ -92,7 +92,7 @@ Rectangle {
         }
         Pill {   // so the child can see that study mode is on, or about to be
             visible: !!S.study && (S.study.on === true || S.study.starts > 0)
-            onClicked: sh.open("screentime")
+            onClicked: if (!S.study.on) sh.open("screentime")
             Gl { anchors.verticalCenter: parent.verticalCenter; size: 15; name: "cap"; color: Theme.accent }
             Label { anchors.verticalCenter: parent.verticalCenter; text: S.study && S.study.on ? "Study mode" + (S.study.ends ? " until " + S.study.ends : "") : "Study mode soon"; size: 13; font.weight: Font.Medium; color: Theme.accent }
         }

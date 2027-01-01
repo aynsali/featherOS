@@ -34,7 +34,7 @@ Rectangle {
     // how much gold this step has: -1 while it is not finished
     readonly property int gold: {
         if (!thing) return -1
-        if (type === "check") return check && check.state === "approved" ? 3 : -1
+        if (type === "check") return check && check.state === "approved" ? check.revised || 0 : -1
         if (!topic) return -1
         if (type === "video") return topic.video && topic.video.done ? topic.video.revised || 0 : -1
         if (type === "note") return topic.note && topic.note.read ? topic.note.revised || 0 : -1
@@ -44,7 +44,9 @@ Rectangle {
     property bool reread: false
     property bool waited: false
     Timer { id: reading; onTriggered: play.waited = true }
-    function goldTitle(n) { return n >= 3 ? "Gold!" : "Revised " + n + " of 3" }
+    function goldTitle(n) { return n >= 2 ? "Gold!" : n + " of 2 revisions" }
+    // a click is all it was, so it counts once a parent agrees
+    function sent(xp) { finish = {title: "Sent to your parent", stars: 0, xp: 0, coins: "", text: xp ? "Your " + xp + " XP arrives when they approve." : "It counts when they approve.", again: false} }
     readonly property var check: topic && type === "check" ? (topic.checks.filter(function (k) { return k.id === play.thing.check })[0] || null) : null
 
     visible: thing !== null
@@ -125,11 +127,12 @@ Rectangle {
     // what the big button at the bottom does now
     readonly property var main: {
         if (!thing || finish) return null
-        if (type === "note") return topic && topic.note && !topic.note.read ? {label: "Mark as read", on: true}
-            : reread && waited && stage.atYEnd ? {label: "Mark as revised", on: true} : {label: "Continue", on: true}
+        if (type === "note") return topic && topic.note && !topic.note.read ? (topic.note.waiting ? {label: "Continue", on: true} : {label: "Mark as read", on: true})
+            : reread && waited && stage.atYEnd && topic && topic.note && !topic.note.revise_waiting ? {label: "Revise", on: true} : {label: "Continue", on: true}
         if (type === "check") {
+            if (check && check.state === "approved" && check.may_revise) return {label: "Revise", on: true}
             if (!check || check.state === "waiting" || check.state === "approved") return {label: "Continue", on: true}
-            return {label: "Ask a parent to approve", on: check.steps.every(function (s, i) { return !!check.ticks[i] })}
+            return {label: check.approve === false ? "Mark as done" : "Ask a parent to approve", on: check.steps.every(function (s, i) { return !!check.ticks[i] })}
         }
         if (type === "video") return {label: "Continue", on: !!topic && !!topic.video && topic.video.done}
         if (card.type === "learn") return {label: "Continue", on: true}
@@ -143,17 +146,25 @@ Rectangle {
     function press() {
         if (!main || !main.on) return
         if (type === "note") {
-            if (topic.note && !topic.note.read) return Theme.act("note_read", {id: thing.topic}, function (r) { play.finish = {title: "Note read", stars: 0, xp: r.gained || 0, coins: "", text: "", again: false} })
-            if (main.label === "Mark as revised") return Theme.act("note_read", {id: thing.topic}, function (r) {
+            if (main.label === "Mark as read") return Theme.act("note_read", {id: thing.topic}, function () { play.sent(10) })
+            if (main.label === "Revise") return Theme.act("note_read", {id: thing.topic}, function (r) {
                 play.reread = false
-                if (r.revised) play.finish = {title: play.goldTitle(r.revised), gold: r.revised, stars: 0, xp: 0, coins: "", text: "", again: false}
+                if (r.waiting) play.sent(0)
                 else play.forward()
             })
             return forward()
         }
         if (type === "check") {
+            if (main.label === "Revise")
+                return Theme.act("check_revise", {id: check.id}, function (r) {
+                    if (r.waiting) play.sent(0)
+                    else play.finish = {title: play.goldTitle(r.revised), gold: r.revised, stars: 0, xp: 0, coins: "", text: "", again: false}
+                })
             if (check && check.state !== "waiting" && check.state !== "approved")
-                return Theme.act("check_send", {id: check.id}, function () { play.finish = {title: "Sent to your parent", stars: 0, xp: 0, coins: "", text: "Your " + play.check.xp + " XP arrives when they approve.", again: false} })
+                return Theme.act("check_send", {id: check.id}, function () {
+                    if (play.check.approve === false) play.finish = {title: "Done", stars: 0, xp: 0, coins: "", text: "This one pays no XP.", again: false}
+                    else play.sent(play.check.xp)
+                })
             return forward()
         }
         if (type === "video") return forward()
@@ -220,11 +231,14 @@ Rectangle {
             visible: play.gold >= 0 && !practice.kind
             spacing: 10
             GoldMarks { level: Math.max(0, play.gold); anchors.verticalCenter: parent.verticalCenter }
+            // waiting counts as not yet: the marks fill when a parent agrees
             Muted {
-                anchors.verticalCenter: parent.verticalCenter; size: 12; color: play.gold >= 3 ? Theme.goldInk : Theme.text2
-                text: play.gold >= 3 ? (play.type === "check" ? "Gold. Your parent has checked it." : "Fully gold.")
-                    : play.gold === 2 ? "One more revision, on another day, makes it fully gold."
-                    : "Go through it again on another day to add gold."
+                anchors.verticalCenter: parent.verticalCenter; size: 12; color: play.gold >= 2 ? Theme.goldInk : Theme.text2
+                readonly property bool asked: play.type === "note" ? !!play.topic && !!play.topic.note && !!play.topic.note.revise_waiting
+                    : play.type === "check" && !!play.check && !!play.check.revise_waiting
+                text: play.gold >= 2 ? "Gold." : asked ? "Your parent is checking your revision."
+                    : play.gold === 1 ? "1 of 2 revisions. One more, on another day, turns it gold."
+                    : "Done. Revise it on two other days to turn it gold."
             }
         }
         Label {
@@ -296,6 +310,11 @@ Rectangle {
 
         // offline study
         Muted { visible: !!play.check && play.check.state === "back"; width: parent.width; color: Theme.lesson; text: "Your parent sent this back. Do it again, then send it." }
+        Muted {
+            visible: play.type === "note" && !!play.topic && !!play.topic.note && !play.topic.note.read && (!!play.topic.note.waiting || !!play.topic.note.back)
+            width: parent.width; color: play.topic && play.topic.note && play.topic.note.back ? Theme.lesson : Theme.text2
+            text: play.topic && play.topic.note && play.topic.note.back ? "Your parent asked you to read it once more." : "Waiting for your parent."
+        }
         Repeater {
             model: play.check ? play.check.steps : []
             Tap {
@@ -318,7 +337,8 @@ Rectangle {
         Muted {
             visible: !!play.check
             width: parent.width
-            text: !play.check ? "" : play.check.state === "waiting" ? "Sent. Your " + play.check.xp + " XP arrives when a parent approves." : play.check.state === "approved" ? "Approved by your parent. " + play.check.xp + " XP added." : "+" + play.check.xp + " XP after a parent approves."
+            text: !play.check ? "" : play.check.approve === false ? (play.check.state === "approved" ? "Done. This one pays no XP." : "This one pays no XP.")
+                : play.check.state === "waiting" ? "Waiting for your parent. Your " + play.check.xp + " XP arrives when they approve." : play.check.state === "approved" ? "Approved by your parent. " + play.check.xp + " XP added." : "+" + play.check.xp + " XP after a parent approves."
         }
 
         // pick one
@@ -471,11 +491,11 @@ Rectangle {
             spacing: 18
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 112; height: 112; radius: 56; color: done.f.title === "Out of hearts" ? Theme.s3 : done.f.gold >= 3 ? "#e8bc45" : play.host.tint
+                width: 112; height: 112; radius: 56; color: done.f.title === "Out of hearts" ? Theme.s3 : done.f.gold >= 2 ? "#e8bc45" : play.host.tint
                 scale: 0.6 + 0.4 * Math.min(1, done.t * 3)
-                Gl { anchors.centerIn: parent; size: 60; name: done.f.title === "Out of hearts" ? "heart-fill" : done.f.stars > 0 ? "trophy" : "check"; color: done.f.title === "Out of hearts" ? Theme.lesson : done.f.gold >= 3 ? "#3d2800" : play.host.tintInk }
+                Gl { anchors.centerIn: parent; size: 60; name: done.f.title === "Out of hearts" ? "heart-fill" : done.f.stars > 0 ? "trophy" : "check"; color: done.f.title === "Out of hearts" ? Theme.lesson : done.f.gold >= 2 ? "#3d2800" : play.host.tintInk }
             }
-            Label { anchors.horizontalCenter: parent.horizontalCenter; text: done.f.title; size: 30; font.weight: Font.Medium; color: done.f.gold >= 3 ? Theme.goldInk : Theme.text }
+            Label { anchors.horizontalCenter: parent.horizontalCenter; text: done.f.title; size: 30; font.weight: Font.Medium; color: done.f.gold >= 2 ? Theme.goldInk : Theme.text }
             GoldMarks { visible: done.f.gold > 0; level: done.f.gold || 0; dot: 16; anchors.horizontalCenter: parent.horizontalCenter }
             Row {
                 visible: done.f.stars > 0

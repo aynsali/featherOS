@@ -1,5 +1,5 @@
 // Prayer times and the Hijri date, worked out on the laptop with no network. The times follow the usual
-// astronomical method; Feather starts with the one usual in Bangladesh (Karachi angles, Hanafi Asr) at Savar.
+// astronomical method; Feather starts with the one usual in Bangladesh (Karachi angles, Hanafi Asr) at Dhaka.
 // The Hijri date is the Umm al-Qura calendar, which a parent may shift month by month for the local sighting.
 #pragma once
 #include <cmath>
@@ -14,7 +14,7 @@ static const char *const KEYS[] = {"fajr", "dhuhr", "asr", "maghrib", "isha"};
 static const char *const NAMES[] = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"};
 
 struct Place {
-    double lat = 23.8583, lng = 90.2667;   // Savar, Dhaka
+    double lat = 23.8103, lng = 90.4125;   // Dhaka
     double fajr = 18, isha = 18;           // the sun's angle below the horizon: University of Karachi
     int asr = 2;                           // shadow length for Asr: 2 Hanafi, 1 the others
     int shift[COUNT] = {0, 0, 0, 0, 0};    // minutes a parent adds or takes away

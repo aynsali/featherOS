@@ -57,7 +57,7 @@ const dayWaitingRows = () => (yawmi().review || []).map(w => cell({icon:"checkli
   right:'<span class="acts"><button type="button" class="pillbtn" data-dno="' + w.date + " " + w.id + '">Send back</button><button type="button" class="pillbtn main" data-dok="' + w.date + " " + w.id + '">Approve</button></span>'})).join("");
 const beforeDay = waitingRows;
 waitingRows = () => {
-  const rows = beforeDay() + dayWaitingRows(), many = waitingCount() - held().length - S.requests.filter(r => r.status === "waiting").length;
+  const rows = beforeDay() + dayWaitingRows(), many = waitingCount() - held().length - S.requests.filter(r => r.status === "waiting").length - (updateWaits() ? 1 : 0);
   return rows + (many > 1 ? cell({title:"Approve all " + many + " that say done", cls:"tint", attr:"data-allok"}) : "");
 };
 document.addEventListener("click", e => {

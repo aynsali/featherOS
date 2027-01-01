@@ -61,8 +61,14 @@ pop-up, and your log says what started it.
 
 ## Study mode
 
-Started by the parent or on a weekly plan. Only the study apps open: by default the six learning apps, Qur'an and
-Notes. Games and tokens wait.
+Started by the parent or on a weekly plan, with a warning first. Only the study apps on your list and My day open:
+by default the six learning apps, Qur'an and Notes. The home screen becomes the next lesson and those apps.
+
+- **Waits:** Settings, the home screen widgets, the Feather app and its Market, games and tokens, capture, Calendar,
+  and every notice that is not from you, about prayer, about study mode or a reward. Waiting notices show, unread,
+  when study mode ends.
+- **Stays:** volume and brightness, Lock and Shut down, prayer pop-ups, the study mode line, and every reward for a
+  lesson: XP, coins, streak, quests, chests, levels and badges.
 
 ## Games
 

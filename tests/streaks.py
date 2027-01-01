@@ -8,6 +8,9 @@ home = tempfile.mkdtemp(prefix="feather-streaks-")
 os.chmod(home, 0o755)
 for d in ("etc", "var", "run"): os.mkdir(home + "/" + d)
 json.dump({"child": pwd.getpwuid(KID).pw_name, "web_user": "nobody"}, open(home + "/etc/config.json", "w"))
+salt = os.urandom(16)
+json.dump({"salt": salt.hex(), "key": hashlib.scrypt(b"a-long-password", salt=salt, n=2**14, r=8, p=1, dklen=32).hex()},
+          open(home + "/etc/parent.json", "w"))
 env = dict(os.environ, FEATHER_TEST="1", FEATHER_ETC=home + "/etc", FEATHER_VAR=home + "/var", FEATHER_RUN=home + "/run",
            FEATHER_MEDIA=home + "/classes", FEATHER_MONITOR="0")
 proc = None
@@ -40,10 +43,31 @@ def back(days, shields=0):
     s["today"]["date"] = earlier(s["today"]["date"])
     if s["streak"]["last"]: s["streak"]["last"] = earlier(s["streak"]["last"])
     for own in s["streaks"].values(): own["last"] = earlier(own["last"])
+    for row in [s["streak"], *s["streaks"].values()]:
+        if row.get("days"): row["days"] = [earlier(d) for d in row["days"]]
+    for c in s.get("claims", {}).values(): c["day"] = earlier(c["day"])
     if shields: s["owned"]["shield"] = shields
     json.dump(s, open(path, "w"))
 
 bad = 0
+def parent(op, args, token=None):
+    req = {"op": op, "args": args}
+    if op != "login": req["token"] = parent("login", {"password": "a-long-password"})["data"]["token"]
+    c = socket.socket(socket.AF_UNIX)
+    os.seteuid(pwd.getpwnam("nobody").pw_uid)
+    try: c.connect(home + "/run/featherd.sock")
+    finally: os.seteuid(0)
+    c.sendall(json.dumps(req).encode() + b"\n")
+    out = json.loads(c.makefile("rb").readline()); c.close()
+    return out
+
+def approve():
+    for c in parent("overview", {})["data"]["claims"]: parent("claim_review", {"id": c["id"], "approve": True})
+
+def read(agree=True):
+    ask("reading_start"); time.sleep(1.2); ask("reading_done")
+    if agree: approve()
+
 def check(name, want_global, academic, ilm, build):
     global bad
     s = ask("state")["data"]
@@ -56,7 +80,9 @@ start()
 check("new computer", 0, 0, 0, 0)
 ask("code_ok")
 check("a program in Build", 1, 0, 0, 1)
-ask("reading_start"); time.sleep(1.2); ask("reading_done")
+read(agree=False)
+check("a reading counts only once the parent agrees", 1, 0, 0, 1)
+approve()
 check("reading in Ilm the same day", 1, 0, 1, 1)
 stop(); back(1); start()
 check("next morning, both still alive", 1, 0, 1, 1)
@@ -64,8 +90,25 @@ ask("code_ok")
 check("Build only on day two", 2, 0, 1, 2)
 stop(); back(1); start()
 check("day three: Ilm missed a day, Build did not", 2, 0, 0, 2)
-ask("reading_start"); time.sleep(1.2); ask("reading_done")
+read()
 check("Ilm alone keeps the global streak", 3, 0, 1, 2)
+stop(); back(1); start()
+read(agree=False)                          # day A: a reading, not yet agreed
+stop(); back(1); start()
+ask("code_ok")                             # day B
+check("a reading still waiting holds its day", 4, 0, 1, 1)
+stop(); back(1); start()
+approve()                                  # agreed two days late
+check("approved late, it counts for its own day; Ilm itself missed a day since", 5, 0, 0, 1)
+stop(); back(3); start()
+ask("code_ok")                             # a new streak
+stop(); back(1); start()
+read(agree=False)                          # the only thing that day
+stop(); back(1); start()
+ask("code_ok")
+check("a waiting day keeps the streak", 2, 0, 0, 1)
+for c in parent("overview", {})["data"]["claims"]: parent("claim_review", {"id": c["id"], "approve": False})
+check("sent back, the streak starts again after it", 1, 0, 0, 1)
 stop(); back(3); start()
 check("three days away", 0, 0, 0, 0)
 ask("code_ok")

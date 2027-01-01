@@ -143,13 +143,16 @@ goals = {g["title"]: g for g in state()["goals"]}
 check("a goal that needs locked work says so", goals["All of it"]["blocked"] and goals["These two"]["blocked"], goals)
 
 limit = state()["limit"]
-kid("note_read", {"id": own})
+def read(tid):   # marking a note read is a click: it counts once the parent agrees
+    kid("note_read", {"id": tid})
+    web("claim_review", {"id": "n:" + tid, "approve": True})
+read(own)
 s = state()
 goals = {g["title"]: g for g in s["goals"]}
 check("half of Science pays 2 gold once", goals["Science half"]["status"] == "done" and sum(c["why"] == "Goal: Science half" for c in s["ready"]) == 1, goals["Science half"])
 check("the module goal is not done yet", goals["All of it"]["status"] == "open" and goals["All of it"]["have"] == 50, goals["All of it"])
 web("content_lock", {"ids": [ch2], "on": False})
-kid("note_read", {"id": t2})
+read(t2)
 s = state()
 goals = {g["title"]: g for g in s["goals"]}
 check("finishing the module adds screen time", goals["All of it"]["status"] == "done" and (s["limit"] - limit == 900 or s["screen_owed"] == 15),

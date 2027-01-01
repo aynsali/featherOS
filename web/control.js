@@ -16,7 +16,7 @@ function saveFile(name, data, type) {
 const clockShort = at => new Date(at * 1000).toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"});
 const nowDoing = () => S.game_running ? "Playing " + esc(S.game_running) : !S.online ? "Not logged in" : S.on_break ? "On a break" : "In use: " + esc(!S.app || S.app === "Desktop" ? "home screen" : S.app);
 const laptopOn = () => S.online || !!S.game_running;
-const waitingCount = () => S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length + allWaiting().length + held().length + ((S.yawmi || {}).review || []).length + (updateWaits() ? 1 : 0);
+const waitingCount = () => S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length + allWaiting().length + held().length + ((S.yawmi || {}).review || []).length + (S.claims || []).length + studiedWaiting().length + (updateWaits() ? 1 : 0);
 
 /* ---------- the laptop's app icons ---------- */
 // Feather's apps use the laptop's own drawings; an antiX app uses its launcher's picture, fetched once.

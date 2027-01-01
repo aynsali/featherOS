@@ -1,10 +1,16 @@
-# Feather OS 3.3.0, for antiX 26
+# Feather OS 3.4.0, for antiX 26
 
 A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures. How it all works is in [docs/](docs/README.md).
 
-To move from 3.2.x, 3.1.x or 3.0.x to 3.3.0, run `install.sh` as below once. Progress and settings stay. What changed is in [CHANGES.md](CHANGES.md).
+To move from 3.3.0 or an older 3.x to 3.4.0, run `install.sh` as below once. Progress and settings stay. What changed is in [CHANGES.md](CHANGES.md).
 
 From 3.0.x it also installs ffmpeg for screen recording and puts the compiler on the laptop, so later updates need no `sudo` (see [docs/updates.md](docs/updates.md)). It was built and checked on a test computer, not on antiX.
+
+## New in 3.4
+
+- **Academic rules:** a finished step is Done, and turns gold after two revisions. Anything your child only clicks (a note, the reading, a chapter from the book, offline study) waits for your yes. See [docs/progress.md](docs/progress.md).
+- **Study mode** shows only your study apps and My day.
+- **Prayer times** start from Dhaka. A laptop whose prayer settings were saved keeps its own town.
 
 ## New in 3.3
 
@@ -16,7 +22,7 @@ From 3.0.x it also installs ffmpeg for screen recording and puts the compiler on
 
 ## New in 3.2
 
-- **Prayers:** times for Savar worked out offline, the popup and the rules. Off until you switch them on under **Prayers** on the dashboard ([docs/yawmi.md](docs/yawmi.md)).
+- **Prayers:** times for Dhaka (change the town on the dashboard), worked out offline, the popup and the rules. Off until you switch them on under **Prayers** on the dashboard ([docs/yawmi.md](docs/yawmi.md)).
 - **My day and Calendar:** habits, routines and to-dos around the prayers, with the Hijri date. A tick pays only after your yes.
 - **Screen time:** a day stops at **Most in a day** (4 hours to start), and part of the unused time becomes a pass.
 - Two home widget styles, a Claim widget, and a safer check behind the "not allowed" pop-up.
@@ -52,9 +58,9 @@ Log in with **your own** account, not the child's. Copy `feather-os-cpp.tar.gz` 
 
 ```
 cd ~/Downloads
-mkdir -p ~/feather-3.3.0
-tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.3.0
-cd ~/feather-3.3.0/feather-os-cpp
+mkdir -p ~/feather-3.4.0
+tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.4.0
+cd ~/feather-3.4.0/feather-os-cpp
 sudo bash install.sh --check
 sudo bash install.sh
 sudo reboot
@@ -63,7 +69,7 @@ sudo reboot
 - `cd ~/Downloads` moves into your Downloads folder. `~` means your home folder.
 - `mkdir` makes a new folder, and `-p` means no complaint if it is already there. A fresh folder keeps files of older versions out.
 - `tar` unpacks archives. `-x` extracts, `-z` says it is gzip-compressed, `-f` names the file that follows, and `-C` names the folder to unpack into.
-- `cd ~/feather-3.3.0/feather-os-cpp` moves into the Feather folder.
+- `cd ~/feather-3.4.0/feather-os-cpp` moves into the Feather folder.
 - `sudo` runs a command as administrator. `bash` runs the script that follows.
 - `--check` only looks: it refreshes apt's package list, then says whether this computer can take Feather. It installs nothing.
 - Without `--check` it installs, including the four app packages.
@@ -171,7 +177,7 @@ On the dashboard under **Curriculum**, pick the app. A curriculum holds modules,
 
 - **Locks:** lock a module or chapter, or press **Lock what is next** to lock everything after where your child is. Everything starts unlocked. Progress is kept, and a goal that needs something locked shows a warning.
 - **Cards:** something to read, a question with choices, or a question to type the answer to. A finished topic gives 15 XP.
-- **Notes and checklists:** a note gives 10 XP once. A checklist of study away from the computer gives 5 to 50 XP after you approve it.
+- **Notes and checklists:** a note gives 10 XP once, and a checklist of study away from the computer 5 to 50 XP, both only after you approve it. A checklist that needs no approval pays nothing.
 - **Video classes:** upload a video (up to 4 GB), or copy it with `sudo cp class.mp4 /featherOS/academic/videos/` and pick it in the topic. `sudo` runs the command as administrator and `cp` copies the file into that folder. Use `ilm` or `build` for those apps.
 - **What counts as watched:** only the parts that really played. A few seconds lost at the ends are allowed.
 - **Exams:** set the questions, a time limit and how many tries. You see the score, time and each answer.

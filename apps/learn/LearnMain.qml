@@ -33,12 +33,12 @@ Item {
             out.push(row)
         }
         if (t.video) add({type: "video", note: "Video class", revised: t.video.revised || 0, done: t.video.done, locked: t.video.locked && !t.video.done, word: t.video.done ? "Watched" : t.video.locked ? "Locked" : t.video.link ? "Download" : t.video.percent > 0 ? t.video.percent + "% watched" : "+15 XP"})
-        if (t.note) add({type: "note", note: "Note", revised: t.note.revised || 0, done: t.note.read, word: t.note.read ? "Read" : "+10 XP"})
+        if (t.note) add({type: "note", note: "Note", revised: t.note.revised || 0, done: t.note.read, state: t.note.read ? "" : t.note.waiting ? "waiting" : t.note.back ? "back" : "",
+            word: t.note.read ? "Read" : t.note.waiting ? "Waiting for your parent" : t.note.back ? "Try again" : "+10 XP"})
         if (t.practice) add({type: "practice", note: "Practice", revised: t.practice.revised || 0, done: t.practice.done, locked: t.practice.locked, stars: t.practice.stars, word: t.practice.done ? t.practice.stars + " of 3 stars" : t.practice.locked ? "Locked" : "+" + t.practice.xp + " XP"})
         ;(t.checks || []).forEach(function (k) {
-            // offline study a parent has checked is as good as it gets: gold at once
-            add({type: "check", check: k.id, title: k.title, note: "Offline study", revised: 3, done: k.state === "approved", state: k.state === "approved" ? "" : k.state,
-                word: k.state === "approved" ? "Approved" : k.state === "waiting" ? "Waiting for a parent" : k.state === "back" ? "Try again" : "+" + k.xp + " XP"})
+            add({type: "check", check: k.id, title: k.title, note: "Offline study", revised: k.revised || 0, done: k.state === "approved", state: k.state === "approved" ? "" : k.state,
+                word: k.state === "approved" ? "Done" : k.state === "waiting" ? "Waiting for your parent" : k.state === "back" ? "Try again" : k.approve === false ? "No XP" : "+" + k.xp + " XP"})
         })
         return out
     }
@@ -96,9 +96,9 @@ Item {
     // what kind of step it is, then where it stands: one topic can have a class, a note and practice
     function under(x) {
         var kind = x.type === "video" ? "Class" : x.type === "note" ? "Note" : x.type === "check" ? "Offline" : "Practice"
-        var state = x.done && x.type === "practice" ? "★".repeat(x.stars || 0) : x.done ? (x.type === "video" ? "watched" : x.type === "note" ? "read" : "approved") : x.word
+        var state = x.done && x.type === "practice" ? "★".repeat(x.stars || 0) : x.done ? (x.type === "video" ? "watched" : x.type === "note" ? "read" : "done") : x.word
         var line = x.done && x.type === "practice" ? kind + " " + state : kind + " · " + (x.state === "waiting" ? "waiting" : state)
-        return !x.done ? line : x.revised >= 3 ? line + " · Gold" : x.revised > 0 ? line + " · revised " + x.revised + " of 3" : line
+        return !x.done ? line : x.revised >= 2 ? line + " · Gold" : x.revised > 0 ? line + " · 1 of 2 revisions" : line
     }
     function greeting() { var h = new Date(M.now * 1000).getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening" }
 

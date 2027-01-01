@@ -1,3 +1,9 @@
+## 3.4.0
+
+- Academic rules: a finished step is Done; it turns gold only after two revisions on later days (before, three). A note marked as read, the daily reading, "I studied this chapter", offline checklists and their revisions count and pay only after you approve them. A checklist with no approval pays nothing. A new lesson puts a finished chapter back to in progress.
+- Study mode shows only your study apps and My day: Settings, widgets, the Feather app, capture and other notices wait. Rewards for a lesson still show in full.
+- The town the code started with is now Dhaka. A laptop whose prayer settings were saved keeps its own town.
+
 ## 3.3.0
 
 - Updates wait for your yes. The dashboard shows a new version on Home and under Approvals with what is new: Install, or Not this one. Your child can only ask. "Install by itself" is your switch and starts off; this version turns it off once.

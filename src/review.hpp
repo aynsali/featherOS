@@ -201,7 +201,7 @@ struct Review : Rules {
         fine[{st.st_dev, st.st_ino}] = {st.st_size, stamp(st)};
         rememberAudio(path);
         activity("file", "Allowed the file " + name);
-        message("You can open \"" + name + "\" now.", "info");
+        message("You can open \"" + name + "\" now.", "notice");
         const std::string id = h.value("id", "");
         for (size_t i = 0; i < s["held"].size(); ++i)
             if (s["held"][i].value("id", "") == id) { s["held"].erase(i); break; }

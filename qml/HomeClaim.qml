@@ -7,7 +7,7 @@ HomePiece {
     id: hc
     readonly property int waiting: (S.ready || []).length
     readonly property var chests: S.chests || []
-    readonly property int gifts: ((S.journey || {}).gifts || []).filter(function (g) { return !g.seen }).length
+    readonly property int gifts: Theme.allowed("rewards") ? ((S.journey || {}).gifts || []).filter(function (g) { return !g.seen }).length : 0   // later, outside study mode
     readonly property string best: ["gem", "gold", "silver", "wood"].filter(function (t) { return hc.chests.some(function (c) { return c.tier === t }) })[0] || ""
     readonly property var next: chests.filter(function (c) { return c.tier === hc.best })[0] || null
     property alias button: take

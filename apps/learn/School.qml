@@ -37,7 +37,7 @@ Item {
     function partBangla(s, c) { var p = (s.parts || []).filter(function (x) { return x.id === c.part })[0]; return p ? p.title_bn : "" }
     function state(c) {
         if (c.closed) return "Locked by your parent"
-        if (c.complete) return c.total ? "Complete" : "Studied from the book"
+        if (c.complete) return c.gold ? "Gold" : (c.total ? "Complete" : "Studied from the book") + (c.revised > 0 ? " · 1 of 2 revisions" : "")
         if (c.studied === "waiting") return "Waiting for your parent"
         if (c.studied === "back" && !c.total) return "Study it once more"
         if (!c.total) return "Study from your book"
@@ -282,7 +282,7 @@ Item {
                         onClicked: school.openChapter(cell.c.id)
                         Image {
                             anchors.fill: parent; sourceSize: Qt.size(width, height)
-                            source: !cell.c ? "" : Theme.img("step", "audio", Theme.hex(cell.face)) + "/" + Theme.hex(Qt.darker(cell.face, 1.45)) + (cell.done ? "/gold3" : "")
+                            source: !cell.c ? "" : Theme.img("step", "audio", Theme.hex(cell.face)) + "/" + Theme.hex(Qt.darker(cell.face, 1.45)) + (cell.c.gold ? "/gold" : "")
                         }
                         Label {
                             visible: !!cell.c && !cell.done && !cell.c.closed && cell.c.studied !== "waiting"
@@ -293,7 +293,7 @@ Item {
                         Gl {
                             visible: !!cell.c && (cell.done || cell.c.closed || cell.c.studied === "waiting")
                             anchors.horizontalCenter: parent.horizontalCenter; y: 20; size: 28
-                            name: cell.done ? "check" : cell.c && cell.c.closed ? "lock" : "clock"; color: cell.done ? "#3d2800" : Theme.text3
+                            name: cell.done ? "check" : cell.c && cell.c.closed ? "lock" : "clock"; color: cell.c && cell.c.gold ? "#3d2800" : cell.done ? Reward.done.onFill : Theme.text3
                         }
                     }
                     Column {
@@ -368,15 +368,22 @@ Item {
             Art { x: 22; anchors.verticalCenter: parent.verticalCenter; size: 64; source: Theme.img("app", "academic") }
             Column {
                 x: 106; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 400; spacing: 5
-                Label { width: parent.width; text: !page.c ? "" : page.c.complete ? "You studied this from your book" : page.c.studied === "waiting" ? "Waiting for your parent to check" : "Study this one from your book"; size: 16; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+                Label { width: parent.width; text: !page.c ? "" : page.c.gold ? "Gold. You have revised it twice." : page.c.complete ? "You studied this from your book" : page.c.studied === "waiting" ? "Waiting for your parent to check" : "Study this one from your book"; size: 16; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
                 Muted { width: parent.width; size: 12; wrapMode: Text.WordWrap
-                    text: !page.c || page.c.complete || page.c.studied === "waiting" ? "" : page.c.studied === "back" ? "Your parent asked you to study it once more." : "When you have finished the chapter, mark it here." }
+                    text: !page.c || page.c.gold || page.c.studied === "waiting" ? "" : page.c.complete ? (page.c.revise_waiting ? "Your parent is checking your revision." : (page.c.revised > 0 ? "1 of 2 revisions. " : "Revise it on two days to turn it gold. ") + (page.c.may_revise ? "" : "Come back tomorrow."))
+                        : page.c.studied === "back" ? "Your parent asked you to study it once more." : "When you have finished the chapter, mark it here." }
             }
             GameButton {
                 visible: !!page.c && !page.c.complete && page.c.studied !== "waiting" && !page.c.closed
                 anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
                 meaning: "done"; icon: "check"; label: "I studied this chapter"
                 onClicked: Theme.act("chapter_studied", {chapter: page.c.id})
+            }
+            GameButton {
+                visible: !!page.c && !!page.c.may_revise && !page.c.closed
+                anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
+                meaning: "done"; icon: "check"; label: "Revise"
+                onClicked: Theme.act("chapter_revise", {id: page.c.id})
             }
         }
 
@@ -405,10 +412,10 @@ Item {
                     Image {
                         x: 18; anchors.verticalCenter: parent.verticalCenter; width: 62; height: 67; sourceSize: Qt.size(width, height)
                         // each kind has its own shape
-                        source: !line.row ? "" : Theme.img("step", line.kind === "audio" ? "audio" : line.kind === "text" ? "note" : line.kind === "todo" ? "check" : line.kind === "quiz" ? "practice" : "video", Theme.hex(line.face)) + "/" + Theme.hex(Qt.darker(line.face, 1.45)) + (line.row.done ? "/gold3" : "")
+                        source: !line.row ? "" : Theme.img("step", line.kind === "audio" ? "audio" : line.kind === "text" ? "note" : line.kind === "todo" ? "check" : line.kind === "quiz" ? "practice" : "video", Theme.hex(line.face)) + "/" + Theme.hex(Qt.darker(line.face, 1.45)) + (line.row.done && line.row.revised >= 2 ? "/gold" : "")
                         Gl { x: (parent.width - width) / 2; y: parent.height * 0.44 - height / 2; size: 24
                             name: !line.row ? "play" : line.row.done ? "check" : line.row.locked ? "lock" : line.kind === "audio" ? "audio" : line.kind === "text" ? "doc" : line.kind === "todo" ? "checklist" : line.kind === "quiz" ? "target" : "play"
-                            color: line.row && line.row.done ? "#3d2800" : line.row && line.row.locked ? Theme.text3 : Theme.ok(0.2, 0.05, school.hue(school.subject)) }
+                            color: line.row && line.row.done ? (line.row.revised >= 2 ? "#3d2800" : Reward.done.onFill) : line.row && line.row.locked ? Theme.text3 : Theme.ok(0.2, 0.05, school.hue(school.subject)) }
                     }
                     Column {
                         x: 98; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 320; spacing: 3
@@ -418,8 +425,8 @@ Item {
                     Label {
                         anchors.right: parent.right; anchors.rightMargin: 22; anchors.verticalCenter: parent.verticalCenter
                         width: 190; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: line.row ? (line.row.done ? "Done" : line.row.word) : ""; size: 13; font.weight: Font.DemiBold
-                        color: line.row && line.row.done ? Reward.done.bar : line.row && line.row.state === "back" ? Theme.lesson : Reward.xp.bar
+                        text: line.row ? (!line.row.done ? line.row.word : line.row.revised >= 2 ? "Gold" : line.row.revised > 0 ? "1 of 2 revisions" : "Done") : ""; size: 13; font.weight: Font.DemiBold
+                        color: line.row && line.row.done ? (line.row.revised >= 2 ? Theme.goldInk : Reward.done.bar) : line.row && line.row.state === "back" ? Theme.lesson : Reward.xp.bar
                     }
                 }
             }

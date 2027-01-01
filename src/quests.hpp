@@ -255,7 +255,7 @@ struct Quests : Academic {
             m["got"] = true;
             chest("Medal of the month", {{"g", 1}}, false);
             moment("badge", "Medal of the month", "It stays on your shelf in Feather.", 2, 7);
-            message("You earned this month's medal.", "info");
+            message("You earned this month's medal.", "reward");
         }
     }
     void payQuest(const std::string &period, const json &q) {
@@ -266,7 +266,7 @@ struct Quests : Academic {
         if (!coins.empty()) chest(label + ": " + title, coins);
         s["life"]["any"]["quests"] = s["life"]["any"].value("quests", 0) + 1;
         log(label + " done: " + title);
-        message(label + " done: " + title, "info");
+        message(label + " done: " + title, "reward");
         if (period != "monthly") monthPoints(period == "daily" ? 1 : 4);
         if (int xp = q.value("xp", 0)) award(xp, "Quest: " + title);
     }
@@ -297,10 +297,10 @@ struct Quests : Academic {
                 rank["tier"] = rank["tier"].get<int>() + 1;
                 tierChest("gold", "Moved up to the " + rankName(rank["tier"]) + " league");
                 moment("league", rankName(rank["tier"]) + " league!", "You moved up. A gold chest is waiting for you in Feather.", 3, rank["tier"]);
-                message("You moved up to the " + rankName(rank["tier"]) + " league.", "info");
+                message("You moved up to the " + rankName(rank["tier"]) + " league.", "reward");
             } else if (down) {
                 rank["tier"] = rank["tier"].get<int>() - 1;
-                message("A quiet week. You are in the " + rankName(rank["tier"]) + " league now.", "info");
+                message("A quiet week. You are in the " + rankName(rank["tier"]) + " league now.", "reward");
             }
             rank["last"] = {{"xp", xp}, {"target", need}, {"up", up}, {"down", down}};
         }
@@ -361,7 +361,7 @@ struct Quests : Academic {
             if (level > had) moment("badge", t.title + " badge", "Now level " + std::to_string(level) + ".", 2, level);
             if (level > had) {
                 s["tiers"][t.id] = level;
-                message(t.title + " badge is now level " + std::to_string(level) + ".", "info");
+                message(t.title + " badge is now level " + std::to_string(level) + ".", "reward");
                 dirty = true;
             }
         }
@@ -465,7 +465,7 @@ struct Quests : Academic {
         const json r = g["reward"];
         const std::string type = r.value("type", ""), title = g["title"];
         log("Goal reached: " + title + ", reward " + rewardWords(r));
-        message("Goal reached: " + title + ". You get " + rewardWords(r) + ".", "info");
+        message("Goal reached: " + title + ". You get " + rewardWords(r) + ".", "reward");
         dirty = true;
         if (type == "coins") chest("Goal: " + title, onlyCoins(r), false);
         else if (type == "game") s["game_left"] = s["game_left"].get<double>() + r.value("minutes", 0) * 60;
@@ -614,7 +614,7 @@ struct Quests : Academic {
                 if (goals[i]["status"] != "open" && !goals[i].value("owed", false)) goals.erase(i);
                 else ++i;
             log("Parent set a goal: " + title);
-            message("A new goal from your parent: " + title + ".", "info");
+            message("A new goal from your parent: " + title + ".", "notice");
         }
         dirty = true;
         save(true);
@@ -693,7 +693,7 @@ struct Quests : Academic {
             markPaid(week + "/perfect");
             if (num(s["owned"], "shield") < FREEZES) {
                 s["owned"]["shield"] = num(s["owned"], "shield") + 1;
-                message("A full week. You earned a streak freeze.", "info");
+                message("A full week. You earned a streak freeze.", "reward");
             } else
                 chest("A full week", {{"s", 5}}, false);
         }

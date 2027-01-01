@@ -333,6 +333,8 @@ struct Game {
     virtual void log(const std::string &text) = 0;
     virtual void message(const std::string &text, const std::string &kind = "parent") = 0;
     virtual void save(bool force = false) = 0;
+    virtual void streakCheck() {}   // ends a streak that has a day missing
+    virtual void streakGap(const std::string &, const std::string &) {}   // a held day was sent back after all
     virtual ~Game() = default;
 
     static int num(const json &o, const std::string &k) { return o.is_object() && o.contains(k) ? o[k].get<int>() : 0; }
@@ -454,7 +456,7 @@ struct Game {
             bool start = true;
             for (char &c : title) { c = start ? std::toupper((unsigned char)c) : std::tolower((unsigned char)c); start = !std::isalpha((unsigned char)c); }
             chest("Medal: " + title, b[4], false);
-            message("New medal: " + title, "info");
+            message("New medal: " + title, "reward");
         }
     }
     void streakGift() {
@@ -464,21 +466,25 @@ struct Game {
     }
     // Each learning app keeps its own streak. The one global streak is built from the three: a day counts
     // when any one of them has something new finished. Chores and quests alone keep neither.
+    // "creditDay" is set while a parent approves something the child did earlier: it counts for that day.
+    std::string creditDay;
     void studied(const std::string &app) {
+        const std::string day = creditDay.empty() ? todayDate() : creditDay;
+        auto count = [&](json &row) {
+            json &days = row["days"];
+            if (!days.is_array()) days = json::array();
+            if (row["last"] == day || has(days, day)) return false;
+            row["count"] = row["count"].get<int>() + 1;
+            if (row["last"].get<std::string>() < day) row["last"] = day;
+            days.push_back(day);
+            while (days.size() > 31) days.erase(days.begin());
+            dirty = true;
+            return true;
+        };
         json &own = s["streaks"][app];
         if (!own.is_object()) own = {{"count", 0}, {"last", ""}};
-        if (own["last"] != todayDate()) {
-            own["count"] = own["count"].get<int>() + 1;
-            own["last"] = todayDate();
-            dirty = true;
-        }
-        json &streak = s["streak"];
-        if (streak["last"] != todayDate()) {
-            streak["count"] = streak["count"].get<int>() + 1;
-            streak["last"] = todayDate();
-            dirty = true;
-            streakGift();
-        }
+        count(own);
+        if (count(s["streak"])) streakGift();
     }
     int streakOf(const std::string &app) { return s["streaks"].contains(app) ? s["streaks"][app].value("count", 0) : 0; }
     void award(int xp, const std::string &why, const std::string &app = "") {
@@ -502,9 +508,9 @@ struct Game {
     }
 
     // ---------- revisions ----------
-    // A finished step really done again, on a later day, is a revision: one a day at most, three in all.
+    // A finished step really done again, on a later day, is a revision: one a day at most, two in all.
     // It turns the step gold on the path. It pays nothing by itself, so there is nothing to farm.
-    static constexpr int GOLD = 3;
+    static constexpr int GOLD = 2;   // revisions that turn a finished step gold
     int revisions(const std::string &key) { return s["revised"].contains(key) ? s["revised"][key].value("n", 0) : 0; }
     bool mayRevise(const std::string &key, const std::string &doneDay) {
         if (doneDay.empty() || doneDay == todayDate() || revisions(key) >= GOLD) return false;
@@ -865,7 +871,7 @@ struct Game {
             std::string name = boss["title"];
             coins = chest("Beat the " + name, {{"g", boss["gold"].get<int>() + (flawless ? 1 : 0)}}, false);
             xp = boss["xp"];
-            message("You beat the " + name + "!", "info");
+            message("You beat the " + name + "!", "reward");
         } else
             coins = chest("Rematch won: " + (*find(bosses(), id))["title"].get<std::string>(), studyCoins({{"b", 10}}));
         xp = studyXp(xp);
@@ -914,7 +920,7 @@ struct Game {
             out["xp"] = tr["xp"];
             out["coins"] = chest("Code trial: " + title, tr["coins"], false);
             award(studyXp(tr["xp"]), "Code trial: " + title, "build");
-            message("Code trial passed: " + title, "info");
+            message("Code trial passed: " + title, "reward");
             checkBadges();
             save(true);
         }

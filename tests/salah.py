@@ -34,7 +34,7 @@ def fresh(**settings):
         d["wallet"] = {"g": 5, "s": 0, "b": 0}
         d["xp"] = 5000
     edit(change)
-    web("salah_save", dict({"on": True, "mode": "self", "lat": 23.86, "lng": offset * 15}, **settings))
+    web("salah_save", dict({"on": True, "mode": "self", "lat": 23.81, "lng": offset * 15}, **settings))
     # switched on before this morning's Fajr
     def earlier(d): d["salah"]["since"] = time.time() - 9 * 3600
     edit(earlier)
@@ -43,7 +43,7 @@ start()
 try:
     check("off until a parent switches it on", sal()["on"] is False and sal()["ask"] == [] and len(sal()["today"]) == 5, sal())
     check("the child cannot change the settings", not kid("salah_save", {"on": True})["ok"] and sal()["on"] is False)
-    web("salah_save", {"on": True, "lat": 23.86, "lng": offset * 15})
+    web("salah_save", {"on": True, "lat": 23.81, "lng": offset * 15})
     check("counting starts with the next prayer: no backlog", sal()["ask"] == [], sal()["ask"])
     check("and the child cannot answer an uncounted one", not answer("fajr", "ontime")["ok"])
 

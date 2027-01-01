@@ -29,6 +29,70 @@ struct Apps : Study {
         return p;
     }
 
+    // ---------- a click is all the child did: it waits for a parent's yes, and pays only then ----------
+    std::string claimState(const std::string &key) const {
+        return s.contains("claims") && s["claims"].contains(key) ? s["claims"][key].value("state", "") : "";
+    }
+    json claim(const std::string &key, const std::string &title, const std::string &sub, json more = json::object()) {
+        if (claimState(key) == "waiting") return {{"waiting", true}, {"gained", 0}};
+        more.update({{"state", "waiting"}, {"title", title}, {"sub", sub}, {"day", todayDate()}, {"at", (long)nowSec()}});
+        s["claims"][key] = more;
+        log("Asked the parent to approve: " + sub + ": " + title);
+        message("Your parent will check: " + title, "study");
+        save(true);
+        return {{"waiting", true}, {"gained", 0}};
+    }
+    // a revision counts for the day the child did it, whenever the parent gets to it
+    void countRevision(const std::string &key, const std::string &day) {
+        if (revisions(key) < GOLD) s["revised"][key] = {{"n", revisions(key) + 1}, {"day", day}};
+        dirty = true;
+    }
+    json claimsWaiting() const {
+        json out = json::array();
+        if (s.contains("claims"))
+            for (auto &[key, c] : s["claims"].items())
+                if (c.value("state", "") == "waiting") out.push_back({{"id", key}, {"title", c.value("title", "")}, {"sub", c.value("sub", "")}, {"at", c.value("at", 0L)}});
+        return out;
+    }
+    void claimReview(const std::string &key, bool yes) {
+        if (claimState(key) != "waiting") throw Refused{"That one is not waiting for you."};
+        const json c = s["claims"][key];
+        // what was done counts for the day it was done
+        struct Day { std::string &d; ~Day() { d.clear(); } } until{creditDay};
+        creditDay = c.value("day", "");
+        const std::string title = c.value("title", ""), day = c.value("day", ""), of = key.substr(key.find(':') + 1);
+        if (!yes) {
+            s["claims"][key]["state"] = "back";
+            message("Have another go: " + title, "notice");
+            if (key.rfind("n:", 0) == 0 || key.rfind("read:", 0) == 0) streakGap(day, c.value("app", ""));
+            streakCheck();
+            dirty = true;
+            return;
+        }
+        s["claims"].erase(key);
+        if (key.rfind("n:", 0) == 0) {          // a note read
+            json *t = topic(of);
+            if (!t) return;                     // removed since: nothing to pay for
+            const std::string app = appOfTopic(of);
+            s["notes_read"][of] = todayDate();
+            active(c.value("spent", 0.0), app);
+            tally(app, "notes", 1, of);
+            const int gained = s["credit"].contains(key) ? 0 : studyXp(NOTE_XP);   // pays once, however often it is rewritten
+            credit(key, app, NOTE_XP, todayDate());
+            if (gained) award(gained, "Read a note: " + title, app);
+        } else if (key.rfind("read:", 0) == 0) { // the day's reading
+            if (of == todayDate()) today()["read"] = true;
+            active(c.value("spent", 0.0), "ilm");
+            tally("ilm", "reading", 1, "day");
+            award(studyXp(10), "Daily reading", "ilm");
+        } else if (key.rfind("rn:", 0) == 0) countRevision("n:" + of, day);
+        else if (key.rfind("rk:", 0) == 0) countRevision("k:" + of, day);
+        else if (key.rfind("rb:", 0) == 0) countRevision("b:" + of, day);
+        message("Your parent approved: " + title, "notice");
+        streakCheck();
+        dirty = true;
+    }
+
     // ---------- the parent ----------
     bool parentApps(const std::string &op, const json &a) {
         if (op == "note_save") {
@@ -38,6 +102,7 @@ struct Apps : Study {
             if (text != noteOf(*t)) {   // a new note has not been read, or revised
                 s["notes_read"].erase((*t)["id"].get<std::string>());
                 s["revised"].erase("n:" + (*t)["id"].get<std::string>());
+                for (const char *k : {"n:", "rn:"}) s["claims"].erase(k + (*t)["id"].get<std::string>());
             }
             (*t)["note"] = text;
             changed();
@@ -59,7 +124,7 @@ struct Apps : Study {
             if (id.empty()) {
                 if ((*t)["checks"].size() >= 8) throw Refused{"Eight checklists in a topic at most."};
                 (*t)["checks"].push_back({{"id", "k" + randomHex(5)}, {"title", title}, {"steps", steps}, {"xp", xp}});
-                message("New offline study: " + title, "info");
+                message("New offline study: " + title, "notice");
             } else {
                 json *k = nullptr;
                 if (ownerOf(id, &k) != t) throw Refused{"That checklist is gone."};
@@ -76,6 +141,8 @@ struct Apps : Study {
             (*t)["checks"] = keep;
             s["checks"].erase(id);
             changed();
+        } else if (op == "claim_review") {
+            claimReview(word(a, "id", 90), truth(a, "approve"));
         } else if (op == "check_review") {
             std::string id = word(a, "id", 80);
             json *k = nullptr;
@@ -84,16 +151,23 @@ struct Apps : Study {
             if (p["state"] != "waiting") throw Refused{"That one is not waiting for you."};
             std::string title = (*k)["title"];
             if (truth(a, "approve")) {
+                // done, and counted, for the day it was sent
+                struct Day { std::string &d; ~Day() { d.clear(); } } until{creditDay};
+                creditDay = p.value("sent", todayDate());
                 p["state"] = "approved";
+                p["day"] = creditDay;
                 tally(appOfCheck(id), "checks", 1, id);
                 chest("Offline study: " + title, {{"b", 2}});
                 award((*k)["xp"], "Offline study: " + title, appOfCheck(id));
-                message("Your parent approved: " + title, "info");
+                message("Your parent approved: " + title, "notice");
             } else {
                 p["state"] = "back";
                 for (auto &tick : p["ticks"]) tick = false;
-                message("Have another go: " + title, "info");
+                message("Have another go: " + title, "notice");
             }
+            creditDay.clear();
+            if (p["state"] == "back") streakGap(p.value("sent", todayDate()), appOfCheck(id));
+            streakCheck();
             dirty = true;
         } else
             return false;
@@ -120,27 +194,18 @@ struct Apps : Study {
         json *t = topic(topicId);
         if (!t || noteOf(*t).empty()) throw Refused{"That note is gone."};
         if (closed(topicId)) throw Refused{"Your parent has locked this for now."};
+        const std::string title = (*t)["title"].get<std::string>();
+        const double spent = noteOpened.count(topicId) ? std::min(nowSec() - noteOpened[topicId], 2 * readingTime(*t)) : 0;
         if (s["notes_read"].contains(topicId)) {
             // read again: it counts when the note has been open long enough to have been read through
-            json out = {{"gained", 0}};
-            if (noteOpened.count(topicId) && nowSec() - noteOpened[topicId] >= readingTime(*t) && revise("n:" + topicId, s["notes_read"][topicId].get<std::string>())) {
-                active(std::min(nowSec() - noteOpened[topicId], 2 * readingTime(*t)), appOfTopic(topicId));
-                noteOpened.erase(topicId);
-                out["revised"] = revisions("n:" + topicId);
-                save(true);
-            }
-            return out;
+            if (!noteOpened.count(topicId) || nowSec() - noteOpened[topicId] < readingTime(*t) ||
+                !mayRevise("n:" + topicId, s["notes_read"][topicId].get<std::string>()))
+                return {{"gained", 0}};
+            noteOpened.erase(topicId);
+            return claim("rn:" + topicId, title, "Revised a note");
         }
-        s["notes_read"][topicId] = todayDate();
-        if (noteOpened.count(topicId)) active(std::min(nowSec() - noteOpened[topicId], 2 * readingTime(*t)), appOfTopic(topicId));
         noteOpened.erase(topicId);
-        tally(appOfTopic(topicId), "notes", 1, topicId);
-        // a note pays once, however often the parent rewrites it
-        int gained = s["credit"].contains("n:" + topicId) ? 0 : studyXp(NOTE_XP);
-        credit("n:" + topicId, appOfTopic(topicId), NOTE_XP, todayDate());
-        if (gained) award(gained, "Read a note: " + (*t)["title"].get<std::string>(), appOfTopic(topicId));
-        save(true);
-        return {{"gained", gained}};
+        return claim("n:" + topicId, title, "Read a note", {{"spent", spent}, {"app", appOfTopic(topicId)}});
     }
     json checkTick(const std::string &id, int step, bool on) {
         json *k = nullptr, *owner = ownerOf(id, &k);
@@ -160,17 +225,32 @@ struct Apps : Study {
         json &p = progress(id, (*k)["steps"].size());
         if (p["state"] == "waiting" || p["state"] == "approved") return true;
         for (auto &tick : p["ticks"]) if (!tick.get<bool>()) throw Refused{"Tick every step first."};
-        if (!k->value("approve", true)) {   // the parent asked for no checking on this one
+        if (!k->value("approve", true)) {   // the parent asked for no checking on this one: done, and it pays nothing
             p["state"] = "approved";
-            tally(appOfCheck(id), "checks", 1, id);
-            award(studyXp((*k)["xp"]), "Offline study: " + (*k)["title"].get<std::string>(), appOfCheck(id));
+            p["day"] = todayDate();
             save(true);
             return true;
         }
         p["state"] = "waiting";
+        p["sent"] = todayDate();
         log("Asked the parent to approve: " + (*k)["title"].get<std::string>());
         save(true);
         return true;
+    }
+    bool mayReviseCheck(const std::string &id) {
+        return s["checks"].contains(id) && s["checks"][id].value("state", "") == "approved" && claimState("rk:" + id) != "waiting" &&
+               mayRevise("k:" + id, s["checks"][id].value("day", std::string("2000-01-01")));
+    }
+    json checkRevise(const std::string &id) {
+        json *k = nullptr, *owner = ownerOf(id, &k);
+        if (!owner) throw Refused{"That checklist is gone."};
+        if (closed((*owner)["id"])) throw Refused{"Your parent has locked this for now."};
+        if (claimState("rk:" + id) == "waiting") return {{"waiting", true}};
+        if (!mayReviseCheck(id)) throw Refused{"One revision a day. Come back tomorrow."};
+        if (k->value("approve", true)) return claim("rk:" + id, (*k)["title"].get<std::string>(), "Revised offline study");
+        countRevision("k:" + id, todayDate());
+        save(true);
+        return {{"revised", revisions("k:" + id)}};
     }
     // A class with questions under it pays for the class on its own; a class alone is paid by classReport.
     void classPaid(const std::string &topicId, json &out) {
@@ -266,7 +346,8 @@ struct Apps : Study {
                     if (!noteOf(t).empty()) {
                         bool read = s["notes_read"].contains(id);
                         if (read) credit("n:" + id, app, NOTE_XP, s["notes_read"][id].get<std::string>());
-                        row["note"] = {{"text", noteOf(t)}, {"read", read}};
+                        row["note"] = {{"text", noteOf(t)}, {"read", read}, {"waiting", claimState("n:" + id) == "waiting"}, {"back", claimState("n:" + id) == "back"},
+                                       {"revise_waiting", claimState("rn:" + id) == "waiting"}};
                         if (revisions("n:" + id)) row["note"]["revised"] = revisions("n:" + id);
                         ++total; done += read;
                     }
@@ -274,9 +355,10 @@ struct Apps : Study {
                         for (auto &k : t["checks"]) {
                             std::string kid = k["id"];
                             json &p = progress(kid, k["steps"].size());
-                            if (p["state"] == "approved") credit("k:" + kid, app, k["xp"], todayDate());
+                            if (p["state"] == "approved") credit("k:" + kid, app, k.value("approve", true) ? k["xp"].get<int>() : 0, todayDate());
                             row["checks"].push_back({{"id", kid}, {"title", k["title"]}, {"steps", k["steps"]}, {"xp", k["xp"]}, {"approve", k.value("approve", true)},
-                                                     {"ticks", p["ticks"]}, {"state", p["state"]}});
+                                                     {"ticks", p["ticks"]}, {"state", p["state"]}, {"revised", revisions("k:" + kid)}, {"may_revise", mayReviseCheck(kid)},
+                                                     {"revise_waiting", claimState("rk:" + kid) == "waiting"}});
                             ++total; done += p["state"] == "approved";
                         }
                     if (!direct || !row["practice"].is_null() || !row["video"].is_null() || !row["note"].is_null() || !row["checks"].empty()) topics.push_back(row);

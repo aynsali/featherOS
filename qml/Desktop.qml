@@ -28,7 +28,8 @@ Rectangle {
         property real stirred: 0
         property bool restless: false   // the pointer moved in the last seconds
         // the claim piece appears like the others, but leaves by itself once the coins have landed
-        readonly property bool claimWants: (S.ready || []).length > 0 || (S.chests || []).length > 0 || (j.gifts || []).some(function (g) { return !g.seen })
+        readonly property bool studying: !!S.study && S.study.on === true
+        readonly property bool claimWants: (S.ready || []).length > 0 || (S.chests || []).length > 0 || (!studying && (j.gifts || []).some(function (g) { return !g.seen }))
         property bool claimShown: false
         property var opened: null      // the chest being opened on this screen
         function settleClaim() {
@@ -43,7 +44,7 @@ Rectangle {
         function openChest(chest) {
             if (opened) return
             opened = chest
-            profile.held = JSON.parse(JSON.stringify(S.wallet || {}))
+            profile.held = quiet.held = JSON.parse(JSON.stringify(S.wallet || {}))
             Theme.act("chest_open", {id: chest.id}, function (got) {
                 var list = [], names = {g: "gold coins", s: "silver coins", b: "bronze coins"}
                 for (var k of ["g", "s", "b"]) if (got.c[k]) list.push({icon: "coin", meaning: "coin", kind: k, text: names[k], n: got.c[k]})
@@ -55,13 +56,13 @@ Rectangle {
                 scene.why = got.why
                 scene.rewards = list
                 scene.open()
-            }, function () { home.opened = null; profile.held = null })
+            }, function () { home.opened = null; profile.held = quiet.held = null })
         }
         function chestDone() {
             var got = opened ? opened.c : null
             opened = null
-            profile.held = null
-            if (got) burst.send(claim, profile.purse, got)
+            profile.held = quiet.held = null
+            if (got) burst.send(studying ? quiet.button : claim, studying ? quiet.purse : profile.purse, got)
             landing.restart()
         }
         Timer { interval: 700; running: true; repeat: true; onTriggered: { home.restless = Date.now() - home.stirred < 4000; home.settleClaim(); if (S.journey) home.seen = true } }
@@ -78,8 +79,18 @@ Rectangle {
         // One large piece that follows the day, with four small ones on its edges, on a board of 1060 by 428. On a
         // usual laptop (1366 wide) it stands as drawn; it grows on a big screen and shrinks a little on a small one.
         // The rest of the room stays empty.
+        StudyHome {
+            id: quiet
+            anchors.fill: parent
+            visible: home.studying
+            claimShown: home.claimShown
+            onClaim_: burst.claim(button, purse)
+            onOpenChest: function (c) { home.openChest(c) }
+        }
+
         Item {
             id: board
+            visible: !home.studying
             anchors.fill: parent
             readonly property real u: Math.max(0.8, Math.min(Math.max(Math.min(1, (width - 64) / 1060), Math.min(1.35, (width - 306) / 1060)), (height - 72) / 428))
             readonly property int left0: Math.round((width - 1060 * u) / 2)

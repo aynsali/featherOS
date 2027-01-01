@@ -2,7 +2,7 @@
 
 ## Prayer times and the Hijri date
 
-Worked out on the laptop, with no network (`src/prayer.hpp`). To start: Savar, Dhaka, Karachi angles (18 degrees
+Worked out on the laptop, with no network (`src/prayer.hpp`). To start: Dhaka, Karachi angles (18 degrees
 for Fajr and Isha) and Hanafi Asr. A parent can change the place, the angles, the Asr method and move each prayer
 by up to 30 minutes. Fajr ends at sunrise; Isha ends at the next Fajr; on Fridays Dhuhr is shown as Jumu'ah. The
 times are worked in universal time, so the laptop's time zone does not move them.

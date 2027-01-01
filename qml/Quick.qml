@@ -7,9 +7,11 @@ Rectangle {
     color: Theme.s1
     radius: 24
     property string page: M.qpage
+    readonly property bool studying: !!S.study && S.study.on === true   // then only sound, brightness, power and lock
     readonly property int want: (page === "" ? main.height : sub.height) + 24
     onWantChanged: sh.panelSize("quick", want)
     Component.onCompleted: { sh.panelSize("quick", want); sound.load(); screen.load() }
+    onStudyingChanged: if (studying && page !== "" && page !== "power") page = ""
     onPageChanged: {
         if (page === "wifi") wifi.load()
         else if (page === "bt") bt.load()
@@ -61,7 +63,7 @@ Rectangle {
 
         // what is playing
         Rectangle {
-            visible: !!M.track
+            visible: !!M.track && !quick.studying
             width: parent.width; height: 56; radius: 16; color: Theme.tonal
             Gl { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 18; name: "audio"; color: Theme.tonalText }
             Label { x: 48; width: parent.width - 48 - 124; anchors.verticalCenter: parent.verticalCenter; text: M.track; size: 13; font.weight: Font.Medium; elide: Text.ElideRight; color: Theme.tonalText }
@@ -73,6 +75,7 @@ Rectangle {
             }
         }
         Grid {
+            visible: !quick.studying
             columns: 2; spacing: 8
             Tile { icon: "wifi"; label: "Wi-Fi"; on: M.net === "wifi"; more: true; hint: M.net === "wifi" ? "Connected" : M.net === "wired" ? "Using a cable" : "Not connected"; onClicked: quick.page = "wifi"; onOpened: quick.page = "wifi" }
             Tile { icon: "bt"; label: "Bluetooth"; more: true; hint: "Devices"; onClicked: quick.page = "bt"; onOpened: quick.page = "bt" }
@@ -98,7 +101,7 @@ Rectangle {
                 text: M.batt + "%" + (M.charging ? " · charging" : " battery")
                 size: 12; color: Theme.text2
             }
-            Round { anchors.right: parent.right; icon: "gear"; onClicked: sh.open("settings", "display") }
+            Round { anchors.right: parent.right; visible: !quick.studying; icon: "gear"; onClicked: sh.open("settings", "display") }
         }
     }
 

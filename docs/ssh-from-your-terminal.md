@@ -208,7 +208,7 @@ This runs one command, `reboot`, on the laptop and restarts it. Wait until it is
 
 **Be careful as root.** Nothing asks "are you sure", and it can undo Feather's rules. Use `ssh laptop` and `sudo` for most things.
 
-**About Feather.** A terminal you open as your child still follows Feather's rules, so a program may be closed, and it may stand still while the laptop is locked. Your own and root's are not affected by your child's rules.
+**About Feather.** A terminal you open as your child still follows Feather's rules, so a program may be closed, it may stand still while the laptop is locked, and the time counts as your child's screen time. Your own and root's are not affected by your child's rules.
 
 ## If it doesn't work
 

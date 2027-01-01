@@ -155,7 +155,7 @@ struct Journey : Quests {
         sea["warned"] = false;
         sea["recap"] = entry;
         if (s["rank"].is_object()) s["rank"]["tier"] = 0;
-        if (ultimate) message("Ultimate season! You went past your goal by " + std::to_string(percent - 100) + "%.", "info");
+        if (ultimate) message("Ultimate season! You went past your goal by " + std::to_string(percent - 100) + "%.", "reward");
         log("Season " + std::to_string(entry["n"].get<int>()) + " ended: level " + std::to_string(level) + ", " + std::to_string(percent) + "% of the goal. Level " + std::to_string(next) + " to start.");
         dirty = true;
     }
@@ -176,7 +176,7 @@ struct Journey : Quests {
         if (rank <= best.get<int>()) return;
         best = rank;
         chest("New rank: " + rankTitle(rank), rank % 6 == 5 ? json{{"g", 2}} : json{{"s", 3}}, false);
-        message("You are now a " + rankTitle(rank) + ".", "info");
+        message("You are now a " + rankTitle(rank) + ".", "reward");
         moment("rank", "You are a " + rankTitle(rank), "A new rank. Its coins are in Feather.", 3, rank);
     }
     // cards, frames and pictures that have just opened; what was open before this was added is taken as seen
@@ -217,7 +217,7 @@ struct Journey : Quests {
         b["progress"] = 0.0;
         b["given"] = b["given"].get<int>() + 1;
         b["left"] = 60.0 * jint("boost_minutes");
-        message("2x boost: double XP and coins for " + std::to_string(jint("boost_minutes")) + " minutes of study.", "info");
+        message("2x boost: double XP and coins for " + std::to_string(jint("boost_minutes")) + " minutes of study.", "reward");
         moment("boost", "Double XP and coins!", "It counts down while you use the computer.", 1);
     }
     // the countdown runs only while the computer is in use, and never from the clock on the wall
@@ -273,7 +273,7 @@ struct Journey : Quests {
             if (score < base * t.percent / 100 || paid(key)) continue;
             markPaid(key);   // paid as soon as it is reached, so a bad day later takes nothing back
             chest(std::string("Growth: ") + t.name, t.coins, false);
-            message(std::string("Your growth curve reached ") + t.name + " this week.", "info");
+            message(std::string("Your growth curve reached ") + t.name + " this week.", "reward");
         }
     }
 

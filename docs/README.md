@@ -1,6 +1,6 @@
 # Feather OS: how it works
 
-These pages are written from the code of version 3.3.0. The installer does not put them on the child's account.
+These pages are written from the code of version 3.4.0. The installer does not put them on the child's account.
 Everything here was checked on a test computer, not on antiX, unless a page says otherwise.
 
 | Page | What it covers |

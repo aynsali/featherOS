@@ -12,7 +12,7 @@ ColumnLayout {
     }
     RowLayout {
         Label { Layout.fillWidth: true; text: "Al-Mulk, verses 1 to 4"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
-        Cta { label: S.read ? "Read today" : "I finished reading"; enabled: !S.read; onClicked: Theme.act("reading_done", {}, function () { sh.note("Reading done: +10 XP") }) }
+        Cta { label: S.read ? "Read today" : S.reading_waiting ? "Waiting for your parent" : "I finished reading"; enabled: !S.read && !S.reading_waiting; onClicked: Theme.act("reading_done", {}, function () { sh.note("Sent to your parent. XP comes when they approve.") }) }
     }
     Scroll {
         Layout.fillWidth: true

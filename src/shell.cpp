@@ -563,8 +563,14 @@ public:
             spawnDetached({"openbox", "--reconfigure"});
         }
         const QJsonObject newest = next["messages"].toArray().first().toObject();
+        if (!next["study"].toObject()["on"].toBool() && !waiting.isEmpty()) {   // other programs' notices from study mode
+            note(waiting.size() == 1 ? waiting.first() : QString::number(waiting.size()) + " notices arrived during study mode.");
+            waiting.clear();
+        }
         if (newest["id"].toString() != lastMessage) {
-            const bool first = lastMessage.isNull();
+            // when study mode starts or ends the list changes by itself: an older notice is not news again
+            const bool first = lastMessage.isNull() || newest["at"].toDouble() < lastAt;
+            lastAt = std::max(lastAt, newest["at"].toDouble());
             lastMessage = newest["id"].toString().isEmpty() ? QString("") : newest["id"].toString();
             if (!first && !newest["read"].toBool() && !newest["text"].toString().isEmpty()) note(newest["text"].toString());
         }
@@ -593,7 +599,7 @@ public:
         QJsonObject a = QJsonObject::fromVariantMap(args);
         Done reply = [callback](bool ok, const QJsonValue &v) { answerTo(callback, ok, v); };
         static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "chest_open", "exchange", "buy", "quest_done",
-                                              "wall", "mode", "play_theme", "widgets", "puzzle_solved", "puzzle_keep", "note_open", "chapter_studied", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "update_ask", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
+                                              "wall", "mode", "play_theme", "widgets", "puzzle_solved", "puzzle_keep", "note_open", "chapter_studied", "chapter_revise", "check_revise", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "update_ask", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
                                               "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power", "salah_answer", "salah_qadha", "day_save", "day_delete", "day_tick", "calendar",
                                               "usb_list", "usb_take", "app_done"};
         if (daemonOps.contains(op)) {
@@ -913,6 +919,14 @@ public:
     Q_INVOKABLE void forgetScreens() {
         engine.trimComponentCache();
         if (playEngine) playEngine->trimComponentCache();
+    }
+    QStringList waiting;
+    double lastAt = 0;
+    void otherNotice(const QString &text) {   // from another program: in study mode it waits
+        if (state["study"].toObject()["on"].toBool()) {
+            if (waiting.size() < 20) waiting << text.left(160);
+        } else
+            note(text);
     }
     Q_INVOKABLE void note(const QString &text) {
         emit noted(text.left(160));
@@ -1305,11 +1319,12 @@ public:
 
     // ---------- screenshots and screen recording ----------
     // a parent can switch both off
-    bool mayCapture() const { return state["settings"].toObject()["capture"].toBool(true); }
+    bool mayCapture() const { return state["settings"].toObject()["capture"].toBool(true) && !state["study"].toObject()["on"].toBool(); }
     // The screen is pictured first, then the bar opens over that picture: the bar is never in the picture.
     Q_INVOKABLE void shotStart() {
         if (recorder) return recordStop();   // the same key ends a recording
         if (locked || views.value("shot")) return;
+        if (state["study"].toObject()["on"].toBool()) return note("Capture opens after study mode.");
         if (!mayCapture()) return note("Your parent has switched off screenshots and recording.");
         panelClose();
         dropView("toast");
@@ -1900,7 +1915,7 @@ public:
     Notifications(Shell *s) : QDBusAbstractAdaptor(s), shell(s) {}
 public slots:
     uint Notify(const QString &, uint, const QString &, const QString &summary, const QString &, const QStringList &, const QVariantMap &, int) {
-        shell->note(summary);
+        shell->otherNotice(summary);
         return 1;
     }
     void CloseNotification(uint) {}

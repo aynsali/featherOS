@@ -92,7 +92,7 @@ Speed has no direction. Velocity has one.
 | `youtube` | The address of one video | Watched to the end, after the child presses Download |
 | `video` | The name of the video file | Watched to the end |
 | `audio` | The name of the audio file | Listened to the end |
-| `todo` | Up to 12 steps starting with `-`, and `approve: yes` or `no` | Every step ticked, and approved by you unless `approve: no` |
+| `todo` | Up to 12 steps starting with `-`, and `approve: yes` or `no` | Every step ticked, and approved by you. With `approve: no` it is done at once and pays no XP |
 | `quiz` | `pass:` (percent) and up to 20 questions | Passed at that score |
 
 - `# chapter: ...` moves on to another chapter. `# topic: ...` puts what follows under a topic heading in it.

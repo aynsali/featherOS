@@ -25,7 +25,7 @@
 | Feather | profile, chests, tokens, market, badges, history, growth |
 | Academic, Ilm, Build | curriculum > modules > chapters > topics; video, notes, checklists, tests |
 | English, Arabic, Typing | packaged learning apps |
-| Qur'an | daily reading |
+| Qur'an | daily reading, which you approve |
 | Arena | daily challenge, boss battles, code trials |
 | Code | Python programs, saved in `~/FeatherCode`, with an input box |
 | Terminal | real Linux commands, without starting other apps |

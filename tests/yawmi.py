@@ -110,7 +110,9 @@ try:
         check("a new stretch of the day says what waits in it, once", len(told) == 1 and now["name"] in told[0], told)
     web("study", {"on": True})
     time.sleep(61)
-    check("study mode never shuts My day or the Calendar", state()["study"]["on"] and {"yawmi", "calendar"} <= set(state()["apps_on"]) and "code" not in state()["apps_on"], state()["apps_on"])
+    on = set(state()["apps_on"])
+    check("study mode never shuts My day; the Calendar waits unless it is a study app", state()["study"]["on"] and "yawmi" in on and not on & {"calendar", "code"}, sorted(on))
+    web("study", {"on": False})
     parent = web("overview")["data"]["yawmi"]
     check("the parent sees the week", len(parent["week"]) == 7 and parent["week"][-1]["done"] >= 4, parent["week"][-1])
     stop(); start()
@@ -123,7 +125,7 @@ try:
     env["TZ"] = "<LOC>%d" % -offset if offset else "UTC0"
     kept = json.load(open(STATE)); kept["yawmi"]["told"] = ""; kept["messages"] = []; json.dump(kept, open(STATE, "w"))
     start()
-    web("salah_save", {"lat": 23.86, "lng": offset * 15})
+    web("salah_save", {"lat": 23.81, "lng": offset * 15})
     save("web", kind="task", title="Water the plants early", block="fajr")
     at, blocks, sunrise = time.time(), day()["blocks"], state()["salah"]["sunrise"]
     fajr, dhuhr = blocks[0], blocks[1]

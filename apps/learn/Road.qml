@@ -31,7 +31,7 @@ ListView {
     function isNext(x) { var n = course ? course.next : null; return !!n && n.topic === x.topic && n.type === x.type && n.check === x.check }
     function shape(type) { return type === "video" ? "video" : type === "note" ? "note" : type === "check" ? "check" : "practice" }
     function walked(r) { return r.kind === "step" ? r.thing.done : r.kind === "exam" ? r.exam.best >= 0 : false }
-    // -1 until it is finished, then the times it was revised; 3 is fully gold
+    // -1 until it is finished, then the times it was revised; 2 is gold
     function level(r) { return r && r.kind === "step" && r.thing.done ? r.thing.revised : -1 }
     // the unit the child is in, and a way to jump to any of them
     readonly property int unit: { for (var i = here; i >= 0; i--) if (rows[i] && rows[i].kind === "head") return rows[i].at; return 0 }
@@ -67,7 +67,7 @@ ListView {
         readonly property bool shut: r.kind === "step" ? r.thing.locked : r.kind === "exam" ? !(r.exam.running || r.exam.left > 0) : false
         readonly property bool done: path.walked(r)
         readonly property int gold: path.level(r)
-        readonly property bool goldOn: gold >= 3 && path.level(after) >= 3
+        readonly property bool goldOn: gold >= 2 && path.level(after) >= 2
         readonly property bool rightSide: r.off > 0.01 || (r.off > -0.01 && (r.k || 0) % 8 === 0)
         width: path.width; height: r.h
         z: index               // a later row is drawn over the road coming down into it
@@ -126,7 +126,7 @@ ListView {
                 onClicked: cell.r.kind === "exam" ? path.host.startExam(cell.r.exam.id) : path.host.begin(cell.r.thing)
                 Image {
                     anchors.fill: parent; sourceSize: Qt.size(width, height)
-                    source: cell.r.kind !== "step" && cell.r.kind !== "exam" ? "" : Theme.img("step", cell.r.kind === "exam" ? "exam" : path.shape(cell.r.thing.type), Theme.hex(node.face)) + "/" + Theme.hex(Qt.darker(node.face, 1.45)) + (cell.gold >= 0 ? "/gold" + cell.gold : "")
+                    source: cell.r.kind !== "step" && cell.r.kind !== "exam" ? "" : Theme.img("step", cell.r.kind === "exam" ? "exam" : path.shape(cell.r.thing.type), Theme.hex(node.face)) + "/" + Theme.hex(Qt.darker(node.face, 1.45)) + (cell.gold >= 2 ? "/gold" : "")
                 }
                 Gl {
                     x: (parent.width - width) / 2; y: parent.height * 0.44 - height / 2
@@ -135,9 +135,9 @@ ListView {
                     color: cell.gold >= 2 ? "#3d2800" : cell.done || cell.current ? path.host.tintInk : cell.shut ? Theme.text3 : Theme.text
                 }
                 // how many times it has been gone over: three marks
-                GoldMarks { visible: cell.gold >= 0; level: Math.max(0, cell.gold); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -5 }
+                GoldMarks { visible: cell.gold >= 1; level: Math.max(0, cell.gold); anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: -5 }
                 Repeater {   // a short shine as a fully gold step comes into view
-                    model: cell.gold >= 3 ? [[0.02, 0.1, 15, 0], [0.82, 0.02, 20, 180], [0.9, 0.6, 12, 360]] : []
+                    model: cell.gold >= 2 ? [[0.02, 0.1, 15, 0], [0.82, 0.02, 20, 180], [0.9, 0.6, 12, 360]] : []
                     Gl {
                         id: spark
                         x: node.width * modelData[0]; y: node.height * modelData[1]; size: modelData[2]; name: "sparkle-fill"; color: "#fbe38a"
@@ -154,7 +154,7 @@ ListView {
                 x: cell.rightSide ? cell.cx + 66 : cell.cx - 66 - width
                 width: 240; anchors.verticalCenter: parent.verticalCenter; spacing: 3
                 Label { width: parent.width; horizontalAlignment: cell.rightSide ? Text.AlignLeft : Text.AlignRight; text: parent.parent.title; size: cell.current ? 16 : 14; font.weight: cell.current ? Font.DemiBold : Font.Medium; elide: Text.ElideRight; color: cell.shut ? Theme.text3 : Theme.text }
-                Muted { width: parent.width; horizontalAlignment: cell.rightSide ? Text.AlignLeft : Text.AlignRight; text: parent.parent.sub; size: 12; elide: Text.ElideRight; maximumLineCount: 1; color: cell.r.thing && cell.r.thing.state === "back" ? Theme.lesson : cell.gold >= 3 ? Theme.goldInk : cell.done ? path.host.tint : Theme.text2 }
+                Muted { width: parent.width; horizontalAlignment: cell.rightSide ? Text.AlignLeft : Text.AlignRight; text: parent.parent.sub; size: 12; elide: Text.ElideRight; maximumLineCount: 1; color: cell.r.thing && cell.r.thing.state === "back" ? Theme.lesson : cell.gold >= 2 ? Theme.goldInk : cell.done ? path.host.tint : Theme.text2 }
                 Label { visible: cell.current; width: parent.width; horizontalAlignment: cell.rightSide ? Text.AlignLeft : Text.AlignRight; text: "You are here"; size: 11; font.weight: Font.DemiBold; color: path.host.tint }
             }
         }
@@ -165,10 +165,11 @@ ListView {
             anchors.fill: parent
             readonly property var c: cell.r.kind === "end" ? cell.r.chapter : null
             readonly property bool won: !!c && c.total > 0 && c.done >= c.total
+            readonly property bool gilt: won && c.things.every(function (x) { return x.done && x.revised >= 2 })
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter; y: 16; width: 70; height: 76; sourceSize: Qt.size(width, height)
-                source: cell.r.kind !== "end" ? "" : Theme.img("step", "trophy", Theme.hex(parent.won ? "#e8bc45" : Theme.s3)) + "/" + Theme.hex(parent.won ? "#80590a" : Qt.darker(Theme.s3, 1.45)) + (parent.won ? "/gold3" : "")
-                Gl { x: (parent.width - width) / 2; y: parent.height * 0.44 - height / 2; size: 28; name: "trophy"; color: parent.parent.won ? "#3d2800" : Theme.text3 }
+                source: cell.r.kind !== "end" ? "" : Theme.img("step", "trophy", Theme.hex(parent.gilt ? "#e8bc45" : parent.won ? Reward.done.fill : Theme.s3)) + "/" + Theme.hex(parent.gilt ? "#80590a" : Qt.darker(parent.won ? Reward.done.fill : Theme.s3, 1.45)) + (parent.gilt ? "/gold" : "")
+                Gl { x: (parent.width - width) / 2; y: parent.height * 0.44 - height / 2; size: 28; name: "trophy"; color: parent.parent.gilt ? "#3d2800" : parent.parent.won ? Reward.done.onFill : Theme.text3 }
             }
             Muted { anchors.horizontalCenter: parent.horizontalCenter; y: 98; size: 12; text: !parent.c ? "" : parent.won ? "Chapter complete" : (parent.c.total - parent.c.done) + " more to finish this chapter" }
         }

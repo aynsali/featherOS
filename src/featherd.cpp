@@ -52,7 +52,7 @@ static json newState() {
             {"streak", {{"count", 0}, {"last", ""}}}, {"streaks", o}, {"quests", json::array()}, {"requests", json::array()}, {"items", json::array()},
             {"messages", json::array()}, {"events", json::array()}, {"override_until", 0.0}, {"game_until", 0.0}, {"stars", o}, {"run", o},
             {"combo", 0}, {"stats", {{"correct", 0}, {"flawless", 0}, {"daily_wins", 0}}}, {"bosses", o}, {"trials", o}, {"badges", o}, {"battle", nullptr},
-            {"subjects", json::array()}, {"exams", json::array()}, {"results", json::array()}, {"watch", o}, {"taken", o}, {"sitting", nullptr}, {"checks", o}, {"notes_read", o}, {"credit", o}, {"revised", o},
+            {"subjects", json::array()}, {"exams", json::array()}, {"results", json::array()}, {"watch", o}, {"taken", o}, {"sitting", nullptr}, {"checks", o}, {"notes_read", o}, {"credit", o}, {"revised", o}, {"claims", o},
             {"update_by_itself", false}, {"update_child", false}, {"update_ask", true}, {"update_told", ""}, {"update_skipped", ""}, {"update_asked", ""}, {"lock_asked", 0},
             {"game_left", 0.0}, {"game_tags", o}, {"game_stats", o}, {"puzzles_solved", 0}};
 }
@@ -237,7 +237,7 @@ struct Feather : Yawmi {
         s = fresh;
         rebuild();
         log("Parent restored progress from a backup");
-        message("Your parent restored your progress from a backup.", "info");
+        message("Your parent restored your progress from a backup.", "notice");
     }
     void runUpdater(const char *what) {
         if (truth(upd::status(VAR), "busy") || mono() - updateStarted < 10) throw Refused{"The updater is already busy."};
@@ -669,6 +669,76 @@ struct Feather : Yawmi {
         log(S(given) + " unused pass minutes went back");
         message(S(given) + " minutes you did not use went back onto your pass.", "info");
     }
+    // days a streak may not yet count as missed: something done then still waits for the parent's yes
+    std::set<std::string> heldDays(const std::string &app) {
+        std::set<std::string> out;
+        if (s.contains("claims"))
+            for (auto &[key, c] : s["claims"].items())
+                if (c.value("state", "") == "waiting" && (key.rfind("n:", 0) == 0 || key.rfind("read:", 0) == 0) && (app.empty() || c.value("app", "") == app))
+                    out.insert(c.value("day", ""));
+        for (auto &[id, p] : s["checks"].items())
+            if (p.value("state", "") == "waiting" && (app.empty() || appOfCheck(id) == app)) out.insert(p.value("sent", ""));
+        return out;
+    }
+    long daysMissed(json &row, const std::string &app, const std::string &yesterday) {
+        const std::string last = row["last"].get<std::string>();
+        if (!row["count"].get<int>() || last.empty() || last >= yesterday) return 0;
+        const auto held = heldDays(app);
+        long missed = 0;
+        for (long d = prayer::dayNumber(last) + 1; d <= prayer::dayNumber(yesterday); ++d) {
+            const std::string date = dateOf(d);
+            missed += !held.count(date) && !(row.contains("days") && has(row["days"], date));
+        }
+        return missed;
+    }
+    void streakCheck() override {
+        json &streak = s["streak"];
+        const std::string yesterday = dayString(1);
+        bool shielded = false;
+        const std::string missedFrom = streak["last"].get<std::string>();
+        if (const long missed = daysMissed(streak, "", yesterday)) {
+            // one shield covers one missed day; without enough of them the streak ends and they are kept
+            if (num(s["owned"], "shield") >= missed) {
+                s["owned"]["shield"] = num(s["owned"], "shield") - (int)missed;
+                streak["last"] = yesterday;
+                shielded = true;
+                log(missed == 1 ? "A streak shield kept the streak" : S((int)missed) + " streak shields kept the streak");
+            } else
+                streak["count"] = 0;
+        }
+        // an app's own streak ends the same way; a shield also saves those that were still going that day
+        for (auto &[app, own] : s["streaks"].items()) {
+            if (!daysMissed(own, app, yesterday)) continue;
+            if (shielded && own["last"].get<std::string>() >= missedFrom) own["last"] = yesterday;
+            else own["count"] = 0;
+        }
+        dirty = true;
+    }
+    // A day that was held open and then sent back, with later days already counted past it: a shield covers it,
+    // or the streak starts again after it.
+    void streakGap(const std::string &day, const std::string &app) override {
+        auto cut = [&](json &row, const std::string &who) {
+            if (!row.is_object() || !row["count"].get<int>() || day >= row["last"].get<std::string>() || !row.contains("days")) return false;
+            const json &days = row["days"];
+            if (days.empty() || has(days, day) || days[0].get<std::string>() > day || heldDays(who).count(day)) return false;
+            int after = 0;
+            for (auto &d : days) after += d.get<std::string>() > day;
+            return after < row["count"].get<int>();
+        };
+        auto after = [&](json &row) {
+            int n = 0;
+            for (auto &d : row["days"]) n += d.get<std::string>() > day;
+            return n;
+        };
+        const bool whole = cut(s["streak"], "");
+        const bool shield = whole && num(s["owned"], "shield") > 0;
+        if (shield) {
+            s["owned"]["shield"] = num(s["owned"], "shield") - 1;
+            log("A streak shield kept the streak");
+        } else if (whole) s["streak"]["count"] = after(s["streak"]);
+        if (s["streaks"].contains(app) && cut(s["streaks"][app], app) && !shield) s["streaks"][app]["count"] = after(s["streaks"][app]);
+        dirty = true;
+    }
     void rollDay() {
         json &t = today();
         if (t["date"].is_string() && dayString() <= t["date"].get<std::string>()) return;
@@ -682,28 +752,7 @@ struct Feather : Yawmi {
         while (s["days"].size() > 14) s["days"].erase(s["days"].begin());  // keys are dates, oldest first
         s["today"] = newDay();
         s["ready_day"] = dayString();
-        json &streak = s["streak"];
-        std::string yesterday = dayString(1);
-        bool shielded = false;
-        std::string missedFrom = streak["last"].get<std::string>();
-        if (streak["count"].get<int>() && !missedFrom.empty() && missedFrom < yesterday) {
-            // one shield covers one missed day; without enough of them the streak ends and they are kept
-            const long missed = prayer::dayNumber(yesterday) - prayer::dayNumber(missedFrom);
-            if (num(s["owned"], "shield") >= missed) {
-                s["owned"]["shield"] = num(s["owned"], "shield") - (int)missed;
-                streak["last"] = yesterday;
-                shielded = true;
-                log(missed == 1 ? "A streak shield kept the streak" : S((int)missed) + " streak shields kept the streak");
-            } else
-                streak["count"] = 0;
-        }
-        // an app's own streak ends the same way; a shield also saves those that were still going that day
-        for (auto &[app, own] : s["streaks"].items()) {
-            std::string last = own["last"];
-            if (!own["count"].get<int>() || last >= yesterday) continue;
-            if (shielded && last >= missedFrom) own["last"] = yesterday;
-            else own["count"] = 0;
-        }
+        streakCheck();
         // minutes a goal still owes, as much as the new day can take
         if (const int owed = s.value("screen_owed", 0))
             if (const int got = screenReward(owed)) s["screen_owed"] = owed - got;
@@ -726,6 +775,17 @@ struct Feather : Yawmi {
     }
 
     // ---------- views ----------
+    // in study mode only the parent's word, prayers, study mode itself and rewards reach the child; the rest waits
+    static bool shownInStudy(const json &m) {
+        const std::string k = m.value("kind", "");
+        return k == "parent" || k == "notice" || k == "prayer" || k == "study" || k == "reward";
+    }
+    json studyMessages() const {
+        json out = json::array();
+        for (auto &m : s["messages"])
+            if (shownInStudy(m)) out.push_back(m);
+        return out;
+    }
     json view(bool parent = false) {
         int xp = s["xp"], lv = levelOf(xp), rank = std::min(9, (lv - 1) / 5);
         json list = json::array();
@@ -757,7 +817,7 @@ struct Feather : Yawmi {
                   {"xp_to", xpAt(std::min(MAXLV, lv + 1))}, {"wallet", s["wallet"]}, {"ready", s["ready"]}, {"chests", s["chests"].is_array() ? s["chests"] : json::array()}, {"chest_inside", chestInside()}, {"moments", s["moments"].is_array() ? s["moments"] : json::array()}, {"calm", s.value("calm", false)}, {"owned", s["owned"]},
                   {"skin", s["skin"]}, {"accent", s["accent"]}, {"wall", s["wall"]}, {"mode", s["mode"]}, {"play_theme", s["play_theme"]}, {"widgets", s.value("widgets", "card")}, {"streak", s["streak"]["count"]}, {"streak_today", s["streak"]["last"] == t["date"]},
                   {"lessons", list},
-                  {"quests", s["quests"]}, {"requests", requests}, {"items", items()}, {"messages", s["messages"]}, {"events", events},
+                  {"quests", s["quests"]}, {"requests", requests}, {"items", items()}, {"messages", parent || !studyNow() ? s["messages"] : studyMessages()}, {"events", events},
                   {"settings", s["settings"]}, {"used", (int)t["used"].get<double>()}, {"limit", limitSeconds()}, {"day_max", ceilingSeconds()}, {"maxima", maximaView()}, {"today_xp", t["xp"]},
                   {"today_lessons", t["lessons"]}, {"read", t["read"]}, {"goal_xp", GOAL_XP}, {"apps", t["apps"]}, {"hours", t.value("hours", json::object())}, {"days", s["days"]},
                   {"lock", lockReason()}, {"lock_note", s["lock"]["note"]}, {"parent_online", nowSec() - webSeen < 30},
@@ -774,6 +834,8 @@ struct Feather : Yawmi {
         yawmiView(v, parent);
         v["update"] = updateView(parent);
         v["lock_asked"] = s["lock_asked"];
+        v["claims"] = parent ? claimsWaiting() : json::array();
+        v["reading_waiting"] = claimState("read:" + today()["date"].get<std::string>()) == "waiting";
         v["launches"] = t.value("launches", json::array());
         json shelf = json::array();
         for (auto &a : apps)
@@ -997,6 +1059,10 @@ struct Feather : Yawmi {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             return chapterOpened(str(a, "chapter"));
         }
+        if (op == "chapter_revise" || op == "check_revise") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return op == "chapter_revise" ? chapterRevise(str(a, "id")) : checkRevise(str(a, "id"));
+        }
         if (op == "chapter_studied") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             return chapterStudied(str(a, "chapter"));
@@ -1058,14 +1124,11 @@ struct Feather : Yawmi {
         }
         if (op == "reading_start") { readingAt = nowSec(); return true; }
         if (op == "reading_done") {
+            const std::string key = "read:" + today()["date"].get<std::string>();
             if (today()["read"].get<bool>()) return {{"gained", 0}};
+            if (claimState(key) == "waiting") return {{"waiting", true}, {"gained", 0}};
             if (readingAt == 0 || nowSec() - readingAt < (testMode() ? 1 : 60)) throw Refused{"Take your time. Read for at least a minute."};
-            today()["read"] = true;
-            tally("ilm", "reading", 1, "day");
-            active(std::min(nowSec() - readingAt, 600.0), "ilm");
-            const int xp = studyXp(10);
-            award(xp, "Daily reading", "ilm");
-            return {{"gained", xp}};
+            return claim(key, "Daily reading", "Qur'an", {{"spent", std::min(nowSec() - readingAt, 600.0)}, {"app", "ilm"}});
         }
         if (op == "salah_answer" || op == "salah_qadha") {
             if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
@@ -1184,15 +1247,15 @@ struct Feather : Yawmi {
         if (op == "clear_messages") {   // from the child's own list: one by its id, or all of them
             const std::string id = a.contains("id") ? str(a, "id") : std::string();
             json keep = json::array();
-            if (!id.empty())
-                for (auto &m : s["messages"])
-                    if (m["id"] != id) keep.push_back(m);
+            for (auto &m : s["messages"])
+                if (!id.empty() ? m["id"] != id : studyNow() && !shownInStudy(m)) keep.push_back(m);
             s["messages"] = keep;
             dirty = true;
             return view();
         }
         if (op == "read_messages") {
-            for (auto &m : s["messages"]) m["read"] = true;
+            for (auto &m : s["messages"])
+                if (!studyNow() || shownInStudy(m)) m["read"] = true;   // what is waiting has not been seen
             dirty = true;
             return true;
         }
@@ -1649,7 +1712,7 @@ struct Feather : Yawmi {
             if (n < 5 || n > 240) throw Refused{"Give from 5 to 240 minutes."};
             if (json ask = grantGame((int)n, truth(a, "over"), truth(a, "keep")); !ask.is_null()) return ask;
             log("Parent added " + S((int)n) + " minutes of game time");
-            message("Your parent gave you " + S((int)n) + " minutes of game time.", "info");
+            message("Your parent gave you " + S((int)n) + " minutes of game time.", "notice");
         } else if (op == "game_install") {
             installGame(str(a, "name"));
         } else if (op == "update_options") {
@@ -1667,10 +1730,10 @@ struct Feather : Yawmi {
             s["lock"] = {{"manual", on}, {"note", on ? cut(str(a, "note"), 200) : ""}};
             if (on) s["override_until"] = 0.0;
             log(std::string("Parent ") + (on ? "locked" : "unlocked") + " the computer");
-            if (!on) message("Your parent unlocked the computer.", "info");
+            if (!on) message("Your parent unlocked the computer.", "notice");
         } else if (op == "add_time") {
             int minutes = (int)std::max(5L, std::min(240L, integer(a, "minutes", 15)));
-            if (const int got = grant(minutes, "Parent", truth(a, "over"))) message("Your parent added " + S(got) + " minutes.", "info");
+            if (const int got = grant(minutes, "Parent", truth(a, "over"))) message("Your parent added " + S(got) + " minutes.", "notice");
         } else if (op == "adjust") {   // the parent adds or takes away screen time, game time or coins; it counts at once
             const std::string what = str(a, "what");
             const long amount = std::max(-999L, std::min(999L, integer(a, "amount", 0)));
@@ -1708,7 +1771,7 @@ struct Feather : Yawmi {
             } else
                 throw Refused{"Pick screen time, game time or a coin."};
             if (!(what == "screen" && amount > 0)) log("Parent " + signedWord + unit);   // grant() has its own line
-            if (signedWord != "added 0") message("Your parent " + signedWord + unit + ".", "info");
+            if (signedWord != "added 0") message("Your parent " + signedWord + unit + ".", "notice");
             dirty = true;
         } else if (op == "message") {
             std::string text = cut(trim(str(a, "text")), 300);
@@ -1775,7 +1838,7 @@ struct Feather : Yawmi {
             }
             if (next["day_max"] != asked) outcome = "Most in a day is now " + hoursWords(next["day_max"]) + ", to match the normal limit";
             log("Parent changed the rules");
-            message("Your parent changed the rules. Open Parent to see them.", "info");
+            message("Your parent changed the rules. Open Parent to see them.", "notice");
         } else if (op == "request") {
             json *found = nullptr;
             for (auto &r : s["requests"])
@@ -1802,7 +1865,7 @@ struct Feather : Yawmi {
                 }
             }
             log(std::string("Parent ") + (ok ? "approved" : "declined") + ": " + title);
-            message(std::string(ok ? "Approved" : "Not this time, coins returned") + ": " + title, "info");
+            message(std::string(ok ? "Approved" : "Not this time, coins returned") + ": " + title, "notice");
         } else if (op == "give") {
             std::string coin = str(a, "coin");
             long n = integer(a, "n", 0);
@@ -1810,14 +1873,14 @@ struct Feather : Yawmi {
             s["wallet"][coin] = s["wallet"][coin].get<int>() + (int)n;
             std::string name = coin == "g" ? "gold" : coin == "s" ? "silver" : "bronze";
             log("Parent gave " + S((int)n) + " " + name + " coins");
-            message("Your parent gave you " + S((int)n) + " " + name + " coins.", "info");
+            message("Your parent gave you " + S((int)n) + " " + name + " coins.", "notice");
         } else if (op == "quest_add") {
             std::string title = cut(trim(str(a, "title")), 80);
             if (title.empty()) throw Refused{"Give the quest a name."};
             prepend(s["quests"], {{"id", randomHex(4)}, {"title", title}, {"detail", cut(str(a, "detail"), 300)},
                                   {"xp", (int)std::max(5L, std::min(100L, integer(a, "xp", 20)))}, {"status", "open"}}, 40);
             log("Parent added a quest: " + title);
-            message("New quest from your parent: " + title, "info");
+            message("New quest from your parent: " + title, "notice");
         } else if (op == "quest_review" || op == "quest_delete") {
             size_t i = 0;
             while (i < s["quests"].size() && s["quests"][i]["id"] != str(a, "id")) ++i;
@@ -1831,10 +1894,10 @@ struct Feather : Yawmi {
             else if (truth(a, "approve")) {
                 s["quests"][i]["status"] = "done";
                 award(s["quests"][i]["xp"], "Quest: " + title);
-                message("Quest approved: " + title, "info");
+                message("Quest approved: " + title, "notice");
             } else {
                 s["quests"][i]["status"] = "open";
-                message("Have another go: " + title, "info");
+                message("Have another go: " + title, "notice");
             }
         } else if (op == "item_add") {
             std::string title = cut(trim(str(a, "title")), 50), coin = str(a, "coin");
@@ -2315,9 +2378,19 @@ struct Feather : Yawmi {
                 award(q["xp"], "Quest: " + q["title"].get<std::string>());
                 ++n;
             }
+        for (auto &w : claimsWaiting()) claimReview(w["id"], true), ++n;
+        std::vector<std::string> books;
+        for (auto &[id, m] : s["studied"].items())
+            if (m.value("state", "") == "waiting") books.push_back(id);
+        for (auto &id : books) {
+            try {
+                if (parentAcademic("studied_review", {{"chapter", id}, {"approve", true}})) ++n;
+            } catch (const Refused &) {
+            }   // its chapter has been removed since
+        }
         if (!n) throw Refused{"Nothing is waiting for you."};
         outcome = "Approved " + S(n) + (n == 1 ? " thing" : " things");
-        message("Your parent approved " + S(n) + (n == 1 ? " thing" : " things") + " you did.", "info");
+        message("Your parent approved " + S(n) + (n == 1 ? " thing" : " things") + " you did.", "notice");
         log("Parent approved everything that was waiting: " + S(n));
     }
     // why screen time cannot be added just now; empty when it can
@@ -2687,13 +2760,13 @@ struct Feather : Yawmi {
         if (soon > 0 && soon <= 90 && m - studyWarned > 300) {
             studyWarned = m;
             warn("Study mode starts soon", "Save your work. Games and other apps will close.");
-            message("Study mode starts in a minute or two. Save your work.", "info");
+            message("Study mode starts in a minute or two. Save your work.", "study");
         }
         if (on && game && (!appAllowed("games") || !appAllowed(game->id))) endGame(procs, "Study mode is on, so the game was closed.", m);
         if (on != studyWas) {
             studyWas = on;
             log(on ? "Study mode started" : "Study mode ended");
-            message(on ? "Study mode is on. Only your study apps open." : "Study mode is over.", "info");
+            message(on ? "Study mode is on. Only your study apps open." : "Study mode is over.", "study");
             dirty = true;
         }
         const std::string lock = lockReason();

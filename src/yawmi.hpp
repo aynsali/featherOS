@@ -112,7 +112,7 @@ struct Yawmi : Salah {
             items.push_back(it);
         }
         if (parent && !old) {
-            message("Your parent added \"" + it["title"].get<std::string>() + "\" to your day.", "info");
+            message("Your parent added \"" + it["title"].get<std::string>() + "\" to your day.", "notice");
             log("Parent added to My day: " + it["title"].get<std::string>());
         }
         dirty = true;
@@ -209,13 +209,13 @@ struct Yawmi : Salah {
             r["state"] = "back";
             for (auto &x : r["steps"]) x = false;
             if (json *it = item(id); it && (*it)["kind"] == "task" && it->value("repeat", "").empty()) (*it)["done_on"] = "";
-            message("Your parent sent back: " + title, "info");
+            message("Your parent sent back: " + title, "notice");
             log("Parent sent back: " + title);
             return;
         }
         r["state"] = "approved";
         log("Parent approved: " + title);
-        if (!quiet) message("Your parent approved: " + title, "info");
+        if (!quiet) message("Your parent approved: " + title, "notice");
         const bool parents = r.value("by", "") == "parent";
         int mine = 0;
         for (auto &[other, x] : done[date].items()) mine += x.value("paid", false) && x.value("by", "") != "parent";

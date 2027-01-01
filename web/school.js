@@ -23,6 +23,9 @@ async function fetchFile(op, args) { try { const f = await api(op, args); downlo
 /* ---------- the Academic list ---------- */
 const bookRows = () => studiedWaiting().map(w => '<div class="pad">' + esc(w.c.title) + '<small class="muted" style="display:block">' + esc(w.s.title) + ' · says they studied it from the book</small>' +
   '<div class="chips"><button data-bno="' + w.c.id + '">Study it again</button><button data-bok="' + w.c.id + '">Approve</button></div></div>').join("");
+/* things the child only clicked: a note read, a reading, a revision */
+const claimRows = () => (S.claims || []).map(c => cell({icon:"checklist", colour:"#34c759", cls:"stack", title:esc(c.title), sub:esc(c.sub) + " · says it is done",
+  right:'<span class="acts"><button type="button" class="pillbtn" data-clno="' + esc(c.id) + '">Send back</button><button type="button" class="pillbtn main" data-clok="' + esc(c.id) + '">Approve</button></span>'})).join("");
 const markRows = () => toMark().map(r => cell({icon:"pen", colour:"#ff9500", title:esc(r.title), sub:count(r.pending, "written answer") + " to mark", attr:'data-mark="' + r.id + '"', chev:true})).join("");
 const uploadCard = () => group('<label class="cell ic tint">' + tile("send", "#0a84ff") + '<span class="grow">Add from files<small>Tutorials and tests written as text, with their videos and audio, or all in one .zip</small></span>' +
   '<input type="file" multiple accept=".md,.txt,.zip,video/*,audio/*" class="hidden" data-files></label>');
@@ -31,7 +34,7 @@ const ownSubjects = appSubjects;
 appSubjects = function () {
   const school = appNow === "academic" ? builtins() : [];
   if (!school.length) return uploadCard() + ownSubjects();
-  const rules = (S.learn.academic.rules || {approval:false, per_day:3});
+  const rules = (S.learn.academic.rules || {per_day:3});
   const rows = school.map(x => { const i = subjectInfo(x.id) || {chapters:[], complete:0}; const n = x.chapters.reduce((t, c) => t + c.topics.length, 0);
     return cell({title:esc(x.title) + share(i.complete, i.chapters.length), sub:i.complete + " of " + i.chapters.length + " chapters · " + count(n, "tutorial"), attr:'data-school="' + x.id + '"', chev:true}); }).join("");
   const mineOnly = S.subjects.some(x => x.kind === "academic" && !x.builtin);
@@ -40,8 +43,7 @@ appSubjects = function () {
   const own = mineOnly ? head("Your own curriculums") + ownSubjects() : "";
   S.subjects = all;
   return uploadCard() + head("Class 9-10 Science") + group(rows) +
-    head("Studied from the book") + group(cell({title:"Ask me first", sub:"A chapter with no tutorial counts only after you approve it", value:rules.approval ? "On" : "Off", attr:'data-approval="' + (rules.approval ? "0" : "1") + '"'}) +
-      cell({title:"Most chapters in a day", value:rules.per_day, attr:"data-perday", chev:true})) +
+    head("Studied from the book") + group(cell({title:"Most chapters in a day", sub:"A chapter with no tutorial counts only after you approve it", value:rules.per_day, attr:"data-perday", chev:true})) +
     group(cell({title:"Load the curriculum again", sub:"Brings back removed subjects. Nothing is lost.", attr:"data-reload", cls:"tint"})) + own;
 };
 
@@ -295,16 +297,17 @@ wireStudyPage = function (el) {
   oldWire(el);
   on(el, "[data-files]", i => { if (i.files.length) addFiles([...i.files]); i.value = ""; }, "change");
   on(el, "[data-school]", b => schoolSheet(b.dataset.school));
-  on(el, "[data-approval]", b => act("academic_save", {approval:b.dataset.approval === "1"}, "Saved"));
   on(el, "[data-perday]", () => picker("Most chapters marked in a day", [0, 1, 2, 3, 5, 8, 10, 20].map(n => [n, String(n)]), S.learn.academic.rules.per_day, n => act("academic_save", {per_day:n}, "Saved")));
   on(el, "[data-reload]", () => act("curriculum_add", {}, "Loaded"));
   on(el, "[data-answer]", b => answerSheet(b.dataset.answer));
   on(el, "[data-all]", b => fetchFile("answers_file", {files:ANSWERS.filter(a => mine().some(x => x.title === a.subject)).map(a => a.file), full:b.dataset.all === "1"}));
 };
 const offlineWaiting = waitingRows;
-waitingRows = () => offlineWaiting() + bookRows() + markRows();
+waitingRows = () => offlineWaiting() + bookRows() + claimRows() + markRows();
 document.addEventListener("click", e => {
   const yes = e.target.closest("[data-bok]"), no = e.target.closest("[data-bno]"), mark = e.target.closest("[data-mark]");
+  const ok = e.target.closest("[data-clok]"), back = e.target.closest("[data-clno]");
+  if (ok || back) act("claim_review", {id:(ok || back).dataset[ok ? "clok" : "clno"], approve:!!ok}, ok ? "Approved" : "Sent back");
   if (yes) act("studied_review", {chapter:yes.dataset.bok, approve:true}, "Approved");
   if (no) act("studied_review", {chapter:no.dataset.bno, approve:false}, "Sent back");
   if (mark) markSheet(mark.dataset.mark);
