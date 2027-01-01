@@ -15,13 +15,13 @@ ColumnLayout {
         if (n === "learn" || n === "academic" || n === "ilm" || n === "build" || n === "class" || n === "qur'an" || n === "english" || n === "arabic" || n === "typing") return 0
         if (n === "puzzles") return 2
         if (n === "code" || n === "notes" || n.indexOf("term") >= 0) return 1
-        if (n === "arena" || n === "rewards" || n === "music" || (S.settings.games || []).indexOf(n) >= 0) return 2
+        if (n === "arena" || n === "rewards" || n === "audio" || (S.settings.games || []).indexOf(n) >= 0) return 2
         if (n === "browser" || n === "feather-browser") return 3
         return 4
     }
     function icon(name) {
         var known = {"academic": "academic", "ilm": "ilm", "build": "build", "learn": "learn", "class": "learn", "qur'an": "quran", "arena": "arena", "rewards": "rewards", "code": "code", "notes": "notes", "browser": "browser",
-                     "parent": "parent", "settings": "settings", "files": "files", "terminal": "terminal", "music": "music", "screen time": "screentime",
+                     "parent": "parent", "settings": "settings", "files": "files", "terminal": "terminal", "audio": "audio", "screen time": "screentime",
                      "english": "english", "arabic": "arabic", "typing": "typing", "puzzles": "puzzles"}
         var n = name.toLowerCase()
         return known[n] || (n.indexOf("term") >= 0 ? "terminal" : "program")
@@ -67,7 +67,7 @@ ColumnLayout {
     // ---------- study ----------
     readonly property var studyRows: ["academic", "deeni", "extra"].map(function (kind) {
         var l = (S.lessons || []).filter(function (x) { return x.kind === kind }), v = l.filter(function (x) { return !!x.video })
-        var got = (S.scores || []).filter(function (x) { return x.kind === kind })
+        var got = (S.scores || []).filter(function (x) { return x.kind === kind && !x.pending })
         return {kind: kind, topics: l.length, done: l.filter(function (x) { return x.done }).length,
                 classes: v.length, watched: v.filter(function (x) { return x.class_done }).length,
                 spent: v.reduce(function (a, x) { return a + (x.class_spent || 0) }, 0),
@@ -268,7 +268,7 @@ ColumnLayout {
                             width: study.width; enabled: false; last: index === Math.min(6, S.scores.length) - 1
                             icon: "target"; tile: "#ff2d70"; title: modelData.title
                             sub: modelData.subject + " · took " + Theme.span(modelData.seconds) + " · " + Theme.date(modelData.at, "d MMM")
-                            value: modelData.score + " of " + modelData.total
+                            value: modelData.pending ? "To be marked" : modelData.score + " of " + modelData.total
                         }
                     }
                 }

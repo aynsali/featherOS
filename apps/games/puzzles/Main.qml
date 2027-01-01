@@ -118,11 +118,12 @@ Item {
         anchors.fill: parent
         readonly property var kind: page.kinds.filter(function (k) { return k.id === page.open })[0] || page.kinds[0]
         Rectangle {
-            x: 16; y: 14; width: 84; height: 36; radius: 18; color: page.card2
-            Text { anchors.centerIn: parent; text: "Back"; color: page.ink; font.pixelSize: 14 }
+            x: 16; y: 14; width: 40; height: 40; radius: 14; color: page.card2
+            Accessible.role: Accessible.Button; Accessible.name: "Back to today's puzzles"
+            Image { anchors.centerIn: parent; width: 20; height: 20; sourceSize: Qt.size(20, 20); source: "image://art/gl/back/" + ("" + page.ink).slice(-6) }
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.open = "" }
         }
-        Text { x: 116; y: 21; text: play.kind.title; color: page.ink; font.pixelSize: 19; font.weight: Font.DemiBold }
+        Text { x: 68; y: 21; text: play.kind.title; color: page.ink; font.pixelSize: 19; font.weight: Font.DemiBold }
         Text { anchors.right: parent.right; anchors.rightMargin: 18; y: 23; color: page.dim; font.pixelSize: 15
             text: Math.floor(page.seconds / 60) + ":" + ("0" + page.seconds % 60).slice(-2) }
         Text {

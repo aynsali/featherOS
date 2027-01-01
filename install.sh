@@ -61,11 +61,12 @@ PACKAGES=(python3 libqt6core6t64 libqt6gui6 libqt6qml6 libqt6quick6 libqt6svg6 l
           qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-layouts qml6-module-qtquick-shapes
           qml6-module-qtqml-workerscript libssl3t64 libxcb1 libgtk-3-0t64 libwebkit2gtk-4.1-0 libgl1-mesa-dri libegl1
           adwaita-icon-theme mpv mupdf fonts-beng openbox picom wmctrl xdotool x11-utils x11-xserver-utils dbus-x11 xterm curl
-          ca-certificates adduser procps e2fsprogs openssh-client dbus-bin)
-if [ "$BUILD" = 1 ]; then
-    PACKAGES+=(g++ cmake make pkg-config qt6-base-dev qt6-declarative-dev qt6-svg-dev nlohmann-json3-dev libssl-dev
-               libxcb1-dev libgtk-3-dev libwebkit2gtk-4.1-dev)
-fi
+          ca-certificates adduser procps e2fsprogs openssh-client dbus-bin
+          bubblewrap git bc)
+# the compiler and Qt's headers: later updates are compiled on this computer. The child's account cannot run them.
+BUILD_PACKAGES=(g++ cmake make pkg-config qt6-base-dev qt6-declarative-dev qt6-svg-dev nlohmann-json3-dev libssl-dev
+                libxcb1-dev libgtk-3-dev libwebkit2gtk-4.1-dev)
+[ "$BUILD" = 0 ] || PACKAGES+=("${BUILD_PACKAGES[@]}")
 
 say "Checking what would be installed"
 # antiX tells apt never to install anything with "systemd" in its name. The web engine that draws Feather needs
@@ -167,6 +168,13 @@ network_warning() {
 
 if [ "$CHECK" = 1 ]; then
     network_ok || network_warning
+    if PLAN=$(LC_ALL=C apt-get install -s --no-remove --no-install-recommends "${BUILD_PACKAGES[@]}" 2>&1) &&
+       ! grep -qE '^(Remv |Inst (systemd|systemd-sysv|libpam-systemd|systemd-shim|elogind|libpam-elogind|dbus-user-session) )' <<<"$PLAN"; then
+        echo "The compiler for later updates can be installed."
+    else
+        tail -n 8 <<<"$PLAN"
+        echo "WARNING: the compiler for later updates cannot be installed here. Keep the lines above."
+    fi
     echo "$(cat /etc/antix-version 2>/dev/null || echo "Debian $(cat /etc/debian_version)"), init system: $INIT"
     echo
     echo "The checks passed. Feather was not installed. (Only apt's package list was refreshed.)"
@@ -180,6 +188,26 @@ fi
 
 say "Installing the packages Feather needs"
 apt-get install -y --no-remove --no-install-recommends "${PACKAGES[@]}"
+
+say "Installing the compiler, for later updates"
+# on its own step: if antiX cannot take these, Feather still installs, and only compiling is missing
+CAN_BUILD=0
+if PLAN=$(LC_ALL=C apt-get install -s --no-remove --no-install-recommends "${BUILD_PACKAGES[@]}" 2>&1) &&
+   ! grep -qE '^(Remv |Inst (systemd|systemd-sysv|libpam-systemd|systemd-shim|elogind|libpam-elogind|dbus-user-session) )' <<<"$PLAN" &&
+   apt-get install -y --no-remove --no-install-recommends "${BUILD_PACKAGES[@]}"; then
+    CAN_BUILD=1
+else
+    tail -n 8 <<<"$PLAN"
+    echo "WARNING: the compiler could not be installed. Updates work only with ready-made programs (tools/build-debian.sh)."
+    echo "Keep the lines above."
+fi
+
+# ffmpeg records the screen. It too is on its own step: without it, only recording is missing.
+if ! { PLAN=$(LC_ALL=C apt-get install -s --no-remove --no-install-recommends ffmpeg 2>&1) &&
+       ! grep -qE '^(Remv |Inst (systemd|systemd-sysv|libpam-systemd|systemd-shim|elogind|libpam-elogind|dbus-user-session) )' <<<"$PLAN" &&
+       apt-get install -y --no-remove --no-install-recommends ffmpeg; }; then
+    echo "WARNING: ffmpeg could not be installed, so screen recording is off. Keep this line."
+fi
 
 BIN="$SRC/bin"
 if [ "$BUILD" = 1 ]; then
@@ -229,18 +257,22 @@ if command -v visudo >/dev/null && [ -d /etc/sudoers.d ]; then
     done
 fi
 id feather-web >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin feather-web
+# updates are compiled as this account, which can do nothing else
+id feather-build >/dev/null 2>&1 || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin feather-build
 say "Copying Feather to /usr/share/feather"
 rm -rf /usr/share/feather.new
 mkdir -p /usr/share/feather.new
 cp -r "$SRC/bin" "$SRC/qml" "$SRC/data" "$SRC/ui" "$SRC/web" "$SRC/config" "$SRC/tools" "$SRC/apps" "$SRC/VERSION" /usr/share/feather.new/
 chown -R root:root /usr/share/feather.new
 chmod -R u=rwX,go=rX /usr/share/feather.new
+chmod 600 /usr/share/feather.new/data/paths/*/lessons.json   # they hold the answers: only the service reads them
 rm -rf /usr/share/feather
 mv /usr/share/feather.new /usr/share/feather
 install -m 755 "$SRC/config/feather-session" "$SRC/bin/feather-ctl" "$SRC/config/feather-login" /usr/local/bin/
 install -D -m 644 "$SRC/config/98feather-session" /etc/X11/Xsession.d/98feather-session
 install -D -m 755 "$SRC/tools/feather-update" /usr/local/sbin/feather-update
 install -d -m 755 /etc/feather
+/usr/local/sbin/feather-update lock-compiler || echo "WARNING: the compiler could not be closed to the child's account. Keep this line."
 say "Installing the learning apps and games (each is its own package)"
 DEBS=$(mktemp -d)
 bash /usr/share/feather/apps/build.sh "$DEBS" || die "the app packages could not be built. Keep the lines above."
@@ -464,3 +496,4 @@ Next:
      The address is printed by:            tailscale ip -4
   5. Optional, for updates from GitHub:    sudo feather-update setup
 EOF
+[ "$CAN_BUILD" = 1 ] || echo "Remember: the compiler was not installed (see the warning above)."

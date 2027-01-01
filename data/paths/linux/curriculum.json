@@ -1,0 +1,716 @@
+{
+ "schema": 1,
+ "id": "linux",
+ "title": "Linux",
+ "about": "From the first command to scripts, Git and real terminal tools.",
+ "module_count": 11,
+ "chapter_count": 33,
+ "lesson_count": 77,
+ "card_count": 588,
+ "modules": [
+  {
+   "id": "lx-start",
+   "title": "Meet Linux",
+   "about": "What a computer does, what Linux is, and your first commands.",
+   "order": 1,
+   "chapters": [
+    {
+     "id": "lx-start.computers-and-linux",
+     "title": "Computers and Linux",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.computer",
+       "title": "Inside the computer",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.linux",
+       "title": "What is Linux?",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-start.first-commands",
+     "title": "First commands",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.command",
+       "title": "Talking in commands",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx1",
+       "title": "Where am I?",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx2",
+       "title": "Moving around",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.paths",
+       "title": "Addresses of files",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.ls",
+       "title": "Seeing more with ls",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.help",
+       "title": "Getting help",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-start.test-meet-linux",
+     "title": "Test: Meet Linux",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.start",
+       "title": "Test: Meet Linux",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-files",
+   "title": "Files and folders",
+   "about": "Make, copy, move, find and delete, without losing anything.",
+   "order": 2,
+   "chapters": [
+    {
+     "id": "lx-files.making-and-moving",
+     "title": "Making and moving",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx3",
+       "title": "Making things",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.copymove",
+       "title": "Whole folders",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx4",
+       "title": "Careful with rm",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-files.finding-your-way",
+     "title": "Finding your way",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.wildcards",
+       "title": "Many files at once",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.names",
+       "title": "Awkward names",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.tree",
+       "title": "The big tree",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.find",
+       "title": "Finding files",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-files.test-files-and-folders",
+     "title": "Test: Files and folders",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.files",
+       "title": "Test: Files and folders",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-text",
+   "title": "Reading and searching text",
+   "about": "Read files of any size and find the one line that matters.",
+   "order": 3,
+   "chapters": [
+    {
+     "id": "lx-text.reading",
+     "title": "Reading",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.read",
+       "title": "Looking into files",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.wc",
+       "title": "Counting and comparing",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.edit",
+       "title": "Writing text",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-text.searching",
+     "title": "Searching",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.grep",
+       "title": "grep, the finder",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.regex",
+       "title": "Patterns",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-text.test-reading-and-searching",
+     "title": "Test: Reading and searching",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.text",
+       "title": "Test: Reading and searching text",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-pipes",
+   "title": "Pipes and small tools",
+   "about": "Join small commands into powerful ones.",
+   "order": 4,
+   "chapters": [
+    {
+     "id": "lx-pipes.joining-commands",
+     "title": "Joining commands",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.redirect",
+       "title": "In and out",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.pipes",
+       "title": "The pipe",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.sort",
+       "title": "Sorting and counting",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-pipes.changing-text",
+     "title": "Changing text",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.cut",
+       "title": "Columns and letters",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.sed",
+       "title": "sed, the replacer",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.awk",
+       "title": "awk, the calculator",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.xargs",
+       "title": "From list to action",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-pipes.test-pipes-and-small-tools",
+     "title": "Test: Pipes and small tools",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.pipes",
+       "title": "Test: Pipes and small tools",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-users",
+   "title": "Users and permissions",
+   "about": "Who may read, change and run what, and why that keeps everyone safe.",
+   "order": 5,
+   "chapters": [
+    {
+     "id": "lx-users.who-is-who",
+     "title": "Who is who",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.users",
+       "title": "Users and groups",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.admin",
+       "title": "What administrators do",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-users.permissions",
+     "title": "Permissions",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.perms",
+       "title": "Read, write, run",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.chmod",
+       "title": "Changing permissions",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.octal",
+       "title": "Permissions as numbers",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-users.test-users-and-permissions",
+     "title": "Test: Users and permissions",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.users",
+       "title": "Test: Users and permissions",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-processes",
+   "title": "Processes and the system",
+   "about": "See what is running, how commands report success, and how full the computer is.",
+   "order": 6,
+   "chapters": [
+    {
+     "id": "lx-processes.running-programs",
+     "title": "Running programs",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.process",
+       "title": "What is running?",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.jobs",
+       "title": "Front and back",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.exit",
+       "title": "Did it work?",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-processes.the-health-of-a-computer",
+     "title": "The health of a computer",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.resources",
+       "title": "Space, memory, time",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.logs",
+       "title": "Logs: the diary of a computer",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-processes.test-processes-and-the-system",
+     "title": "Test: Processes and the system",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.processes",
+       "title": "Test: Processes and the system",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-software",
+   "title": "Software and archives",
+   "about": "Where programs come from, whom to trust, and how to pack files.",
+   "order": 7,
+   "chapters": [
+    {
+     "id": "lx-software.installing-software",
+     "title": "Installing software",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.packages",
+       "title": "Packages",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.trust",
+       "title": "Updates and trust",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-software.packing-files",
+     "title": "Packing files",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.tar",
+       "title": "Archives",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.gzip",
+       "title": "How compression works",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-software.test-software-and-archives",
+     "title": "Test: Software and archives",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.software",
+       "title": "Test: Software and archives",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-network",
+   "title": "Networks",
+   "about": "How computers find each other, what happens when you open a web page, and how to stay safe.",
+   "order": 8,
+   "chapters": [
+    {
+     "id": "lx-network.how-the-internet-works",
+     "title": "How the internet works",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.addresses",
+       "title": "Addresses and packets",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.dns",
+       "title": "Names and ports",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.web",
+       "title": "Opening a web page",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-network.working-with-a-server-log",
+     "title": "Working with a server log",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.weblog",
+       "title": "Reading a web log",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.netsafety",
+       "title": "Safe on the network",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-network.test-networks",
+     "title": "Test: Networks",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.network",
+       "title": "Test: Networks",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-scripts",
+   "title": "Shell scripts",
+   "about": "Save commands in a file and let the computer do the boring work.",
+   "order": 9,
+   "chapters": [
+    {
+     "id": "lx-scripts.first-scripts",
+     "title": "First scripts",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.variables",
+       "title": "Variables in the shell",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.script",
+       "title": "Your first script",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.args",
+       "title": "Giving a script something to work on",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-scripts.choices-and-loops",
+     "title": "Choices and loops",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.if",
+       "title": "If in the shell",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.for",
+       "title": "For every file",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.while",
+       "title": "While and reading lines",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-scripts.good-scripts",
+     "title": "Good scripts",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.functions",
+       "title": "Functions and case",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.safe",
+       "title": "Scripts that do no harm",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-scripts.test-shell-scripts",
+     "title": "Test: Shell scripts",
+     "order": 4,
+     "lessons": [
+      {
+       "id": "lx.test.scripts",
+       "title": "Test: Shell scripts",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-git",
+   "title": "Git",
+   "about": "Keep every version of your work, try ideas safely and build things with others.",
+   "order": 10,
+   "chapters": [
+    {
+     "id": "lx-git.keeping-history",
+     "title": "Keeping history",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.git.start",
+       "title": "Snapshots of your work",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.git.status",
+       "title": "What has changed?",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.git.undo",
+       "title": "Going back",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-git.branches",
+     "title": "Branches",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.git.branch",
+       "title": "Trying ideas on a branch",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.git.conflict",
+       "title": "When two changes meet",
+       "kind": "lesson"
+      },
+      {
+       "id": "lx.git.remote",
+       "title": "Working with others",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "lx-git.test-git",
+     "title": "Test: Git",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "lx.test.git",
+       "title": "Test: Git",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lx-projects",
+   "title": "Projects",
+   "about": "Solve real jobs from start to finish with everything you know.",
+   "order": 11,
+   "chapters": [
+    {
+     "id": "lx-projects.terminal-projects",
+     "title": "Terminal projects",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "lx.project.treasure",
+       "title": "Treasure hunt",
+       "kind": "project"
+      },
+      {
+       "id": "lx.project.tidy",
+       "title": "Tidy a messy folder",
+       "kind": "project"
+      },
+      {
+       "id": "lx.project.backup",
+       "title": "A backup you can trust",
+       "kind": "project"
+      },
+      {
+       "id": "lx.project.logs",
+       "title": "Log detective",
+       "kind": "project"
+      },
+      {
+       "id": "lx.project.quiz",
+       "title": "Quiz in the terminal",
+       "kind": "project"
+      },
+      {
+       "id": "lx.project.site",
+       "title": "Build a website from a folder",
+       "kind": "project"
+      }
+     ]
+    },
+    {
+     "id": "lx-projects.final-test",
+     "title": "Final test",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "lx.final",
+       "title": "Linux final test",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

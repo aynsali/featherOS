@@ -31,7 +31,7 @@ function studyPage() {
   const top = seg("ssub", [["subjects","Curriculum"],["exams","Exams"]], sub.study);
   if (sub.study === "exams") return top + examsPage();
   if (!S.subjects.length) return top + group(cell({title:"New subject", attr:"data-subject", cls:"tint"})) + foot("Make a subject, add chapters to it, then topics with questions or a video class.");
-  return top + S.subjects.map(x => head(esc(x.title), '<span class="tile" style="background:' + KIND_TILE[x.kind][1] + '" title="' + kindName(x.kind) + '">' + icon(KIND_TILE[x.kind][0]) + '</span><button class="pillbtn" data-subject-more="' + x.id + '" aria-label="More for ' + esc(x.title) + '">Edit</button>') +
+  return top + S.subjects.map(x => head(esc(x.title), mark({academic:"academic", deeni:"ilm", extra:"build"}[x.kind], "small") + '<button class="pillbtn" data-subject-more="' + x.id + '" aria-label="More for ' + esc(x.title) + '">Edit</button>') +
     '<div class="muted" style="margin:-4px 4px 2px">' + kindName(x.kind) + '</div>' +
     x.chapters.map(c => label(esc(c.title)) + group(c.topics.map((t, i) => cell({title:(i + 1) + ". " + esc(t.title),
         sub:[count(t.cards.length, "card"), classLine(t), S.lessons.some(l => l.id === t.id && l.done) ? "finished" : ""].filter(Boolean).join(" · "), attr:'data-topic="' + t.id + '"', chev:true})).join("") +

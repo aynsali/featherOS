@@ -1,4 +1,4 @@
-// The shelf: launcher and desks on the left, apps in the middle, the date and status on the right.
+// The shelf: the launcher on the left, apps in the middle, the date and status on the right.
 import QtQuick
 import "."
 
@@ -6,13 +6,13 @@ Rectangle {
     id: shelf
     color: Theme.frame
     readonly property var pinned: ["browser", "files", "academic", "ilm", "build", "english", "arabic", "typing", "rewards", "games", "puzzles", "settings"]
-        .filter(function (id) { return !!Theme.apps[id] })
+        .filter(function (id) { return !!Theme.apps[id] && Theme.allowed(id) })
     readonly property var apps: pinned.concat((M.running || []).filter(function (id) { return shelf.pinned.indexOf(id) < 0 }))
     readonly property int unread: (S.messages || []).filter(function (m) { return !m.read }).length
     readonly property int remaining: S.limit - S.used
 
     // a press passed on by an open panel, which was holding the pointer
-    function pressAt(x, y) {
+    function pressAt(x, y, right) {
         function find(item) {
             for (var i = item.children.length - 1; i >= 0; i--) {
                 var c = item.children[i]
@@ -25,7 +25,8 @@ Rectangle {
             return null
         }
         var t = find(shelf)
-        if (t) t.clicked()
+        if (t && right && t.menu) t.menu()
+        else if (t && !right) t.clicked()
     }
 
     component Pill: Tap {
@@ -54,29 +55,6 @@ Rectangle {
             onClicked: sh.panel("launcher")
             Gl { size: 20; name: "feather"; color: M.panel === "launcher" ? Theme.accentText : Theme.accent }
         }
-        // the four desks
-        Rectangle {
-            width: desks.width + 8; height: 40; radius: 20; color: Theme.s1
-            Row {
-                id: desks
-                x: 4; anchors.verticalCenter: parent.verticalCenter
-                Repeater {
-                    model: Theme.spaces
-                    Tap {
-                        property bool hit: true
-                        width: M.ws === index ? Math.max(56, word.implicitWidth + 38) : 32; height: 32; ringRadius: 16
-                        onClicked: sh.workspace(index)
-                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-                        Rectangle { anchors.fill: parent; radius: 16; color: M.ws === index ? Theme.tonal : parent.hovered ? Theme.s3 : "transparent" }
-                        Row {
-                            anchors.centerIn: parent; spacing: 6
-                            Gl { anchors.verticalCenter: parent.verticalCenter; size: 16; name: modelData[0]; color: M.ws === index ? Theme.tonalText : Theme.text2 }
-                            Label { id: word; visible: M.ws === index; anchors.verticalCenter: parent.verticalCenter; text: modelData[1]; size: 12; font.weight: Font.Medium; color: Theme.tonalText }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     Row {
@@ -92,6 +70,8 @@ Rectangle {
                 readonly property bool front: M.front === modelData
                 width: middle.cell; height: 48; ringRadius: 14
                 onClicked: sh.shelfApp(modelData)
+                function menu() { sh.appMenu(modelData, Math.round(mapToItem(shelf, width / 2, 0).x)) }
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton; onClicked: parent.menu() }
                 Rectangle { anchors.centerIn: parent; width: parent.width - 4; height: 44; radius: 14; color: parent.front ? Theme.tonal : parent.hovered ? Theme.s2 : "transparent" }
                 Art { anchors.centerIn: parent; anchors.verticalCenterOffset: -1; size: Math.min(32, middle.cell - 10); source: Theme.img("app", modelData) }
                 Rectangle { visible: parent.running; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 0; width: parent.front ? 14 : 5; height: 3; radius: 1.5; color: parent.front ? Theme.accent : Theme.text2 }
@@ -104,6 +84,18 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
+        Pill {   // a recording is running: a press ends it
+            visible: M.recording >= 0
+            onClicked: sh.recordStop()
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: 6; color: "#ff4d57" }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: Math.floor(M.recording / 60) + ":" + ("0" + M.recording % 60).slice(-2) + "  Stop"; size: 13; font.weight: Font.Medium }
+        }
+        Pill {   // so the child can see that study mode is on, or about to be
+            visible: !!S.study && (S.study.on === true || S.study.starts > 0)
+            onClicked: sh.open("screentime")
+            Gl { anchors.verticalCenter: parent.verticalCenter; size: 15; name: "cap"; color: Theme.accent }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: S.study && S.study.on ? "Study mode" + (S.study.ends ? " until " + S.study.ends : "") : "Study mode soon"; size: 13; font.weight: Font.Medium; color: Theme.accent }
+        }
         Pill {
             visible: shelf.remaining <= 900 && shelf.remaining > 0
             onClicked: sh.open("screentime")

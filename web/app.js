@@ -26,15 +26,17 @@ const PATHS = {
   folder:'<path d="M3.500 7A2 2 0 0 1 5.500 5H9l2 2.500h7.500a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>', file:'<path d="M7 3.500h7l4.500 4.500v12.500H7zM14 3.500V8h4.500"/>',
   trash:'<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>', exit:'<path d="M14 5H6v14h8M10 12h11m-3-3 3 3-3 3"/>'
 };
-const icon = (n, cls) => '<svg viewBox="0 0 24 24" aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + '>' + PATHS[n] + '</svg>';
+// the laptop's own line icons (icons.js) first, so both look alike
+const ALIAS = {now:"clock", rules:"sliders", study:"book", game:"gamepad", chev:"chevr", pen:"pencil", stop:"block", film:"video", flag:"checklist", update:"download", person:"user"};
+const icon = (n, cls) => '<svg viewBox="0 0 24 24" aria-hidden="true"' + (cls ? ' class="' + cls + '"' : "") + '>' + (LINE_ICONS[ALIAS[n] || n] || PATHS[n]) + '</svg>';
 const chev = () => icon("chev", "chev");
-const tile = (n, colour) => '<span class="tile" style="background:' + colour + '">' + icon(n) + '</span>';
+const tile = (n, colour) => '<span class="tile"' + (colour ? ' style="--c:' + colour + '"' : "") + '>' + icon(n) + '</span>';
 
 /* ---------- lists and controls ---------- */
 // one row: {icon, colour, title, sub, value, attr, chev, cls, right}
 function cell(o) {
   const tag = o.attr ? "button" : "div";
-  return '<' + tag + (o.attr ? ' type="button" ' + o.attr : "") + ' class="cell' + (o.icon ? " ic" : "") + (o.cls ? " " + o.cls : "") + '">' + (o.icon ? tile(o.icon, o.colour || "#8e8e93") : "") +
+  return '<' + tag + (o.attr ? ' type="button" ' + o.attr : "") + ' class="cell' + (o.icon ? " ic" : "") + (o.cls ? " " + o.cls : "") + '">' + (o.icon ? tile(o.icon, o.colour) : "") +
     '<span class="grow">' + o.title + (o.sub ? '<small>' + o.sub + '</small>' : "") + '</span>' + (o.value !== undefined ? '<span class="value">' + o.value + '</span>' : "") + (o.right || "") + (o.chev ? chev() : "") + '</' + tag + '>';
 }
 const group = rows => '<div class="group">' + rows + '</div>';
@@ -48,13 +50,22 @@ function wireSegs(el, changed) {
 }
 function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 2600); }
 
-/* ---------- appearance: follows the phone unless chosen ---------- */
+/* ---------- appearance: follows the phone unless chosen, in the colours of the laptop's wallpaper ---------- */
+const WALLS = {dusk:[289, 1], forest:[165, .7], alpine:[255, .85], meadow:[100, .6], dunes:[48, .65]};
+const ACCENTS = {aurora:[192, 1], ember:[32, 1.1], amethyst:[305, 1.1], royal:[85, 1]};
 const phoneLight = matchMedia("(prefers-color-scheme: light)");
 const appearance = () => localStorage.getItem("feather-look") || "auto";
 function paint() {
   const look = appearance(), light = look === "light" || (look === "auto" && phoneLight.matches);
   document.documentElement.dataset.theme = light ? "light" : "dark";
-  document.querySelector('meta[name="theme-color"]').content = light ? "#f2f2f7" : "#000000";
+  const wall = (S && WALLS[S.wall]) || WALLS[localStorage.getItem("feather-wall")] || WALLS.dusk;
+  if (S && WALLS[S.wall]) localStorage.setItem("feather-wall", S.wall);
+  document.documentElement.style.setProperty("--h", wall[0]);
+  document.documentElement.style.setProperty("--r", wall[1]);
+  const accent = (S && ACCENTS[S.accent]) || wall;
+  document.documentElement.style.setProperty("--ph", accent[0]);
+  document.documentElement.style.setProperty("--pr", accent[1]);
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body || document.documentElement).backgroundColor || "#1a1530";
 }
 phoneLight.addEventListener("change", paint);
 paint();
@@ -121,15 +132,6 @@ function login(err) {
     try { await api("login", {password:root.querySelector("#pw").value}); await refresh(); } catch (x) { login(x.message); }
   };
 }
-function account() {
-  openSheet({
-    draw:() => ({title:"Settings", left:'<span></span>', right:'<button class="barbtn strong" data-close>Done</button>',
-      body:label("Appearance") + group('<div class="pad">' + seg("look", [["auto","Automatic"],["light","Light"],["dark","Dark"]], appearance()).replace('class="seg"', 'class="seg" style="margin:0"') + '</div>') +
-        label("Account") + group(cell({icon:"key", colour:"#8e8e93", title:"Change parent password", attr:"data-pass", chev:true}) + cell({icon:"exit", colour:"#ff3b30", title:"Sign out", attr:"data-out"}))}),
-    seg:(id, v) => { localStorage.setItem("feather-look", v); paint(); },
-    wire:el => { on(el, "[data-pass]", passwordSheet); on(el, "[data-out]", async () => { await api("logout").catch(() => {}); S = null; login(); }); }
-  });
-}
 function passwordSheet() {
   openSheet({
     draw:() => ({title:"Password", left:'<button class="barbtn" data-close>Cancel</button>', right:'<button class="barbtn strong" data-ok>Change</button>',
@@ -143,7 +145,8 @@ const gb = b => (b / 1073741824).toFixed(1) + " GB";
 const installedAt = () => S.update || {};
 function updateWords() {
   const u = installedAt();
-  return u.busy ? "Working…" : u.ready && u.available ? u.available + " ready" : u.current || "";
+  if (u.state === "building") return u.progress >= 0 ? "Building " + u.progress + "%" : "Building…";
+  return u.busy ? "Working…" : u.ready && u.available ? "New version ready" : u.current || "";
 }
 function gamesSheet() {
   openSheet({
@@ -174,17 +177,21 @@ function updateSheet() {
       const state = !u.configured ? "Not set up. On the computer, run: sudo feather-update setup"
         : u.state === "installing" ? "Installing. The dashboard may drop out for a moment."
         : u.state === "downloading" ? "Downloading the new version…" : u.state === "checking" ? "Checking…"
-        : u.state === "failed" || u.state === "rolled_back" ? u.error : u.ready ? "" : u.checked_at ? "Up to date." : "Not checked yet.";
+        : u.state === "building" ? "Building on the computer" + (u.progress >= 0 ? ", " + u.progress + "% done" : "") + ". The old version keeps working."
+        : u.state === "waiting" ? (u.waiting || "Waiting") + (u.progress >= 0 && u.progress < 100 ? " (" + u.progress + "% built)." : ".")
+        : u.state === "failed" || u.state === "rolled_back" ? u.error : u.waiting ? u.waiting : u.ready ? "" : u.checked_at ? "Up to date." : "Not checked yet.";
+      const parts = (u.parts || []).map(p => cell({title:esc(p.name), value:(p.from ? esc(p.from) + " → " : "new, ") + esc(p.to)})).join("");
       const toggle = (id, name, sub, value) => '<label class="cell"><span class="grow">' + name + '<small>' + sub + '</small></span><input type="checkbox" class="switch" id="' + id + '"' + (value ? " checked" : "") + '></label>';
       return {title:"Software Update", left:'<span></span>', right:'<button class="barbtn strong" data-close>Done</button>',
         body:group(cell({title:"Installed version", value:esc(u.current || "unknown")}) + (u.checked_at ? cell({title:"Last checked", value:when(u.checked_at)}) : "")) +
-          (u.ready && u.available ? label("New version") + group('<div class="pad"><b>Feather ' + esc(u.available) + '</b><div class="muted" style="white-space:pre-wrap">' + esc(u.notes || "") + '</div></div>' +
-              cell({title:"Update now", attr:"data-go", cls:"tint"})) : "") +
+          (u.ready && u.available ? label("New version") + group(parts + (u.notes ? '<div class="pad"><div class="muted" style="white-space:pre-wrap">' + esc(u.notes) + '</div></div>' : "") +
+              (u.busy ? "" : cell({title:"Update now", attr:"data-go", cls:"tint"}))) : "") +
           (state ? foot(esc(state)) : "") +
           (u.configured ? group(cell({title:"Check for an update", attr:"data-check", cls:"tint"})) : "") +
-          label("How updates happen") + group(toggle("uauto", "Install by itself", "Only while your child is logged out", u.auto) + toggle("uchild", "Child can update", "The button in Settings, Update", u.child_may)) +
+          label("How updates happen") + group(toggle("uauto", "Install by itself", "Builds in the background and switches over when nothing is open", u.auto) + toggle("uchild", "Child can update", "The button in Settings, Update", u.child_may)) +
           (u.previous ? group(cell({title:"Go back to version " + esc(u.previous), attr:"data-back", cls:"red"})) : "") +
           (u.log && u.log.length ? label("Update history") + group(u.log.slice(0, 12).map(e => '<div class="cell"><span class="grow">' + esc(e.text) + '<small>' + when(e.at) + '</small></span></div>').join("")) : "") +
+          (u.apps && u.apps.length ? label("Apps") + group(u.apps.map(a => cell({title:esc(a.name), value:esc(a.version || "")})).join("")) : "") +
           label("This computer") + group(cell({title:"Free disk space", value:h.disk_total ? gb(h.disk_free) + " of " + gb(h.disk_total) : "unknown"}) +
             (S.content && S.content.total ? cell({title:"Room for lessons", value:gb(S.content.free) + " of " + gb(S.content.total)}) : "") +
             cell({title:"Free memory", value:h.mem_total ? gb(h.mem_free) + " of " + gb(h.mem_total) : "unknown"}) + cell({title:"On for", value:hm(h.up || 0)}))};
@@ -232,42 +239,11 @@ function waitingRows() {
 }
 let draft = null;   // rules being edited, until Save
 const rulesNow = () => { const s = S.settings; return {daily_minutes:s.daily_minutes, weekend_minutes:s.weekend_minutes, weekend:s.weekend === "fri-sat" ? "fri-sat" : "sat-sun",
-  bed_enabled:!!s.bed_enabled, only_installed:!!s.only_installed, game_minutes:s.game_minutes, bed_on:s.bed_on, bed_off:s.bed_off, allowed_sites:s.allowed_sites.slice(), blocked:s.blocked.slice(), games:s.games.slice()}; };
+  bed_enabled:!!s.bed_enabled, only_installed:!!s.only_installed, capture:s.capture !== false, game_minutes:s.game_minutes, bed_on:s.bed_on, bed_off:s.bed_off, allowed_sites:s.allowed_sites.slice(), blocked:s.blocked.slice(), games:s.games.slice()}; };
 const changed = () => draft && JSON.stringify(draft) !== JSON.stringify(rulesNow());
 
 const PAGES = {
-  now:{title:"Home", html() {
-    const apps = Object.entries(S.apps).sort((a, b) => b[1] - a[1]).slice(0, 8), top = apps.length ? apps[0][1] : 1, waiting = waitingRows();
-    return controlCards() + '<div class="cols"><div>' +
-      (S.net_service === false ? group(cell({icon:"stop", colour:"#ff9500", title:"Network service is off", sub:"Your child's computer can't list or join Wi-Fi until ConnMan or NetworkManager is running."})) : "") +
-      (S.content && S.content.missing.length ? group(cell({icon:"stop", colour:"#ff9500", title:"Lesson disk not connected", sub:"Set up for " + esc(S.content.missing.join(", ")) + ". Uploads wait until it is back."})) : "") +
-      (S.monitor && S.monitor.unseen ? group(cell({icon:"stop", colour:"#ff3b30", title:S.monitor.unseen + (S.monitor.unseen === 1 ? " network alert" : " network alerts"), sub:esc(S.monitor.last), attr:'data-open="network"', chev:true})) : "") +
-      (waiting ? head("Waiting for you") + group(waiting) : "") +
-      head("Actions") + group((S.lock === "parent" ? cell({icon:"unlock", colour:"#34c759", title:"Unlock", sub:lockWords[S.lock], attr:"data-unlock"})
-          : cell({icon:"lock", colour:"#ff3b30", title:"Lock now", sub:S.lock ? lockWords[S.lock] + ". Add time to unlock it." : "The screen locks at once", attr:"data-lock", chev:true})) +
-        cell({icon:"send", colour:"#0a84ff", title:"Send a message", attr:"data-msg", chev:true})) +
-      head("Apps today") + (apps.length ? group(apps.map(a => '<div class="cell"><span class="grow">' + esc(a[0] === "Desktop" ? "Home screen" : a[0]) + '<div class="meter thin"><i style="width:' + Math.max(3, a[1] / top * 100) + '%"></i></div></span><span class="value">' + hm(a[1]) + '</span></div>').join("")) : empty("Nothing yet.")) +
-      (S.launches.length ? group(cell({title:"Everything opened today", value:S.launches.length, attr:"data-opened", chev:true})) : "") +
-      '</div><div>' + head("Monitor") + group(cell({icon:"globe", colour:"#0a84ff", title:"Network activity", value:S.monitor && S.monitor.recording ? "Recording" : "Off", attr:'data-open="network"', chev:true}) +
-        cell({icon:"chart", colour:"#34c759", title:"Performance and programs", attr:'data-open="computer"', chev:true}) + cell({icon:"folder", colour:"#3ea6ff", title:"Files", attr:'data-open="files"', chev:true})) +
-      head("Computer") + group(cell({icon:"game", colour:"#af52de", title:"Games", value:S.games.filter(g => g.tag).length + " allowed", attr:"data-games", chev:true}) +
-        cell({icon:"update", colour:"#0a84ff", title:"Software Update", value:esc(updateWords()), attr:"data-update", chev:true}) +
-        cell({icon:"calendar", colour:"#34c759", title:"Backups", value:S.backups.length, attr:"data-backups", chev:true})) +
-      group(cell({icon:"restart", colour:"#ff9500", title:"Restart", attr:'data-power="reboot"'}) + cell({icon:"power", colour:"#ff3b30", title:"Shut down", attr:'data-power="off"'})) +
-      foot("A computer that is off or asleep cannot be reached or woken from here.") + '</div></div>';
-  }, wire(el) {
-    wireAdjust(el);
-    on(el, "[data-open]", b => open_(b.dataset.open));
-    on(el, "[data-opened]", openedSheet);
-    on(el, "[data-games]", gamesSheet);
-    on(el, "[data-update]", updateSheet);
-    on(el, "[data-backups]", backupSheet);
-    on(el, "[data-unlock]", () => act("lock", {on:false, note:""}, "Unlocked"));
-    on(el, "[data-lock]", () => textSheet("Lock now", "Lock", "Note shown on the lock screen (optional)", 200, note => act("lock", {on:true, note}, "Locked")));
-    on(el, "[data-msg]", () => textSheet("Message", "Send", "Dinner in ten minutes", 300, text => act("message", {text}, "Sent")));
-    on(el, "[data-power]", b => sure(b.dataset.power === "off" ? "You cannot turn it on again from here." : "Unsaved work on it is lost.", b.dataset.power === "off" ? "Shut down" : "Restart", () => act("power", {action:b.dataset.power}, "Asked the computer")));
-  }},
-  rules:{title:"Rules", right:() => changed() ? '<button class="barbtn strong" data-save>Save</button>' : "", html() {
+  rules:{title:"Screen time", right:() => changed() ? '<button class="barbtn strong" data-save>Save</button>' : "", html() {
     if (!changed()) draft = rulesNow();
     const minutes = (key, name, ic, colour) => '<div class="cell ic">' + tile(ic, colour) + '<span class="grow">' + name + '<small>' + hm(draft[key] * 60) + ' a day</small></span><input type="number" inputmode="numeric" min="0" max="1440" data-num="' + key + '" value="' + draft[key] + '" aria-label="' + name + ', minutes"><span class="stepper"><button type="button" data-step="' + key + '" data-by="-15" aria-label="Less">−</button><button type="button" data-step="' + key + '" data-by="15" aria-label="More">+</button></span></div>';
     const list = (key, name, ic, colour) => cell({icon:ic, colour, title:name, value:draft[key].length || "None", attr:'data-list="' + key + '"', chev:true});
@@ -275,9 +251,10 @@ const PAGES = {
     return label("Screen time, in minutes") + group(minutes("daily_minutes", "School days", "study", "#0a84ff") + minutes("weekend_minutes", "Weekend", "sun", "#ff9500")) +
       seg("wk", [["sat-sun","Sat and Sun"],["fri-sat","Fri and Sat"]], draft.weekend) +
       label("Downtime") + group('<label class="cell ic">' + tile("moon", "#5856d6") + '<span class="grow">Lock at bedtime</span><input type="checkbox" class="switch" id="bed"' + (draft.bed_enabled ? " checked" : "") + '></label>' + (draft.bed_enabled ? time("bed_on", "From") + time("bed_off", "Until") : "")) +
-      label("Games") + group(minutes("game_minutes", "Free play", "game", "#af52de")) + foot("On top of what your child buys with coins. Choose which games are allowed under Now, Games.") +
+      label("Games") + group(minutes("game_minutes", "Free play", "game", "#af52de")) + foot("On top of what your child buys with coins. Choose which games are allowed under Apps &amp; games.") +
       label("Content") + group(list("allowed_sites", "Allowed sites", "globe", "#34c759") + list("blocked", "Stopped apps", "stop", "#ff3b30") + list("games", "Other games to stop", "game", "#8e8e93") +
-        '<label class="cell ic">' + tile("lock", "#0a84ff") + '<span class="grow">Only installed programs<small>Stops programs copied, downloaded or built by the child</small></span><input type="checkbox" class="switch" id="only"' + (draft.only_installed ? " checked" : "") + '></label>') +
+        '<label class="cell ic">' + tile("lock", "#0a84ff") + '<span class="grow">Only installed programs<small>Stops programs copied, downloaded or built by the child</small></span><input type="checkbox" class="switch" id="only"' + (draft.only_installed ? " checked" : "") + '></label>' +
+        '<label class="cell ic">' + tile("camera", "#5856d6") + '<span class="grow">Screenshots and recording<small>Your child can picture or record their own screen. Your own screenshots of it are not affected</small></span><input type="checkbox" class="switch" id="capture"' + (draft.capture ? " checked" : "") + '></label>') +
       foot("The child is told when rules change.") +
       (changed() ? '<button class="primary" data-save>Save rules</button>' : "");
   }, wire(el) {
@@ -285,22 +262,24 @@ const PAGES = {
     on(el, "[data-num]", i => { draft[i.dataset.num] = Math.max(0, Math.min(1440, Math.round(+i.value) || 0)); draw(true); }, "change");
     on(el, "[data-time]", i => { if (i.value) draft[i.dataset.time] = i.value; showSave(); }, "change");
     on(el, "#only", i => { draft.only_installed = i.checked; draw(true); }, "change");
+    on(el, "#capture", i => { draft.capture = i.checked; draw(true); }, "change");
     on(el, "#bed", i => { draft.bed_enabled = i.checked; draw(true); }, "change");
     wireSegs(el, (id, v) => { draft.weekend = v; draw(true); });
     on(el, "[data-list]", b => listSheet(b.dataset.list));
     on(el, "[data-save]", saveRules);
   }},
   study:{title:"Study", right:() => studyAdd(), html:() => studyPage(), wire:el => wireStudyPage(el)},
-  rewards:{title:"Rewards", html() {
+  rewards:{title:"Feather", html() {
     const waiting = waitingRows(), custom = S.items.filter(i => i.kind === "custom"), quests = S.quests.filter(q => q.status !== "waiting");
     return (waiting ? head("Waiting for you") + group(waiting) : "") +
-      '<div class="cols"><div>' + questsBlock() + '</div><div>' +
+      '<div class="cols"><div>' + featherBlock() + questsBlock() + '</div><div>' +
       head("Coins") + '<div class="stats" style="grid-template-columns:1fr 1fr 1fr;margin-top:0">' + COIN.map(c => '<div><b>' + S.wallet[c[0]] + '</b><span>' + c[1] + '</span></div>').join("") + '</div>' +
       group(cell({icon:"coin", colour:"#ff9500", title:"Add or take away coins", attr:"data-give", chev:true})) +
       head("Your rewards") + group(custom.map(i => cell({icon:"gift", colour:"#ff2d55", title:esc(i.title), sub:price(i.cost), attr:'data-idel="' + i.id + '"', chev:true})).join("") + cell({title:"Add a reward", attr:"data-item", cls:"tint"})) +
       head("Chores you set") + group(quests.map(q => cell({icon:"flag", colour:q.status === "done" ? "#8e8e93" : "#34c759", title:esc(q.title), sub:q.xp + " XP · " + (q.status === "done" ? "approved" : "not done yet"), attr:'data-qdel="' + q.id + '"', chev:true})).join("") + cell({title:"New chore", attr:"data-quest", cls:"tint"})) + '</div></div>';
   }, wire(el) {
     wireQuests(el);
+    wireFeather(el);
     on(el, "[data-give]", () => picker("Which coins", [["g","Gold"],["s","Silver"],["b","Bronze"]], "", c => setTimeout(() => amountSheet(c), 0)));
     on(el, "[data-item]", rewardSheet);
     on(el, "[data-quest]", questSheet);
@@ -309,19 +288,27 @@ const PAGES = {
   }},
   progress:{title:"Progress", html() {
     const part = sub.progress;
-    const top = seg("psub", [["progress","Progress"],["log","Activity"]], part);
+    const top = seg("psub", [["progress","Progress"],["log","Log"]], part);
     if (part === "log") return top + (S.events.length ? group(S.events.map(e => '<div class="cell"><span class="grow">' + esc(e.text) + '<small>' + when(e.at) + '</small></span></div>').join("")) : empty("Nothing yet.")) +
-      foot("Your child sees this same list. Feather does not view the screen or record keys. Which sites and programs use the internet, how long programs run, and what happens to files, is under Now, Monitor.");
+      foot("Your child sees this same list. The screen is pictured only when you press the button under Monitor, and your child is told. Keys are never recorded.");
     const done = S.lessons.filter(l => l.done);
     const days = Object.entries(S.days).sort().slice(-13).map(d => [d[0], d[1].used]).concat([["today", S.used]]);
     const max = Math.max(3600, ...days.map(d => d[1]));
     return top + '<div class="stats"><div><b>' + S.level + '</b><span>Level · ' + S.xp + ' XP</span></div><div><b>' + S.streak + '</b><span>Day streak</span></div><div><b>' + done.length + '/' + S.lessons.length + '</b><span>Lessons finished</span></div><div><b>' + S.arena.bosses.filter(b => b.beaten).length + '/' + S.arena.bosses.length + '</b><span>Bosses · ' + S.arena.trials.filter(t => t.done).length + ' of ' + S.arena.trials.length + ' code trials</span></div></div>' +
-      appProgressBlock() + head("Screen time, two weeks") + '<div class="group pad"><div class="chart">' + days.map(d => '<div title="' + hm(d[1]) + '"><i style="height:' + (d[1] / max * 96) + 'px"></i>' + (d[0] === "today" ? "now" : d[0].slice(8)) + '</div>').join("") + '</div></div>' +
+      appProgressBlock() + goldBlock() + head("Screen time, two weeks") + '<div class="group pad"><div class="chart">' + days.map(d => '<div title="' + hm(d[1]) + '"><i style="height:' + (d[1] / max * 96) + 'px"></i>' + (d[0] === "today" ? "now" : d[0].slice(8)) + '</div>').join("") + '</div></div>' +
       head("Finished lessons") + (done.length ? group(done.map(l => cell({title:esc(l.title), value:l.stars + " of 3 stars"})).join("")) : empty("None yet."));
   }, wire(el) { wireSegs(el, (id, v) => { sub.progress = v; draw(true); }); }}
 };
 const sub = {study:"subjects", progress:"progress"};
-const TABS = [["now","Home","home"],["study","Curriculum","study"],["goals","Goals","flag"],["rewards","Rewards","gift"],["progress","Progress","chart"],["rules","Rules","rules"]];
+/* ---------- where everything is: a side list on a computer, five buttons on a phone ---------- */
+const ITEMS = {now:["Home","home"], monitor:["Monitor","screen"], activity:["Activity","history"], network:["Network","globe"], computer:["Computer","cpu"], files:["Files","folder"],
+  approvals:["Approvals","check"], study:["Curriculum","study"], goals:["Goals","target"], rewards:["Feather","gift"], progress:["Progress","chart"],
+  rules:["Screen time","clock"], studymode:["Study mode","cap"], apps:["Apps & games","apps"], settings:["Settings","gear"], more:["More","more"]};
+const NAV = [["", ["now"]], ["Watch", ["monitor","activity","network","computer","files"]], ["Approve", ["approvals"]], ["Learn", ["study","goals","rewards","progress"]],
+  ["Limits", ["rules","studymode","apps"]], ["Account", ["settings"]]];
+const PHONE = ["now","approvals","monitor","study"];
+const wide = matchMedia("(min-width:900px)");
+wide.addEventListener("change", () => { if (tab === "more" && wide.matches) tab = "now"; draw(true); });
 
 function saveRules() { act("settings", draft, "Rules saved").then(ok => { if (ok) { draft = null; draw(true); } }); }
 function showSave() { bar.querySelector(".right").innerHTML = PAGES.rules.right(); on(bar, "[data-save]", saveRules); }
@@ -356,22 +343,28 @@ let shown = "";
 function open_(name) { tab = name; draw(true); scrollTo(0, 0); const p = PAGES[name]; if (p.load) p.load().then(() => draw(true)).catch(e => toast(e.message)); }
 function draw(force) {
   if (!S) return;
-  const page = PAGES[tab], under = page.back || tab;
-  const focused = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && root.contains(document.activeElement);
-  const waiting = S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length;
-  const sig = JSON.stringify([tab, sub, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, S.goals, S.board, S.plan, S.curriculum, S.by_app, S.streak, S.links, page.sig && page.sig()]);
+  document.documentElement.classList.toggle("play", tab === "rewards");
+  const page = PAGES[tab], back = !wide.matches && tab !== "more" && !PHONE.includes(tab) ? "more" : "";
+  const focused = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.type !== "checkbox";
+  const waiting = waitingCount();
+  const sig = JSON.stringify([tab, sub, S.wall, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, S.goals, S.board, S.plan, S.curriculum, S.by_app, S.streak, S.links, waiting, page.sig && page.sig()]);
   if (!force && (focused || sig === shown)) return;
   shown = sig;
+  paint();
   const y = scrollY;
-  const status = '<div class="sub"><span class="dot ' + (S.online ? "on" : "") + '"></span>' + (S.online ? (S.on_break ? "On a break" : "In use: " + esc(S.app || "Desktop")) : "No one is logged in to Feather") + '</div>';
-  root.innerHTML = '<h1>' + page.title + '</h1>' + (tab === "now" ? status : "") + page.html();
-  bar.innerHTML = '<span class="left">' + (page.back ? '<button type="button" class="barbtn" data-back>' + icon("back") + 'Home</button>' : "") + '</span><h2>' + page.title + '</h2><span class="right" style="margin-left:auto">' + (page.right ? page.right() : "") + (tab === "now" ? '<button class="avatar" data-account aria-label="Settings">' + icon("person") + '</button>' : "") + '</span>';
+  root.innerHTML = '<h1>' + page.title + '</h1>' + page.html();
   root.className = "page-" + tab;
-  tabbar.innerHTML = '<div class="brand">' + icon("feather") + '<span>Feather Parent</span></div>' + TABS.map(t => '<button type="button" data-tab="' + t[0] + '" class="' + (under === t[0] ? "on" : "") + '"' + (under === t[0] ? ' aria-current="page"' : "") + '>' + icon(t[2]) + t[1] + (t[0] === "rewards" && waiting ? '<span class="count">' + waiting + '</span>' : "") + '</button>').join("");
+  bar.innerHTML = '<span class="left">' + (back ? '<button type="button" class="barbtn" data-back>' + icon("chevl") + 'More</button>' : "") + '</span><h2>' + page.title + '</h2><span class="right" style="margin-left:auto">' + (page.right ? page.right() : "") + '</span>';
+  const button = (name, cls) => { const lit = tab === name || (name === "more" && !wide.matches && !PHONE.includes(tab));
+    return '<button type="button" data-tab="' + name + '" class="' + cls + (lit ? " on" : "") + '"' + (lit ? ' aria-current="page"' : "") + '><span class="ic">' + icon(ITEMS[name][1]) + '</span>' + ITEMS[name][0] +
+      (name === "approvals" && waiting ? '<span class="count">' + waiting + '</span>' : "") + '</button>'; };
+  const scrolled = tabbar.scrollTop;
+  tabbar.innerHTML = '<div class="brand">' + icon("feather") + '<span>Feather Parent</span></div>' +
+    NAV.map(g => (g[0] ? '<div class="navhead">' + g[0] + '</div>' : "") + g[1].map(n => button(n, PHONE.includes(n) ? "" : "wide")).join("")).join("") + button("more", "phone");
+  tabbar.scrollTop = scrolled;
   scrollTo(0, y);
-  on(tabbar, "[data-tab]", b => { tab = b.dataset.tab; draw(true); scrollTo(0, 0); });
-  on(bar, "[data-account]", account);
-  on(bar, "[data-back]", () => open_(page.back));
+  on(tabbar, "[data-tab]", b => open_(b.dataset.tab));
+  on(bar, "[data-back]", () => open_(back));
   on(bar, "[data-save]", saveRules);
   if (tab === "study") wireStudyBar(bar);
   on(bar, "[data-gnew]", goalSheet);

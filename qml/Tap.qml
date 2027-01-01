@@ -11,7 +11,8 @@ Item {
     signal exited()
     activeFocusOnTab: enabled
     property real dip: area.pressed ? 0.98 : 1
-    Behavior on dip { NumberAnimation { duration: 90 } }
+    // down quickly, back with a small spring
+    Behavior on dip { NumberAnimation { duration: area.pressed ? 70 : 260; easing.type: area.pressed ? Easing.OutQuad : Easing.OutBack; easing.overshoot: 4 } }
     transform: Scale { origin.x: tap.width / 2; origin.y: tap.height / 2; xScale: tap.dip; yScale: tap.dip }
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()

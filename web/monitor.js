@@ -89,7 +89,7 @@ async function exportLog() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-PAGES.network = {title:"Network", back:"now", load:loadNet, sig:() => JSON.stringify(NET.data && [NET.data.up, NET.data.down, NET.data.conns, NET.data.alerts.list.length, NET.data.alerts.unseen, NET.data.live && NET.data.live.list.length, NET.total]),
+PAGES.network = {title:"Network", load:loadNet, sig:() => JSON.stringify(NET.data && [NET.data.up, NET.data.down, NET.data.conns, NET.data.alerts.list.length, NET.data.alerts.unseen, NET.data.live && NET.data.live.list.length, NET.total]),
   html() {
     const d = NET.data;
     if (!d) return empty("Loading…");
@@ -147,8 +147,8 @@ function perfNow() {
   const sorted = mine.slice().sort((a, b) => by(b) - by(a)), shownRows = PERF.all ? sorted : sorted.slice(0, 25);
   return '<div class="stats"><div><b>' + (d.warm ? d.cpu.toFixed(0) + "%" : "…") + '</b><span>Processor' + (d.temp ? " · " + d.temp + " °C" : "") + '</span></div><div><b>' + size(d.mem_used) + '</b><span>Memory of ' + size(d.mem_total) + '</span></div>' +
       '<div><b>' + size(d.disk_free) + '</b><span>Free disk of ' + size(d.disk_total) + '</span></div><div><b>' + hm(d.up) + '</b><span>On for</span></div></div>' +
-    '<div class="group pad"><div class="legend"><span><i style="background:var(--tint)"></i>Processor</span><span><i style="background:#0a84ff"></i>Memory</span><span class="muted">last 3 minutes</span></div><svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none">' +
-      line(PERF.hist.map(h => h[0]), "var(--tint)") + line(PERF.hist.map(h => h[1]), "#0a84ff") + '</svg>' +
+    '<div class="group pad"><div class="legend"><span><i style="background:var(--accent)"></i>Processor</span><span><i style="background:#0a84ff"></i>Memory</span><span class="muted">last 3 minutes</span></div><svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none">' +
+      line(PERF.hist.map(h => h[0]), "var(--accent)") + line(PERF.hist.map(h => h[1]), "#0a84ff") + '</svg>' +
       '<div class="cores">' + d.cores.map((c, i) => '<div><span>Core ' + (i + 1) + ' · ' + c + '%</span>' + meter(c) + '</div>').join("") + '</div></div>' +
     group(cell({title:"Swap", value:d.swap_total ? size(d.swap_used) + " of " + size(d.swap_total) : "None"}) +
       (d.home.total && d.home.total !== d.disk_total ? cell({title:"Home disk free", value:size(d.home.free) + " of " + size(d.home.total)}) : "") +
@@ -171,7 +171,7 @@ function perfRows() {
       : empty("Nothing to show for these choices.")) +
     (d.total > d.rows.length ? group(cell({title:"Show older (" + (d.total - d.rows.length) + " left)", attr:"data-more", cls:"tint"})) : "");
 }
-PAGES.computer = {title:"Computer", back:"now", load:loadPerf, sig:() => PERF.part === "now" ? String(PERF.data && PERF.data.at) : JSON.stringify(PERF.log && PERF.log.total),
+PAGES.computer = {title:"Computer", load:loadPerf, sig:() => PERF.part === "now" ? String(PERF.data && PERF.data.at) : JSON.stringify(PERF.log && PERF.log.total),
   html() {
     const top = seg("ppart", [["now","Now"],["past","History"]], PERF.part).replace('class="seg"', 'class="seg" style="margin:0 0 4px"');
     if (PERF.part === "now") return top + perfNow();
@@ -244,7 +244,7 @@ function showFile(name) {
       wire:el => on(el, "[data-save-file]", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes()], {type:"application/octet-stream"})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); })});
   }).catch(e => toast(e.message));
 }
-PAGES.files = {title:"Files", back:"now", load:loadFiles, sig:() => FILES.part === "log" ? "log" + FILES.total : JSON.stringify(FILES.list),
+PAGES.files = {title:"Files", load:loadFiles, sig:() => FILES.part === "log" ? "log" + FILES.total : JSON.stringify(FILES.list),
   html() {
     const top = seg("fpart", [["log","Activity"],["browse","Browse"]], FILES.part).replace('class="seg"', 'class="seg" style="margin:0 0 4px"');
     if (FILES.part === "browse") return top + browse() + foot("You see names, sizes and dates, and can open pictures and text up to 8 MB.");

@@ -9,11 +9,12 @@ Rectangle {
     property bool secret: false     // the child's account has a password
     property string err: ""
     property int minutes: 30
+    property string spend: ""   // the token waiting for a yes
     readonly property string why: S.lock || "break"
     readonly property var words: ({parent: ["Locked by your parent", S.lock_note || "Ask them to unlock it."], bedtime: ["Time to sleep", "The computer opens again at " + S.settings.bed_off + "."],
                                    time: ["Screen time is used up", "Great work today. It opens again tomorrow."], break: ["On a break", "Your screen time is paused."]})[why] || ["Locked", ""]
     function reset() {
-        asking = false; err = ""; minutes = 30; pw.text = ""; mine.text = ""
+        asking = false; err = ""; spend = ""; minutes = 30; pw.text = ""; mine.text = ""
         sh.call("child_unlock", {}, function (ok, d) { lock.secret = ok && d.open === false; if (lock.secret && lock.why === "break") mine.take() })
     }
     function back() {
@@ -62,12 +63,14 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: Math.max(190, parent.height * 0.38)
             spacing: 14
-            Rectangle {   // the child's picture: the first letter of their name
+            ProfileCard {   // who is locked out: the same card as on the login screen
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: 96; height: 96; radius: 48; color: Theme.accent
-                Label { anchors.centerIn: parent; text: M.userName ? M.userName.charAt(0) : "?"; size: 44; font.weight: Font.Medium; color: Theme.accentText }
+                width: 380; height: 140
+                readonly property var mine: (S.journey || {}).profile || ({card: "dawn", frame: "plain", avatar: "robin"})
+                card: mine.card || "dawn"; avatar: mine.avatar || "robin"; frame: mine.frame || "plain"
+                name: M.userName || ""; level: S.level || 1; rank: S.rank || ""; art: S.rank_i || 0
+                league: (S.journey || {}).league_on ? (S.league || {}).name || "" : ""
             }
-            Label { anchors.horizontalCenter: parent.horizontalCenter; text: M.userName; size: 22; font.weight: Font.Medium; color: "#ffffff" }
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 2
@@ -85,6 +88,25 @@ Rectangle {
                     spacing: 8
                     Field { id: mine; width: 260; secret: true; hint: "Your password"; icon: "lock"; onAccepted: lock.back() }
                     Cta { height: 44; label: "Unlock"; onClicked: lock.back() }
+                }
+                Row {   // a screen time token ends a "time is up" lock, after a yes
+                    id: tokenRow
+                    readonly property var mine: ((S.journey || {}).tokens || []).filter(function (t) { return t.kind === "screen" })
+                    readonly property var first: mine.length ? mine[0] : null
+                    visible: lock.why === "time" && first !== null && !lock.asking
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+                    Cta {
+                        visible: lock.spend === ""
+                        height: 44; icon: "clock"; enabled: !!tokenRow.first && tokenRow.first.state !== "asked"
+                        label: !tokenRow.first ? "" : tokenRow.first.state === "asked" ? "Waiting for your parent" : "Use a " + tokenRow.first.minutes + " minute token"
+                        onClicked: lock.spend = tokenRow.first.id
+                    }
+                    Cta { visible: lock.spend !== ""; ghost: true; height: 44; label: "Keep it"; onClicked: lock.spend = "" }
+                    Cta {
+                        visible: lock.spend !== ""; height: 44; label: "Yes, use it now"
+                        onClicked: { var id = lock.spend; lock.spend = ""; sh.call("token_use", {id: id}, function (ok, d) { if (!ok) lock.err = d }) }
+                    }
                 }
                 Cta { visible: lock.why === "break" && !lock.secret && !lock.asking; anchors.horizontalCenter: parent.horizontalCenter; label: "I am back"; onClicked: lock.back() }
                 Row {   // a parent is typing

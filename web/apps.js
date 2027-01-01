@@ -181,8 +181,11 @@ wireStudyPage = function (el) {
   on(el, "[data-topic]", b => topicSheet(b.dataset.topic));
   on(el, "[data-exam]", b => {
     const e = S.exam_papers.find(v => v.id === b.dataset.exam);
-    actions(esc(e.title), [{text:"Edit exam", run:() => openEditor("exam", Object.assign({}, e, {cards:e.questions.map(toForm)}))},
-      {text:"Remove exam", red:true, run:() => sure("Its results are kept.", "Remove exam", () => act("exam_delete", {id:e.id}, "Removed"))}]);
+    // the form cannot hold written questions, marks or explanations: those are changed in the file
+    const plain = e.questions.every(q => q.type !== "written" && !q.why && (q.marks || 1) === 1);
+    actions(esc(e.title), (plain ? [{text:"Edit exam", run:() => openEditor("exam", Object.assign({}, e, {cards:e.questions.map(toForm)}))}] : []).concat([
+      {text:"Download as a file", run:() => fetchFile("file_export", {exam:e.id})},
+      {text:"Remove exam", red:true, run:() => sure("Its results are kept.", "Remove exam", () => act("exam_delete", {id:e.id}, "Removed"))}]));
   });
 };
 PAGES.study.title = "Curriculum";
@@ -203,8 +206,6 @@ draw = function (force) {
   if (!force && focused) return;
   studyShown = now;
   oldDraw(force || changed);
-  const n = allWaiting().length, tabButton = tabbar.querySelector('[data-tab="study"]');
-  if (tabButton && !tabButton.querySelector(".count") && n) tabButton.insertAdjacentHTML("beforeend", '<span class="count">' + n + '</span>');
 };
 document.addEventListener("click", e => {
   const yes = e.target.closest("[data-cok]"), no = e.target.closest("[data-cno]");

@@ -3,5 +3,7 @@
  "name": "English",
  "note": "Words and sentences",
  "type": "learning",
- "version": "1.0.0"
+ "version": "1.0.0",
+ "api": 1,
+ "group": "study"
 }

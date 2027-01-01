@@ -8,6 +8,7 @@ Shape {
     property color colour: Theme.accent
     property real thick: 15
     property real value: 0
+    property bool glide: true     // off for readings that change every few seconds
     width: 200
     height: 200
     layer.enabled: true
@@ -22,7 +23,7 @@ Shape {
             id: sweep
             centerX: r.width / 2; centerY: r.height / 2; radiusX: r.radius_; radiusY: r.radius_; startAngle: -90
             sweepAngle: 360 * Math.max(0, Math.min(1, r.value))
-            Behavior on sweepAngle { NumberAnimation { duration: 1000; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.spring } }
+            Behavior on sweepAngle { enabled: r.glide; NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
         }
     }
 }

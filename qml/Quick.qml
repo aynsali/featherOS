@@ -63,7 +63,7 @@ Rectangle {
         Rectangle {
             visible: !!M.track
             width: parent.width; height: 56; radius: 16; color: Theme.tonal
-            Gl { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 18; name: "music"; color: Theme.tonalText }
+            Gl { x: 18; anchors.verticalCenter: parent.verticalCenter; size: 18; name: "audio"; color: Theme.tonalText }
             Label { x: 48; width: parent.width - 48 - 124; anchors.verticalCenter: parent.verticalCenter; text: M.track; size: 13; font.weight: Font.Medium; elide: Text.ElideRight; color: Theme.tonalText }
             Row {
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
@@ -78,7 +78,7 @@ Rectangle {
             Tile { icon: "bt"; label: "Bluetooth"; more: true; hint: "Devices"; onClicked: quick.page = "bt"; onOpened: quick.page = "bt" }
             Tile { icon: "moon"; label: "Dark theme"; on: S.mode !== "light"; onClicked: Theme.act("mode", {mode: S.mode === "light" ? "dark" : "light"}) }
             Tile { icon: "dnd"; label: "Do not disturb"; on: M.quiet; onClicked: sh.setQuiet(!M.quiet) }
-            Tile { icon: "camera"; label: "Screenshot"; hint: "Print key"; onClicked: sh.shotStart() }
+            Tile { icon: "camera"; label: "Capture"; hint: "Print key"; onClicked: sh.shotStart() }
             Tile { icon: "screen"; label: "Full screen"; on: M.fsUser; hint: "Hide the shelf"; onClicked: sh.fullscreen() }
             Tile { icon: "cpu"; label: "This laptop"; more: true; hint: "How it is doing"; onClicked: quick.page = "laptop"; onOpened: quick.page = "laptop" }
             Tile { icon: "shield"; label: "Parent"; hint: S.parent_online === true ? "Watching now" : "What they see"; on: S.parent_online === true; onClicked: sh.open("parent") }

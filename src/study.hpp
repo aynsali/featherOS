@@ -108,13 +108,17 @@ struct Study : Game {
                     if (t["cards"].empty() && !video) continue;  // nothing to do in it yet
                     all.push_back({{"id", t["id"]}, {"track", x["id"]}, {"title", t["title"]}, {"xp", TOPIC_XP}, {"mins", std::max(3, (int)t["cards"].size())},
                                    {"cards", t["cards"]}, {"subject", x["title"]}, {"kind", x["kind"]}, {"chapter", c["title"]}, {"video", video}, {"link", link}});
+                    if (t.contains("tut")) all.back()["free"] = true;   // a school follows its own order
+                    if (t.value("tut", "") == "quiz") all.back()["pass"] = t.value("pass", 60);
                 }
     }
 
     // ---------- checking what the parent sends ----------
-    static json cleanCards(const json &in, bool allowRead) {
+    // "why" explains an answer and is never sent before it is answered; tests also weigh questions in marks and
+    // can hold written ones, which a parent marks.
+    static json cleanCards(const json &in, bool allowRead, size_t most = 20, bool test = false) {
         if (!in.is_array()) return json::array();
-        if (in.size() > 20) throw Refused{"Twenty cards at most."};
+        if (in.size() > most) throw Refused{most == 20 ? "Twenty cards at most." : "Sixty questions at most."};
         json out = json::array();
         int n = 0;
         for (auto &c : in) {
@@ -127,14 +131,24 @@ struct Study : Game {
                 out.push_back({{"type", "learn"}, {"text", text}});
                 continue;
             }
-            std::string q = word(c, "q", 400), answer = word(c, "answer", 120);
+            const bool written = test && type == "written";
+            std::string q = word(c, "q", 1200), answer = word(c, "answer", written ? 6000 : 360), why = word(c, "why", 1800);
             if (q.empty()) throw Refused{at + "write the question."};
-            if (answer.empty()) throw Refused{at + "give the right answer."};
+            if (answer.empty() && !written) throw Refused{at + "give the right answer."};
+            auto extras = [&] {
+                if (!why.empty()) out.back()["why"] = why;
+                if (test) out.back()["marks"] = (int)std::max(1L, std::min(100L, integer(c, "marks", 1)));
+            };
+            if (written) {
+                out.push_back({{"type", "written"}, {"q", q}, {"answer", answer}});
+                extras();
+                continue;
+            }
             if (type == "choice") {
                 json opts = json::array();
                 if (c.contains("options") && c["options"].is_array())
                     for (auto &o : c["options"]) {
-                        std::string v = o.is_string() ? cut(trim(o.get<std::string>()), 120) : "";
+                        std::string v = o.is_string() ? cut(trim(o.get<std::string>()), 360) : "";
                         if (!v.empty() && !has(opts, v)) opts.push_back(v);
                     }
                 if (opts.size() < 2 || opts.size() > 6) throw Refused{at + "give 2 to 6 different choices."};
@@ -144,13 +158,15 @@ struct Study : Game {
                 out.push_back({{"type", "type"}, {"q", q}, {"answer", answer}});
             else
                 throw Refused{at + "unknown kind of card."};
+            extras();
         }
         return out;
     }
 
+    virtual void removedSubject(const std::string &) {}
     // ---------- the parent ----------
     void changed() {
-        if (s["subjects"].dump().size() + s["exams"].dump().size() > 600000) throw Refused{"That is more than Feather can hold. Remove something first."};
+        if (s["subjects"].dump().size() + s["exams"].dump().size() > 2000000) throw Refused{"That is more than Feather can hold. Remove something first."};
         rebuild();
         dirty = true;
     }
@@ -203,6 +219,7 @@ struct Study : Game {
         s["run"].erase(id);
         s["watch"].erase(id);
         watching.erase(id);
+        for (const char *k : {"c:", "n:", "p:"}) s["revised"].erase(k + id);
     }
     void dropSitting(const std::string &examId) {
         if (s["sitting"].is_object() && s["sitting"]["id"] == examId) s["sitting"] = nullptr;
@@ -214,18 +231,19 @@ struct Study : Game {
         (*t)["video"] = video;
         t->erase("link");
         s["watch"].erase(topicId);  // a new class has not been watched
+        s["revised"].erase("c:" + topicId);
         if (!video.is_object() || old != video["file"]) dropMedia(old);
         changed();
     }
 
     bool parentStudy(const std::string &op, const json &a) {
-        std::string id = word(a, "id", 40), title = word(a, "title", 70);
+        std::string id = word(a, "id", 80), title = word(a, "title", 200);
         if (op == "subject_save") {
             std::string kind = word(a, "kind", 10);
             if (title.empty()) throw Refused{"Give the curriculum a name."};
             if (kind != "academic" && kind != "deeni" && kind != "extra") throw Refused{"Pick academic, deeni or extra-curricular."};
             if (id.empty()) {
-                if (s["subjects"].size() >= 12) throw Refused{"Twelve curriculums at most."};
+                if (std::count_if(s["subjects"].begin(), s["subjects"].end(), [](const json &x) { return !x.contains("builtin"); }) >= 12) throw Refused{"Twelve curriculums of your own at most."};
                 s["subjects"].push_back({{"id", "s" + randomHex(4)}, {"title", title}, {"kind", kind}, {"modules", json::array()}, {"chapters", json::array()}});
                 made = s["subjects"].back()["id"];
                 log("Parent added a curriculum: " + title);
@@ -242,7 +260,7 @@ struct Study : Game {
                 if (!m) throw Refused{"That module is gone."};
                 (*m)["title"] = title;
             } else {
-                json *x = subject(word(a, "subject", 40));
+                json *x = subject(word(a, "subject", 80));
                 if (!x) throw Refused{"That curriculum is gone."};
                 if ((*x)["modules"].size() >= 20) throw Refused{"Twenty modules at most."};
                 made = "m" + randomHex(4);
@@ -250,7 +268,7 @@ struct Study : Game {
             }
             changed();
         } else if (op == "chapter_direct") {   // the chapter's own class, note and questions, for a chapter without topics
-            json *owner = nullptr, *c = chapter(word(a, "chapter", 40), &owner);
+            json *owner = nullptr, *c = chapter(word(a, "chapter", 80), &owner);
             if (!c) throw Refused{"That chapter is gone."};
             made.clear();
             for (auto &t : (*c)["topics"])
@@ -281,6 +299,7 @@ struct Study : Game {
                     if (list[i]["id"] == id) { list.erase(i); found = true; return; }
             };
             if (op == "subject_delete") {
+                removedSubject(id);
                 if (json *x = subject(id)) for (auto &c : (*x)["chapters"]) for (auto &t : c["topics"]) collect(t);
                 cutOut(s["subjects"]);
             } else if (op == "chapter_delete") {
@@ -309,17 +328,17 @@ struct Study : Game {
                 (*c)["title"] = title;
                 for (auto &t : (*c)["topics"])
                     if (t.value("direct", false)) t["title"] = title;
-                const std::string to = word(a, "module", 40);
+                const std::string to = word(a, "module", 80);
                 json *home = nullptr;
                 if (!to.empty()) {
                     if (!module(to, &home) || home != owner) throw Refused{"That module is not in the curriculum."};
                     (*c)["module"] = to;
                 }
             } else {
-                const std::string to = word(a, "module", 40);
+                const std::string to = word(a, "module", 80);
                 json *home = nullptr;
                 if (!to.empty() && !module(to, &home)) throw Refused{"That module is gone."};
-                json *x = home ? home : subject(word(a, "subject", 40));
+                json *x = home ? home : subject(word(a, "subject", 80));
                 if (!x) throw Refused{"That curriculum is gone."};
                 if ((*x)["chapters"].size() >= 60) throw Refused{"Sixty chapters at most."};
                 made = "h" + randomHex(4);
@@ -336,7 +355,7 @@ struct Study : Game {
                 (*t)["title"] = title;
                 (*t)["cards"] = cards;
             } else {
-                json *owner = nullptr, *c = chapter(word(a, "chapter", 40), &owner);
+                json *owner = nullptr, *c = chapter(word(a, "chapter", 80), &owner);
                 if (!c) throw Refused{"That chapter is gone."};
                 if ((*c)["topics"].size() >= 40) throw Refused{"Forty topics in a chapter at most."};
                 id = "t" + randomHex(6);
@@ -348,7 +367,7 @@ struct Study : Game {
         } else if (op == "class_attach") {  // a file the web service has just received
             std::string spool = word(a, "spool", 60), name = word(a, "name", 120), ext;
             for (char c : spool) if (!std::isxdigit((unsigned char)c)) throw Refused{"That upload is not there."};
-            std::string topicId = word(a, "topic", 40), app = folderOfTopic(topicId), from;
+            std::string topicId = word(a, "topic", 80), app = folderOfTopic(topicId), from;
             if (!spool.empty())
                 for (auto &folder : contentApps())
                     if (isFile(MEDIA + "/" + folder + "/.upload/" + spool)) { from = MEDIA + "/" + folder + "/.upload/" + spool; break; }
@@ -366,9 +385,9 @@ struct Study : Game {
         } else if (op == "class_pick") {  // a file already copied into the classes folder
             std::string file = word(a, "file", 150);
             if (mediaPaths(file).empty()) throw Refused{"That file is not in the classes folder."};
-            setVideo(word(a, "topic", 40), {{"file", file}, {"name", file}});
+            setVideo(word(a, "topic", 80), {{"file", file}, {"name", file}});
         } else if (op == "class_link") {   // a YouTube video the child may download; an empty address takes it away
-            const std::string topicId = word(a, "topic", 40), url = word(a, "url", 200);
+            const std::string topicId = word(a, "topic", 80), url = word(a, "url", 200);
             json *t = topic(topicId);
             if (!t) throw Refused{"That topic is gone."};
             if (url.empty()) t->erase("link");
@@ -385,23 +404,23 @@ struct Study : Game {
             }
             changed();
         } else if (op == "class_remove") {
-            if (json *t = topic(word(a, "topic", 40))) t->erase("link");
-            setVideo(word(a, "topic", 40), nullptr);
+            if (json *t = topic(word(a, "topic", 80))) t->erase("link");
+            setVideo(word(a, "topic", 80), nullptr);
         } else if (op == "exam_save") {
             if (title.empty()) throw Refused{"Give the exam a name."};
-            std::string sub = word(a, "subject", 40), ch = word(a, "chapter", 40), tp = word(a, "topic", 40);
+            std::string sub = word(a, "subject", 80), ch = word(a, "chapter", 80), tp = word(a, "topic", 80);
             json *x = subject(sub);
             if (!x) throw Refused{"Pick a subject."};
             json *owner = nullptr, *c = nullptr;
             if (!ch.empty() && (!chapter(ch, &owner) || owner != x)) throw Refused{"That chapter is not in the subject."};
             if (!tp.empty() && (!topic(tp, &c) || (*c)["id"] != ch)) throw Refused{"That topic is not in the chapter."};
-            json questions = cleanCards(a.value("questions", json::array()), false);
+            json questions = cleanCards(a.value("questions", json::array()), false, 60, true);
             if (questions.empty()) throw Refused{"Add at least one question."};
             json row = {{"title", title}, {"subject", sub}, {"chapter", ch}, {"topic", tp}, {"questions", questions},
                         {"minutes", (int)std::max(0L, std::min(180L, integer(a, "minutes", 0)))},
                         {"tries", (int)std::max(1L, std::min(10L, integer(a, "tries", 1)))}};
             if (id.empty()) {
-                if (s["exams"].size() >= 40) throw Refused{"Forty exams at most. Remove an old one."};
+                if (s["exams"].size() >= 200) throw Refused{"Two hundred tests at most. Remove an old one."};
                 row["id"] = "e" + randomHex(5);
                 s["exams"].push_back(row);
                 message("New exam: " + title, "info");
@@ -546,7 +565,21 @@ struct Study : Game {
         }
         dirty = true;
         int gained = 0;
+        if (std::isfinite(from) && std::isfinite(to) && from >= 0 && to > from && to - from <= dt * 1.15 + 0.3) active(std::min(to - from, dt), folderOfTopic(id));
         bool done = !w["done"].get<std::string>().empty();
+        // watching a finished class through again, on a later day, revises it
+        bool revised = false;
+        if (done && mayRevise("c:" + id, w["done"].get<std::string>()) && d > 0 && std::isfinite(from) && std::isfinite(to)) {
+            json &again = w["again"];
+            if (!again.is_array()) again = json::array();
+            if (from >= 0 && to > from && to <= d + 1 && to - from <= dt * 1.15 + 0.3) addSpan(again, from, std::min(to, d));
+            if (covered(again) >= d - std::max(d * 0.05, std::min(3.0, d * 0.2))) {
+                revised = revise("c:" + id, w["done"].get<std::string>());
+                w.erase("again");
+                if (const json *les = find(all, id)) log("Watched the class again: " + (*les)["title"].get<std::string>());
+                save(true);
+            }
+        }
         // all of it, allowing a few seconds lost at the ends
         if (!done && d > 0 && covered(w["spans"]) >= d - std::max(d * 0.05, std::min(3.0, d * 0.2))) {
             done = true;
@@ -560,7 +593,9 @@ struct Study : Game {
             }
             save(true);
         }
-        return {{"percent", percentOf(w)}, {"done", done}, {"gained", gained}};
+        json out = {{"percent", percentOf(w)}, {"done", done}, {"gained", gained}};
+        if (revised) out["revised"] = revisions("c:" + id);
+        return out;
     }
 
     // ---------- exams ----------
@@ -574,10 +609,29 @@ struct Study : Game {
         int step = w["step"];
         json q = (*e)["questions"][step];
         q.erase("answer");
+        q.erase("why");
         if (w["order"].contains(std::to_string(step))) q["options"] = w["order"][std::to_string(step)];
         double ends = w["ends"];
         return {{"finished", false}, {"id", w["id"]}, {"title", (*e)["title"]}, {"step", step}, {"total", (*e)["questions"].size()},
                 {"left", ends > 0 ? (int)std::max(0.0, ends - nowSec()) : -1}, {"card", q}};
+    }
+    virtual void keepAnswers(const json &) {}   // the answer file of a handed-in test
+    static int marksOf(const json &q) { return q.value("marks", 1); }
+    // what a test pays, once it is marked: only the first try counts
+    void payExam(json &result, json &out) {
+        const std::string id = result["exam"], title = result["title"];
+        const int score = result["score"], total = result["total"];
+        json *e = exam(id), *x = e ? subject((*e)["subject"]) : nullptr;
+        int xp = 0;
+        json coins = json::object();
+        if (result.value("first", false) && total) {
+            xp = studyXp((EXAM_XP * score + total / 2) / total);
+            if (score * 5 >= total * 4) coins = chest("Exam: " + title, studyCoins({{"s", 2}}));
+            if (score * 2 >= total) tally(x ? appFolder((*x)["kind"]) : "academic", "exams", 1, id);
+        }
+        if (xp) award(xp, "Exam: " + title, x ? appFolder((*x)["kind"]) : "academic");
+        out["gained"] = xp;
+        out["coins"] = coins;
     }
     json finishExam() {
         json w = s["sitting"];
@@ -586,39 +640,70 @@ struct Study : Game {
         if (!e) throw Refused{"That exam is gone."};
         std::string id = w["id"], title = (*e)["title"];
         json answers = json::array();
-        int score = 0, i = 0, total = (int)(*e)["questions"].size();
+        int score = 0, i = 0, total = 0, pending = 0;
         for (auto &q : (*e)["questions"]) {
             std::string given = i < (int)w["given"].size() ? w["given"][i].get<std::string>() : "";
-            bool ok = !given.empty() && low(given) == low(q["answer"]);
-            score += ok;
-            answers.push_back({{"q", q["q"]}, {"given", given}, {"right", q["answer"]}, {"ok", ok}});
+            const bool written = q["type"] == "written";
+            const int marks = marksOf(q);
+            const bool ok = !written && !given.empty() && low(given) == low(q["answer"]);
+            total += marks;
+            score += ok ? marks : 0;
+            json row = {{"q", q["q"]}, {"type", q["type"]}, {"given", given}, {"right", q["answer"]}, {"ok", ok}, {"marks", marks}, {"earned", ok ? marks : 0}};
+            if (q.contains("why")) row["why"] = q["why"];
+            if (q.contains("options")) row["options"] = q["options"];
+            if (written && !given.empty()) { row["earned"] = nullptr; ++pending; }
+            answers.push_back(row);
             ++i;
         }
         double end = nowSec(), ends = w["ends"];
         if (ends > 0) end = std::min(end, ends);
         int seconds = (int)std::max(0.0, end - w["started"].get<double>());
-        bool first = taken(id) == 0;
-        s["taken"][id] = taken(id) + 1;
-        json *x = subject((*e)["subject"]);
-        prepend(s["results"], {{"exam", id}, {"title", title}, {"subject", x ? (*x)["title"] : json("")}, {"at", (long)nowSec()},
-                               {"score", score}, {"total", total}, {"seconds", seconds}, {"answers", answers}}, 100);
-        int xp = 0;
-        json coins = json::object();
-        if (first && total) {
-            xp = (EXAM_XP * score + total / 2) / total;
-            if (score * 5 >= total * 4) coins = chest("Exam: " + title, {{"s", 2}});
-            if (score * 2 >= total) tally(x ? appFolder((*x)["kind"]) : "academic", "exams", 1, id);
-            if (xp) award(xp, "Exam: " + title, x ? appFolder((*x)["kind"]) : "academic");
-        }
-        log("Exam finished: " + title + ", " + std::to_string(score) + " of " + std::to_string(total));
+        const bool first = taken(id) == 0;
+        const int attempt = taken(id) + 1;
+        s["taken"][id] = attempt;
+        json *x = subject((*e)["subject"]), *c = chapter((*e)["chapter"]);
+        json result = {{"id", "r" + randomHex(6)}, {"exam", id}, {"title", title}, {"subject", x ? (*x)["title"] : json("")}, {"chapter", c ? (*c)["title"] : json("")},
+                       {"at", (long)nowSec()}, {"score", score}, {"total", total}, {"seconds", seconds}, {"answers", answers}, {"pending", pending}, {"first", first}, {"attempt", attempt}};
+        json paid = {{"gained", 0}, {"coins", json::object()}};
+        if (!pending) payExam(result, paid);   // with written answers, it is paid when they are marked
+        prepend(s["results"], result, 100);
+        keepAnswers(result);
+        log("Exam finished: " + title + ", " + std::to_string(score) + " of " + std::to_string(total) + (pending ? ", written answers to mark" : ""));
         checkBadges();
         save(true);
-        return {{"finished", true}, {"id", id}, {"title", title}, {"score", score}, {"total", total}, {"seconds", seconds}, {"gained", xp}, {"coins", coins}};
+        return {{"finished", true}, {"id", id}, {"title", title}, {"score", score}, {"total", total}, {"seconds", seconds}, {"pending", pending},
+                {"gained", paid["gained"]}, {"coins", paid["coins"]}};
     }
+    // a parent marks one written answer
+    void examMark(const std::string &result, int n, int marks) {
+        for (auto &r : s["results"]) {
+            if (r.value("id", "") != result) continue;
+            if (n < 0 || n >= (int)r["answers"].size() || r["answers"][n].value("type", "") != "written") throw Refused{"That answer is not one to mark."};
+            json &a = r["answers"][n];
+            if (!a["earned"].is_null()) throw Refused{"It is marked already."};
+            const int earned = std::max(0, std::min(marks, a["marks"].get<int>()));
+            a["earned"] = earned;
+            a["ok"] = earned * 2 >= a["marks"].get<int>();
+            r["score"] = r["score"].get<int>() + earned;
+            r["pending"] = r["pending"].get<int>() - 1;
+            if (r["pending"] == 0) {
+                json paid;
+                payExam(r, paid);
+                message("Your test is marked: " + r["title"].get<std::string>() + ", " + std::to_string(r["score"].get<int>()) + " of " + std::to_string(r["total"].get<int>()), "info");
+            }
+            keepAnswers(r);
+            checkBadges();
+            save(true);
+            return;
+        }
+        throw Refused{"That result is gone."};
+    }
+
     // time runs out even if the child closed the window
     void expireExam() {
         if (s["sitting"].is_object() && s["sitting"]["ends"].get<double>() > 0 && nowSec() > s["sitting"]["ends"].get<double>() + 3) finishExam();
     }
+
     json examStart(const std::string &id) {
         expireExam();
         json *e = exam(id);
@@ -649,7 +734,7 @@ struct Study : Game {
         double ends = s["sitting"]["ends"];
         if (ends > 0 && nowSec() > ends + 3) return finishExam();
         if (step != s["sitting"]["step"].get<int>()) return sittingView();
-        s["sitting"]["given"].push_back(cut(value, 200));
+        s["sitting"]["given"].push_back(cut(value, 3000));
         s["sitting"]["step"] = step + 1;
         json *e = exam(id);
         if (!e || step + 1 >= (int)(*e)["questions"].size()) return finishExam();
@@ -677,7 +762,7 @@ struct Study : Game {
             if (scores.size() >= 20) break;
             json *e = exam(r["exam"]), *x = e ? subject((*e)["subject"]) : nullptr;
             scores.push_back({{"title", r["title"]}, {"subject", r["subject"]}, {"kind", x ? (*x)["kind"] : json("academic")},
-                              {"score", r["score"]}, {"total", r["total"]}, {"seconds", r["seconds"]}, {"at", r["at"]}});
+                              {"score", r["score"]}, {"total", r["total"]}, {"seconds", r["seconds"]}, {"at", r["at"]}, {"pending", r.value("pending", 0)}});
         }
         v["scores"] = scores;
         for (auto &row : v["lessons"]) {

@@ -1,72 +1,215 @@
-// The settings a child may change. Time limits, blocked apps and the rest of the rules stay on the parent's dashboard.
+// The settings a child may change: a side list with search, and grouped cards on the right. Time limits, apps
+// and the other rules stay on the parent's dashboard.
 import QtQuick
-import QtQuick.Layouts
 import "."
 
-RowLayout {
+Item {
     id: set
-    spacing: 18
-    property string page: "wifi"
-    readonly property var pages: [["wifi", "wifi", "Wi-Fi", "#0a84ff"], ["bt", "bt", "Bluetooth", "#0a84ff"], ["sound", "vol", "Sound", "#ff2d55"], ["display", "sliders", "Display", "#5856d6"], ["power", "power", "Power", "#8e8e93"], ["update", "restart", "Update", "#ff9500"], ["parent", "shield", "Parent controls", "#34a853"], ["advanced", "sliders", "Advanced", "#636366"]]
+    property string page: "network"
+    property var about: ({})
+    readonly property var pages: [
+        ["network", "wifi", "Network & internet", "wifi password connect"],
+        ["bluetooth", "bt", "Bluetooth", "devices headphones mouse"],
+        ["sound", "vol", "Sound", "volume speaker mute"],
+        ["display", "sun", "Display", "brightness full screen pointer mouse cursor"],
+        ["style", "palette", "Wallpaper & style", "theme dark light colour color background"],
+        ["power", "power", "Power & session", "sleep restart shut down log out break"],
+        ["update", "refresh", "Updates", "version new software"],
+        ["parent", "shield", "Parent controls", "screen time bedtime rules privacy recorded"],
+        ["about", "info", "About this laptop", "version memory storage processor"]]
+    readonly property var shown: pages.filter(function (p) { return !find.text || (p[2] + " " + p[3]).toLowerCase().indexOf(find.text.toLowerCase()) >= 0 })
+    readonly property var current: pages.filter(function (p) { return p[0] === set.page })[0] || pages[0]
+
     function openArg(a) {
-        if (a === "plan") { page = "advanced"; advanced.show() }
-        else if (pages.some(function (p) { return p[0] === a })) page = a
+        var old = {wifi: "network", bt: "bluetooth", advanced: "about"}
+        if (a === "plan") { page = "about"; plan.open = true; return }
+        a = old[a] || a
+        if (pages.some(function (p) { return p[0] === a })) page = a
     }
     function load() {
-        if (page === "wifi") wifi.load()
-        else if (page === "bt") bt.load()
+        if (page === "network") wifi.load()
+        else if (page === "bluetooth") bt.load()
         else if (page === "sound") sound.load()
         else if (page === "display") bright.load()
+        else if (page === "about") about = sh.laptop()
     }
-    onPageChanged: { load(); slideIn.go() }
+    onPageChanged: { load(); body.contentY = 0; slideIn.go() }
     Component.onCompleted: load()
 
     Column {
-        Layout.preferredWidth: 196
-        Layout.alignment: Qt.AlignTop
-        spacing: 6
-        Group {
-            width: 196
-            bare: true
-            Repeater {
-                model: set.pages
-                Cell {
-                    width: 196
-                    icon: modelData[1]; tile: modelData[3]; title: modelData[2]
-                    selected: set.page === modelData[0]; last: true
-                    value: modelData[0] === "update" && !!(S.update && S.update.ready && S.update.available) ? "1" : ""
-                    onClicked: set.page = modelData[0]
-                }
+        id: side
+        x: 10; y: 6
+        width: Math.min(230, Math.round(set.width * 0.3))
+        spacing: 2
+        Field { id: find; width: parent.width; implicitHeight: 40; icon: "search"; hint: "Search settings"; color: Theme.inset; onAccepted: if (set.shown.length) set.page = set.shown[0][0] }
+        Item { width: 1; height: 8 }
+        Repeater {
+            model: set.shown
+            NavItem {
+                width: side.width
+                icon: modelData[1]; label: modelData[2]
+                on: set.page === modelData[0]
+                count: modelData[0] === "update" && !!(S.update && S.update.ready && S.update.available) ? "New" : ""
+                onClicked: set.page = modelData[0]
             }
         }
+        Muted { visible: set.shown.length === 0; x: 14; text: "Nothing by that name."; size: 12 }
     }
-    Scroll {
-        id: body
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        spacing: 12
-        Label { text: set.pages.filter(function (p) { return p[0] === set.page })[0][2]; size: 18; font.weight: Font.DemiBold }
-        WifiPanel { id: wifi; visible: set.page === "wifi"; width: parent.width; limit: 30 }
-        BtPanel { id: bt; visible: set.page === "bt"; width: parent.width }
-        LevelSlide { id: sound; visible: set.page === "sound"; width: parent.width; kind: "sound" }
-        Muted { visible: set.page === "display"; text: "Brightness" }
-        LevelSlide { id: bright; visible: set.page === "display"; width: parent.width; kind: "display" }
-        Muted { visible: set.page === "display"; text: "Wallpaper" }
-        Walls { visible: set.page === "display"; width: parent.width; tall: Math.round((width - 24) / 4 * 0.6) }
-        DarkSwitch { visible: set.page === "display"; width: parent.width }
-        FullScreenSwitch { visible: set.page === "display"; width: parent.width }
-        PowerList { visible: set.page === "power"; width: parent.width }
-        UpdatePage { visible: set.page === "update"; width: parent.width }
-        Advanced { id: advanced; visible: set.page === "advanced"; width: parent.width }
-        Muted { visible: set.page === "parent"; width: parent.width; text: "This computer records which sites and programs use the internet, what runs and for how long, and what happens to your files, for your parent." }
-        Muted { visible: set.page === "parent"; width: parent.width; text: "Screen time, bedtime, stopped apps, allowed sites, curriculum and exams are set by your parent on their dashboard, with their password. They cannot be changed on this computer." }
-        ListItem {
-            visible: set.page === "parent"
-            width: parent.width; enabled: false
-            icon: "clock"; title: Theme.hm(S.limit) + " of screen time today"
-            sub: S.settings && S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off : "No bedtime set"
+    Pane {
+        anchors.left: side.right; anchors.leftMargin: 10
+        anchors.right: parent.right; anchors.rightMargin: 8
+        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+        title: set.current[2]
+
+        Scroll {
+            id: body
+            anchors.fill: parent
+            anchors.leftMargin: 20; anchors.rightMargin: 12; anchors.topMargin: 16; anchors.bottomMargin: 8
+            spacing: 18
+
+            Section {
+                visible: set.page === "network"
+                width: Math.min(620, body.width - 14)
+                Item {
+                    width: parent.width; height: wifi.height + 16
+                    WifiPanel { id: wifi; x: 8; y: 8; width: parent.width - 16; limit: 30 }
+                }
+            }
+            Section {
+                visible: set.page === "bluetooth"
+                width: Math.min(620, body.width - 14)
+                Item {
+                    width: parent.width; height: bt.height + 16
+                    BtPanel { id: bt; x: 8; y: 8; width: parent.width - 16 }
+                }
+            }
+            Section {
+                visible: set.page === "sound"
+                title: "Volume"
+                width: Math.min(620, body.width - 14)
+                Item {
+                    width: parent.width; height: sound.height + 28
+                    LevelSlide { id: sound; x: 16; y: 14; width: parent.width - 32; kind: "sound" }
+                }
+            }
+            Section {
+                visible: set.page === "display"
+                title: "Brightness"
+                width: Math.min(620, body.width - 14)
+                Item {
+                    width: parent.width; height: bright.height + 28
+                    LevelSlide { id: bright; x: 16; y: 14; width: parent.width - 32; kind: "display" }
+                }
+            }
+            Section {
+                visible: set.page === "display"
+                title: "Screen"
+                width: Math.min(620, body.width - 14)
+                SettingRow {
+                    icon: "expand"; title: "Full screen"; sub: "Hide the shelf until the pointer touches the bottom edge. Super+F"
+                    onClicked: sh.fullscreen()
+                    Toggle { on: M.fsUser }
+                }
+                SettingRow {
+                    icon: "mouse"; title: "Pointer size"; sub: "Bigger is easier to see. Used from your next log in"; last: true
+                    Row {
+                        spacing: 6
+                        Repeater {
+                            model: [[24, "Small"], [32, "Medium"], [48, "Large"]]
+                            Cta { small: true; ghost: sh.pointer !== modelData[0]; label: modelData[1]; onClicked: sh.pointer = modelData[0] }
+                        }
+                    }
+                }
+            }
+            Section {
+                visible: set.page === "style"
+                title: "Wallpaper"
+                width: Math.min(700, body.width - 14)
+                Item {
+                    width: parent.width; height: walls.height + 24
+                    Walls { id: walls; x: 12; y: 12; width: parent.width - 24; tall: Math.round((width - 32) / 5 * 0.66) }
+                }
+            }
+            Section {
+                visible: set.page === "style"
+                title: "Learning and games theme"
+                width: Math.min(700, body.width - 14)
+                Item {
+                    width: parent.width; height: themes.height + 24
+                    PlayThemes { id: themes; x: 12; y: 12; width: parent.width - 24 }
+                }
+            }
+            Section {
+                visible: set.page === "style"
+                title: "Colours"
+                width: Math.min(700, body.width - 14)
+                SettingRow {
+                    icon: "moon"; title: "Dark theme"; sub: "The desktop takes its tint from the wallpaper"
+                    onClicked: Theme.act("mode", {mode: Theme.light ? "dark" : "light"})
+                    Toggle { on: !Theme.light }
+                }
+                SettingRow {
+                    icon: "spark"; title: "Calmer effects"; sub: "No confetti, turning light or flying coins. Easier on a slow computer"
+                    onClicked: Theme.act("calm", {on: !S.calm})
+                    Toggle { on: !!S.calm }
+                }
+                SettingRow {
+                    icon: "palette"; title: "Accent"; sub: S.accent ? "From the Fun Market" : "From the wallpaper"; last: true
+                    Row {
+                        spacing: 6
+                        Repeater {
+                            model: [Theme.accent, Theme.accentBox, Theme.sel, Theme.tonal, Theme.third]
+                            Rectangle { width: 24; height: 24; radius: 12; color: modelData }
+                        }
+                    }
+                }
+            }
+            Section {
+                visible: set.page === "power"
+                width: Math.min(620, body.width - 14)
+                Repeater {
+                    model: [["lock", "Take a break", "Lock the screen until you come back", "break"], ["moon", "Sleep", "Pause the laptop", "sleep"],
+                        ["restart", "Restart", "", "reboot"], ["power", "Shut down", "", "off"], ["back", "Log out", "Go to the sign-in screen", "logout"]]
+                    SettingRow {
+                        icon: modelData[0]; title: modelData[1]; sub: modelData[2]; link: true; last: index === 4
+                        onClicked: modelData[3] === "break" ? sh.breakStart() : modelData[3] === "logout" ? sh.logout() : Theme.act("power", {action: modelData[3]})
+                    }
+                }
+            }
+            UpdatePage { visible: set.page === "update"; width: Math.min(620, body.width - 14) }
+            Section {
+                visible: set.page === "parent"
+                title: "Today"
+                width: Math.min(620, body.width - 14)
+                SettingRow {
+                    icon: "clock"; title: Theme.hm(S.limit) + " of screen time today"
+                    sub: S.settings && S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off : "No bedtime set"
+                }
+                SettingRow {
+                    icon: "cap"; title: "Study mode"; last: true
+                    sub: !!S.study && S.study.on ? "On now" + (S.study.ends ? " until " + S.study.ends : "") + ". Only study apps open." : "Off"
+                }
+            }
+            Section {
+                visible: set.page === "parent"
+                title: "What your parent can see and set"
+                width: Math.min(620, body.width - 14)
+                SettingRow { icon: "eye"; title: "Activity"; sub: "Sites and programs using the internet, what runs and for how long, your files" }
+                SettingRow { icon: "shield"; title: "Rules"; sub: "Screen time, bedtime, which apps open, downloads, study times, curriculum" }
+                SettingRow { icon: "camera"; title: "Screenshots"; sub: "Your parent can take a picture of this screen from their dashboard. You are told each time." }
+                SettingRow { icon: "chart"; title: "What your parent sees today"; link: true; last: true; onClicked: sh.open("parent") }
+            }
+            Section {
+                visible: set.page === "about"
+                width: Math.min(620, body.width - 14)
+                SettingRow { icon: "feather"; title: "Feather OS"; sub: set.about.system || ""; Muted { text: "Version " + ((S.update && S.update.current) || "") } }
+                SettingRow { icon: "cpu"; title: "Processor in use"; Muted { text: Math.round(100 * (set.about.cpu || 0)) + " %" } }
+                SettingRow { icon: "memory"; title: "Memory in use"; Muted { text: (set.about.mem || 0).toFixed(1) + " of " + (set.about.memTotal || 0).toFixed(1) + " GB" } }
+                SettingRow { icon: "drive"; title: "Storage used"; last: true; Muted { text: Math.round(set.about.disk || 0) + " of " + Math.round(set.about.diskTotal || 0) + " GB" } }
+            }
+            Advanced { id: plan; visible: set.page === "about"; width: Math.min(620, body.width - 14) }
         }
-        Cta { visible: set.page === "parent"; small: true; label: "What your parent can see"; onClicked: sh.open("parent") }
     }
-    Enter { id: slideIn; item: body; rise: 16; from: 1; time: 400 }
+    Timer { interval: 3000; repeat: true; running: set.page === "about" && set.visible; onTriggered: set.about = sh.laptop() }
+    Enter { id: slideIn; item: body; rise: 12; from: 1; time: 300 }
 }

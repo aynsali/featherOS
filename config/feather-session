@@ -22,6 +22,14 @@ mkdir -p "$HOME/.cache"
 LOG="$HOME/.cache/feather.log"
 # the log starts again once it passes 1 MB, so it cannot slowly fill the disk
 if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ]; then mv -f "$LOG" "$LOG.old"; fi
+# Programs that draw their own title bar show minimise, maximise and close on it too.
+for g in gtk-3.0 gtk-4.0; do
+    ini="$HOME/.config/$g/settings.ini"
+    mkdir -p "$HOME/.config/$g"
+    grep -q '^gtk-decoration-layout' "$ini" 2>/dev/null && continue
+    [ -s "$ini" ] || echo '[Settings]' > "$ini"
+    sed -i '/^\[Settings\]/a gtk-decoration-layout=menu:minimize,maximize,close' "$ini"
+done
 # Sound: antiX uses PipeWire, and its settings file may start the two helpers itself. Start only what is missing.
 if command -v pipewire >/dev/null; then
     pgrep -u "$(id -u)" -x pipewire >/dev/null || pipewire >/dev/null 2>&1 &
@@ -46,6 +54,13 @@ done
 if ! RC=$(/usr/share/feather/bin/feather-shell --write-openbox 2>>"$LOG") || ! command -v openbox >/dev/null; then
     xmessage -center -timeout 60 "Feather could not start. Ask your parent to run the installer again."
     exit 1
+fi
+# Feather's own pointer, in the size chosen in Settings. Set before openbox, so every window gets it.
+if /usr/share/feather/bin/feather-shell --write-pointer 2>>"$LOG"; then
+    XCURSOR_SIZE=$(cat "$HOME/.config/feather/pointer-size" 2>/dev/null)
+    case $XCURSOR_SIZE in 32|48) ;; *) XCURSOR_SIZE=24 ;; esac
+    export XCURSOR_THEME=FeatherPointer XCURSOR_SIZE
+    xsetroot -cursor_name left_ptr 2>/dev/null
 fi
 # picom rounds the windows and makes the see-through parts see-through, so it is up before the bars are.
 effects() {

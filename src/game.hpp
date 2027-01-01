@@ -4,6 +4,7 @@
 #include "common.hpp"
 #include "content_json.hpp"
 #include "packages.hpp"
+#include "paths.hpp"
 #include <cmath>
 #include <ctime>
 #include <map>
@@ -16,7 +17,7 @@ using json = nlohmann::json;
 struct Refused { std::string why; };
 
 inline const json CONTENT = json::parse(CONTENT_JSON);
-constexpr int HEARTS = 3, TRIES = 3, MAXLV = 50, GOAL_XP = 30;
+constexpr int HEARTS = 3, TRIES = 3, MAXLV = 100, GOAL_XP = 30;
 
 inline double nowSec() {
     return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -247,7 +248,8 @@ inline Catalog loadCatalog() {
     const std::string root = appsRoot();
     c.signature = packageSignature(root);
     c.packages = scanPackages(root);
-    c.lessons = CONTENT["lessons"];
+    c.lessons = paths::lessons();   // the Python and Linux paths, from their files
+    if (c.lessons.empty()) c.lessons = CONTENT["lessons"];
     c.apps = {"academic", "ilm", "build"};
     for (auto &p : c.packages)
         if (p.type == "learning") {
@@ -314,6 +316,18 @@ struct Game {
     }
     virtual bool closed(const std::string &) { return false; }   // locked by the parent
     virtual void settle() {}   // quests, rank, badges and goals; the layer above knows them
+    virtual void active(double, const std::string &) {}   // seconds of real study, for the boost and the growth curve
+    virtual bool boosting() const { return false; }
+    int studyXp(int xp) const { return boosting() ? xp * 2 : xp; }   // only what study itself earns is ever doubled
+    json studyCoins(json coins) const {
+        if (boosting())
+            for (auto &[k, v] : coins.items()) v = v.get<int>() * 2;
+        return coins;
+    }
+    virtual void ledgerAdd(const std::string &, int, const json &) {}   // XP and coins as they are earned, for the history
+    virtual void gained(int before, int after) {   // XP went from one total to another
+        for (int lv = levelOf(before) + 1; lv <= levelOf(after); ++lv) s["ready"].push_back({{"why", "Level " + S(lv) + " reached"}, {"c", levelCoins(lv)}});
+    }
     virtual bool screenReward(int) { return false; }   // adds screen time now; false while it could not be used
 
     virtual void log(const std::string &text) = 0;
@@ -335,11 +349,44 @@ struct Game {
     json chest(const std::string &why, json coins, bool boost = true) {
         if (boost)
             for (auto &[k, v] : coins.items()) v = (int)(v.get<int>() * multiplier() + 0.5);
+        ledgerAdd(why, 0, coins);
         json &ready = s["ready"];
         ready.push_back({{"why", why}, {"c", coins}});
         while (ready.size() > 60) ready.erase(0);
         dirty = true;
         return coins;
+    }
+    // ---------- moments worth a cheer ----------
+    // Queued and saved, so each is shown once, even after a restart. Strength 1 is a banner, 2 a card, 3 the whole screen.
+    void moment(const std::string &kind, const std::string &title, const std::string &line, int strength, int art = 0) {
+        json &q = s["moments"];
+        if (!q.is_array()) q = json::array();
+        if (kind == "level" || kind == "boost" || kind == "rank")   // only the newest of these is worth showing
+            for (auto it = q.begin(); it != q.end();) it = (*it)["kind"] == kind ? q.erase(it) : it + 1;
+        q.push_back({{"id", randomHex(5)}, {"kind", kind}, {"title", title}, {"line", line}, {"strength", strength}, {"art", art}});
+        while (q.size() > 30) q.erase(0);
+        dirty = true;
+    }
+
+    // ---------- the four game chests ----------
+    // wood: today's quests, silver: the week's quests, gold: moving up a league, gem: the season's goal. Earned, never bought.
+    // What is inside each is the parent's to set; a chest keeps what it held when it was earned.
+    json chestInside() const {
+        auto row = [](int g, int sil, int b, int xp) { return json{{"g", g}, {"s", sil}, {"b", b}, {"xp", xp}, {"pass", 0}}; };
+        json all = {{"wood", row(2, 6, 20, 30)}, {"silver", row(6, 15, 40, 120)}, {"gold", row(12, 30, 60, 250)}, {"gem", row(40, 80, 100, 800)}};
+        if (s.contains("chest_inside") && s["chest_inside"].is_object())
+            for (auto &[tier, held] : all.items())
+                if (s["chest_inside"].contains(tier))
+                    for (auto &[k, v] : held.items()) v = s["chest_inside"][tier].value(k, v.get<int>());
+        return all;
+    }
+    void tierChest(const std::string &tier, const std::string &why) {
+        const json in = chestInside()[tier];
+        json &list = s["chests"];
+        if (!list.is_array()) list = json::array();
+        list.push_back({{"id", randomHex(5)}, {"tier", tier}, {"why", why}, {"c", {{"g", in["g"]}, {"s", in["s"]}, {"b", in["b"]}}}, {"xp", in["xp"]}, {"pass", in["pass"]}});
+        while (list.size() > 200) list.erase(0);
+        dirty = true;
     }
     // What was done, by day and app, kept four months: quests, the weekly rank and the streak calendar are read from it.
     void tally(const std::string &app, const std::string &metric, int n = 1, const std::string &once = "") {
@@ -439,7 +486,8 @@ struct Game {
         s["xp"] = after;
         today()["xp"] = num(today(), "xp") + xp;
         for (int m = before / 50 + 1; m <= after / 50; ++m) s["ready"].push_back({{"why", S(m * 50) + " XP reached"}, {"c", {{"b", 10}}}});
-        for (int lv = levelOf(before) + 1; lv <= levelOf(after); ++lv) s["ready"].push_back({{"why", "Level " + S(lv) + " reached"}, {"c", levelCoins(lv)}});
+        gained(before, after);
+        ledgerAdd(why, xp, json());
         log("+" + S(xp) + " XP: " + why);
         if (!app.empty()) {
             studied(app);
@@ -453,12 +501,28 @@ struct Game {
         dirty = true;
     }
 
+    // ---------- revisions ----------
+    // A finished step really done again, on a later day, is a revision: one a day at most, three in all.
+    // It turns the step gold on the path. It pays nothing by itself, so there is nothing to farm.
+    static constexpr int GOLD = 3;
+    int revisions(const std::string &key) { return s["revised"].contains(key) ? s["revised"][key].value("n", 0) : 0; }
+    bool mayRevise(const std::string &key, const std::string &doneDay) {
+        if (doneDay.empty() || doneDay == todayDate() || revisions(key) >= GOLD) return false;
+        return !s["revised"].contains(key) || s["revised"][key].value("day", "") != todayDate();
+    }
+    bool revise(const std::string &key, const std::string &doneDay) {
+        if (!mayRevise(key, doneDay)) return false;
+        s["revised"][key] = {{"n", revisions(key) + 1}, {"day", todayDate()}};
+        dirty = true;
+        return true;
+    }
+
     // ---------- lessons: three hearts, up to three stars ----------
     const json &lessonRow(const std::string &id) {
         const json *les = find(all, id);
         if (!les) throw Refused{"No such lesson."};
         if (closed(id)) throw Refused{"Your parent has locked this for now."};
-        if (!s["done"].contains(id))
+        if (!s["done"].contains(id) && !les->value("free", false))   // tutorials open in any order
             for (auto &x : all) {
                 if (x["id"] == id) break;
                 if (x["track"] == (*les)["track"] && !s["done"].contains(x["id"].get<std::string>()) && !closed(x["id"]))
@@ -494,8 +558,7 @@ struct Game {
         json cards = json::array();
         int n = 0, own = (int)les["cards"].size();
         auto add = [&](const json &c) {
-            json out = c;
-            out.erase("answer");
+            json out = paths::shown(c);   // why and answers are told only once the question is answered
             if (c["type"] == "choice" && run["order"].contains(S(n))) out["options"] = run["order"][S(n)];
             if (c["type"] == "order" && run["order"].contains(S(n))) out["tiles"] = run["order"][S(n)];
             if (n >= own) out["challenge"] = true;
@@ -506,23 +569,74 @@ struct Game {
         for (auto &c : run["extra"]) add(c);
         return {{"cards", cards}, {"step", run["step"]}, {"hearts", run["hearts"]}, {"title", les["title"]}, {"xp", les["xp"]}, {"stars", num(s["stars"], id)}};
     }
+    // the card the child is on, which has to be one that is run
+    json stepCard(const std::string &id, int step, const char *type) {
+        const json &cards = lessonRow(id)["cards"];
+        if (!s["run"].contains(id) || step != s["run"][id]["step"].get<int>() || step < 0 || step >= (int)cards.size() || cards[step].value("type", "") != type)
+            throw Refused{"Open the lesson again."};
+        return cards[step];
+    }
+    json codeStart(const std::string &id, int step, const std::string &source) {
+        const json card = stepCard(id, step, "code");
+        const std::string no = paths::blocked(card, source);
+        if (!no.empty()) return {{"blocked", no}};   // said before anything runs, and costs nothing
+        const std::string key = randomHex(8);
+        s["run"][id]["key"] = key;
+        dirty = true;
+        return {{"key", key}, {"job", paths::job(card)}};
+    }
+    // what the Run button is given: the same setup, arguments and input as the first test, and no judging
+    json codeExample(const std::string &id, int step) { return paths::job(stepCard(id, step, "code")); }
+    json termStart(const std::string &id, int step) {
+        const json card = stepCard(id, step, "term");
+        const std::string key = randomHex(8);
+        s["run"][id]["key"] = key;
+        dirty = true;
+        return {{"key", key}, {"world", card.value("world", "empty")}, {"setup", card.value("setup", "")},
+                {"cwd", card.value("cwd", "")}, {"check", card.value("check", "")}};
+    }
     static json timed(json out, const json &score) {   // a drill's speed and accuracy ride along
         if (!score.is_null()) out["drill"] = score;
         return out;
     }
     json lessonAnswer(const std::string &id, int step, const std::string &value) {
+        const json &cards = lessonRow(id)["cards"];
+        const std::string why = step >= 0 && step < (int)cards.size() ? cards[step].value("why", "") : "";
+        json fail;
+        json out = lessonJudge(id, step, value, fail);
+        // on the Python and Linux paths a miss is tried again, so the reason waits for the right answer
+        if (!why.empty() && (out.value("correct", false) || !lessonRow(id).contains("module_id"))) out["why"] = why;
+        if (!fail.is_null()) out["fail"] = fail;
+        return out;
+    }
+    json lessonJudge(const std::string &id, int step, const std::string &value, json &fail) {
         const json &les = lessonRow(id);
         if (!s["run"].contains(id) || step != s["run"][id]["step"].get<int>()) throw Refused{"Open the lesson again."};
         json &run = s["run"][id];
         int own = (int)les["cards"].size(), total = own + (int)run["extra"].size();
         json card = step < own ? les["cards"][step] : run["extra"][step - own];
+        // a program or a terminal task: what the desktop saw, for the run this service started
+        json ran;
+        if (card["type"] == "code" || card["type"] == "term") {
+            ran = json::parse(value, nullptr, false);
+            if (!ran.is_object() || !run.contains("key") || ran.value("key", "") != run["key"].get<std::string>()) throw Refused{"Run the check again."};
+            run.erase("key");
+        }
         dirty = true;
+        active(std::clamp(nowSec() - run.value("since", nowSec()), 0.0, card["type"] == "drill" ? 90.0 : card["type"] == "code" || card["type"] == "term" ? 240.0 : 60.0), appOfTopic(id));
+        const double since = nowSec();
         json score;   // a typing drill's speed and accuracy
         if (card["type"] != "learn") {
             bool right;
             if (card["type"] == "drill") {
                 score = drill(id, card, value, nowSec() - run.value("since", nowSec()));
                 right = score["passed"];
+            } else if (card["type"] == "code") {
+                const json verdict = paths::judge(card, ran.value("results", json()));
+                right = verdict["right"];
+                if (!right && verdict.contains("fail")) fail = verdict["fail"];
+            } else if (card["type"] == "term") {
+                right = ran.contains("ok") && ran["ok"] == true;
             } else {
                 // what a parent typed is not case sensitive, nor is English; Linux and Python commands are
                 std::string given = norm(value), want = norm(card["answer"]);
@@ -533,6 +647,7 @@ struct Game {
                             while (!x->empty() && std::string(".!?").find(x->back()) != std::string::npos) x->pop_back();
                     }
                 right = given == want;
+                for (auto &other : card.value("accept", json::array())) right |= given == norm(other.get<std::string>());
             }
             run["since"] = nowSec();
             if (!right) {
@@ -540,22 +655,39 @@ struct Game {
                 run["hearts"] = hearts;
                 run["miss"] = run["miss"].get<int>() + 1;
                 answered(false, appOfTopic(id));
+                if (les.contains("pass")) {   // a quiz goes on to the end and is judged by its score
+                    run["hearts"] = hearts = HEARTS;
+                    run["step"] = step + 1;
+                    if (step + 1 < total) return {{"correct", false}, {"next", true}, {"finished", false}, {"hearts", hearts}};
+                    return quizEnd(les, id, total, false);
+                }
                 if (hearts <= 0) {
                     s["run"].erase(id);
                     return timed({{"correct", false}, {"failed", true}, {"hearts", 0}}, score);
                 }
                 return timed({{"correct", false}, {"hearts", hearts}}, score);
             }
-            answered(true, appOfTopic(id));
+            // going over a finished lesson again the same day earns no run of right answers
+            if (!s["done"].contains(id) || mayRevise("p:" + id, s["done"][id].get<std::string>())) answered(true, appOfTopic(id));
         }
         json &r = s["run"][id];
         r["step"] = step + 1;
         int hearts = r["hearts"], miss = r["miss"];
         if (step + 1 < total) return timed({{"correct", true}, {"finished", false}, {"hearts", hearts}}, score);
+        if (les.contains("pass")) return quizEnd(les, id, total, true);
         s["run"].erase(id);
         json out = finishLesson(les, miss);
         out.update({{"correct", true}, {"finished", true}, {"hearts", hearts}});
         return timed(out, score);
+    }
+    // the last answer of a quiz: passed at the score the parent set, or tried again from the start
+    json quizEnd(const json &les, const std::string &id, int total, bool right) {
+        const int miss = s["run"][id]["miss"], score = total ? (total - miss) * 100 / total : 0, need = les["pass"];
+        s["run"].erase(id);
+        if (score < need) return {{"correct", right}, {"finished", true}, {"passed", false}, {"score", score}, {"need", need}, {"hearts", HEARTS}};
+        json out = finishLesson(les, miss);
+        out.update({{"correct", right}, {"finished", true}, {"passed", true}, {"score", score}, {"need", need}, {"hearts", HEARTS}});
+        return out;
     }
     // The screen sends what was typed, how long it took and how many wrong keys were pressed. The time is
     // held to what really passed here, and to a speed no hand can beat.
@@ -581,6 +713,7 @@ struct Game {
         std::string id = les["id"], title = les["title"];
         int stars = miss == 0 ? 3 : miss == 1 ? 2 : 1, best = num(s["stars"], id);
         bool first = !s["done"].contains(id);
+        const bool revised = !first && !les["cards"].empty() && revise("p:" + id, s["done"][id].get<std::string>());
         const int coinsFor[] = {0, 4, 7, 12};  // bronze
         int gain = coinsFor[stars] - coinsFor[best];  // replays pay only for doing better
         s["stars"][id] = std::max(best, stars);
@@ -589,17 +722,19 @@ struct Game {
             today()["lessons"] = num(today(), "lessons") + 1;
         }
         json coins = json::object();
-        if (gain > 0) coins = chest(S(stars) + " star" + (stars == 1 ? "" : "s") + ": " + title, {{"b", gain}});
-        int xp = first ? les["xp"].get<int>() : 0;
+        if (gain > 0) coins = chest(S(stars) + " star" + (stars == 1 ? "" : "s") + ": " + title, studyCoins({{"b", gain}}));
+        const int xp = first ? studyXp(les["xp"].get<int>()) : 0;
         if (xp) award(xp, "Lesson: " + title, appOfTopic(les["id"]));
         const std::string app = appOfTopic(id);
         tally(app, "lessons", 1, id);
         if (stars == 3) {
-            s["stats"]["flawless"] = num(s["stats"], "flawless") + 1;
+            if (best < 3) s["stats"]["flawless"] = num(s["stats"], "flawless") + 1;
             tally(app, "stars3", 1, id);
         }
         checkBadges();
-        return {{"gained", xp}, {"stars", stars}, {"coins", coins}};
+        json out = {{"gained", xp}, {"stars", stars}, {"coins", coins}};
+        if (revised) out["revised"] = revisions("p:" + id);
+        return out;
     }
 
     // ---------- battles ----------
@@ -722,7 +857,7 @@ struct Game {
         json coins = json::object();
         if (id == "daily") {
             s["stats"]["daily_wins"] = num(s["stats"], "daily_wins") + 1;
-            coins = chest("Daily challenge won", {{"s", flawless ? 5 : 3}});
+            coins = chest("Daily challenge won", studyCoins({{"s", flawless ? 5 : 3}}));
             xp = 30;
         } else if (!s["bosses"].contains(id)) {
             const json &boss = *find(bosses(), id);
@@ -732,7 +867,8 @@ struct Game {
             xp = boss["xp"];
             message("You beat the " + name + "!", "info");
         } else
-            coins = chest("Rematch won: " + (*find(bosses(), id))["title"].get<std::string>(), {{"b", 10}});
+            coins = chest("Rematch won: " + (*find(bosses(), id))["title"].get<std::string>(), studyCoins({{"b", 10}}));
+        xp = studyXp(xp);
         if (xp) award(xp, title + " won", "build");
         log("Won a battle: " + title);
         checkBadges();
@@ -777,7 +913,7 @@ struct Game {
             tally("build", "trials", 1, id);
             out["xp"] = tr["xp"];
             out["coins"] = chest("Code trial: " + title, tr["coins"], false);
-            award(tr["xp"], "Code trial: " + title, "build");
+            award(studyXp(tr["xp"]), "Code trial: " + title, "build");
             message("Code trial passed: " + title, "info");
             checkBadges();
             save(true);

@@ -439,6 +439,60 @@ struct Monitor {
     }
     // ---------- files ----------
     Files files;
+    // Did a program that fetches things from outside write this? The rules service then holds the file for a parent.
+    bool hasInternet(pid_t pid) {
+        std::set<std::string> inodes;
+        const std::string dir = "/proc/" + std::to_string(pid) + "/fd";
+        if (DIR *d = opendir(dir.c_str())) {
+            while (dirent *e = readdir(d)) {
+                char to[64];
+                const ssize_t n = readlink((dir + "/" + e->d_name).c_str(), to, sizeof to - 1);
+                if (n > 8 && std::string(to, 8) == "socket:[") inodes.insert(std::string(to + 8, n - 9));
+            }
+            closedir(d);
+        }
+        if (inodes.empty()) return false;
+        for (const char *table : {"/proc/net/tcp", "/proc/net/tcp6", "/proc/net/udp", "/proc/net/udp6"}) {
+            std::istringstream in(fileText(table));
+            std::string line;
+            std::getline(in, line);
+            while (std::getline(in, line)) {
+                std::istringstream f(line);
+                std::string word, inode;
+                for (int i = 0; i < 10 && f >> word; ++i) inode = word;
+                if (inodes.count(inode)) return true;
+            }
+        }
+        return false;
+    }
+    void downloaded(pid_t pid, const std::string &path) {
+        const Prog *p = known(pid);
+        Prog read;
+        if (!p) {
+            if (!readProg(pid, read)) return;
+            p = &read;
+        }
+        if (p->uid != childUid) return;
+        const bool shared = path.rfind("/tmp/", 0) == 0 || path.rfind("/var/tmp/", 0) == 0 || path.rfind("/dev/shm/", 0) == 0;
+        if (!shared && path.rfind(files.home + "/", 0) != 0 && !files.onStick(path)) return;
+        const std::string name = p->exe.empty() ? p->comm : p->exe.substr(p->exe.rfind('/') + 1);
+        static const std::set<std::string> TOOLS = {"wget", "curl", "aria2c", "yt-dlp", "youtube-dl", "scp", "sftp", "rsync", "ftp", "lftp", "axel",
+                                                    "git-remote-http", "git-remote-https", "transmission-cli", "transmission-gtk", "qbittorrent"};
+        static const std::set<std::string> BROWSERS = {"feather-browser", "firefox", "firefox-esr", "chromium", "seamonkey", "WebKitNetworkProcess", "QtWebEngineProcess"};
+        bool outside = TOOLS.count(name) > 0;
+        if (name == "git")
+            for (auto &word : cmdline("/proc/" + std::to_string(pid))) outside = outside || word == "clone";
+        // python -m yt_dlp and the like
+        if (p->detail == "yt_dlp" || p->detail == "youtube_dl" || p->detail == "yt-dlp") outside = true;
+        // browsers keep their own working files in the scratch folders; only what they put among the child's files counts
+        if (!outside && !shared) outside = BROWSERS.count(name) || (interpreterName(name) && hasInternet(pid));
+        if (!outside) return;
+        const int fd = ::open((run + "/incoming").c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        if (fd < 0) return;
+        const std::string line = path + "\n";
+        if (path.find('\n') == std::string::npos && ::write(fd, line.data(), line.size()) < 0) {}
+        ::close(fd);
+    }
     bool actor(pid_t pid, std::string &user, std::string &app) {
         const Prog *p = known(pid);
         Prog read;
@@ -1137,6 +1191,7 @@ struct Monitor {
         files.home = kid ? kid->pw_dir : "";
         files.dir = dir;
         files.who = [this](pid_t pid, std::string &user, std::string &app) { return actor(pid, user, app); };
+        files.wrote = [this](pid_t pid, const std::string &path) { downloaded(pid, path); };
         files.drive = [this](const std::string &, const std::string &name) { alert("info", "usb", name, "A USB drive was plugged in: " + name); };
         if (files.home.empty() || !files.start()) alert("warn", "files", "files", "File history could not start on this computer.");
         else files.mounts(true);

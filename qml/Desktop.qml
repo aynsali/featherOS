@@ -1,4 +1,5 @@
-// The desktop: the wallpaper with the child's widgets on the first desk, and that desk's apps on the others.
+// The home screen: a few pieces on the wallpaper, with room between and around them.
+// A boost or a gift takes a small piece's place; the change waits until nothing covers the screen and the pointer is at rest.
 import QtQuick
 import "."
 
@@ -17,67 +18,49 @@ Rectangle {
         NumberAnimation { id: fade; target: over; property: "opacity"; from: 0; to: 1; duration: 300; onFinished: under.source = over.source }
     }
 
-    Flickable {
+    Item {
         id: home
-        visible: M.ws === 0
         anchors.fill: parent
         anchors.bottomMargin: M.fsUser ? 0 : 52
-        clip: true
-        contentHeight: Math.max(first.height, second.height, third.height) + 48
-        boundsBehavior: Flickable.StopAtBounds
-        readonly property int cell: Math.min(360, Math.floor((width - 48 - 32) / 3))
 
-        Column {
-            id: first
-            x: 24; y: 24; width: home.cell; spacing: 12
-            Column {
-                width: parent.width
-                Label {
-                    width: parent.width; elide: Text.ElideRight
-                    text: { var h = new Date(M.now * 1000).getHours(); return "Good " + (h < 12 ? "morning" : h < 17 ? "afternoon" : "evening") + (M.userName ? ", " + M.userName : "") }
-                    size: 28; font.weight: Font.Medium; style: Text.Raised; styleColor: "#66000000"; color: "#ffffff"
-                }
-                Label { text: Theme.date(M.now, "dddd d MMMM"); size: 14; style: Text.Raised; styleColor: "#88000000"; color: "#f2ffffff" }
-            }
-            UpNext { width: parent.width }
-            MediaWidget { width: parent.width }
+        readonly property var j: S.journey || ({})
+        readonly property var want: ({boost: ((j.boost || {}).left || 0) > 0, gift: (j.gifts || []).some(function (g) { return !g.seen })})
+        readonly property string wantKey: JSON.stringify(want)
+        property var shown: ({boost: false, gift: false})
+        property bool seen: false
+        property real stirred: 0
+        function settle() {
+            if (JSON.stringify(shown) === wantKey) return
+            if (seen && (M.front !== "" || M.panel !== "")) return             // covered
+            if (seen && pointer.hovered && Date.now() - stirred < 4000) return  // about to press something
+            shown = JSON.parse(wantKey)
         }
-        Column {
-            id: second
-            x: first.x + home.cell + 16; y: 24; width: home.cell; spacing: 12
-            TodayWidget { width: parent.width }
-            WeekWidget { width: parent.width }
-        }
-        Column {
-            id: third
-            x: second.x + home.cell + 16; y: 24; width: home.cell; spacing: 12
-            LevelWidget { width: parent.width }
-            QuestsWidget { width: parent.width }
-        }
-    }
+        onWantKeyChanged: if (!seen) settle()
+        Timer { interval: 700; running: true; repeat: true; onTriggered: { home.settle(); if (S.journey) home.seen = true } }
+        HoverHandler { id: pointer; onPointChanged: home.stirred = Date.now() }
 
-    // ---------- the other desks ----------
-    Column {
-        visible: M.ws !== 0
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -30
-        spacing: 24
-        Label { anchors.horizontalCenter: parent.horizontalCenter; text: Theme.spaces[M.ws][1]; size: 32; font.weight: Font.Medium; style: Text.Raised; styleColor: "#66000000"; color: "#ffffff" }
-        Flow {
-            readonly property int count: Theme.shelves[M.ws].length
-            width: Math.min(desk.width - 40, count * 156 + Math.max(0, count - 1) * 12)
-            spacing: 12
-            Repeater {
-                model: Theme.shelves[M.ws]
-                Tap {
-                    width: 156; height: 148; ringRadius: 24
-                    onClicked: sh.open(modelData)
-                    Rectangle { anchors.fill: parent; radius: 24; color: parent.hovered ? Theme.s3 : Theme.s1 }
-                    Art { y: 22; anchors.horizontalCenter: parent.horizontalCenter; size: 64; source: Theme.img("app", modelData) }
-                    Label { x: 8; y: 100; width: parent.width - 16; horizontalAlignment: Text.AlignHCenter; text: Theme.apps[modelData][0]; size: 15; font.weight: Font.Medium }
-                    Muted { x: 8; y: 121; width: parent.width - 16; horizontalAlignment: Text.AlignHCenter; text: Theme.apps[modelData][1]; size: 11; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                }
-            }
+        // drawn on a board of 1206 by 440, grown a little on a big screen: the rest of the room stays empty
+        readonly property real grow: Math.max(0.82, Math.min(1.2, (width - 150) / 1206, (height - 120) / 440))
+        readonly property real startX: Math.round((width - 1206 * grow) / 2)
+        readonly property real startY: Math.round((height - 440 * grow) * 0.45)
+        component Piece: Item {
+            property var at: [0, 0, 0, 0]
+            x: home.startX + Math.round(at[0] * home.grow); y: home.startY + Math.round(at[1] * home.grow)
+            width: Math.round(at[2] * home.grow); height: Math.round(at[3] * home.grow)
         }
+
+        Piece { at: [0, 0, 300, 440]; HomeLesson { anchors.fill: parent } }
+        Piece { at: [328, 0, 520, 260]; HomeGrowth { anchors.fill: parent } }
+        Piece { at: [328, 288, 340, 152]
+            HomeQuests { anchors.fill: parent; visible: !home.shown.boost }
+            HomeBoost { anchors.fill: parent; visible: home.shown.boost }
+        }
+        Piece { at: [696, 288, 152, 152]
+            HomeStreak { anchors.fill: parent; visible: !home.shown.gift }
+            HomeGift { anchors.fill: parent; visible: home.shown.gift }
+        }
+        Piece { at: [876, 0, 330, 260]; HomeProfile { anchors.fill: parent } }
+        Piece { at: [876, 288, 152, 152]; HomeScreen { anchors.fill: parent } }
+        Piece { at: [1050, 376, 156, 64]; HomePerf { anchors.fill: parent } }
     }
 }

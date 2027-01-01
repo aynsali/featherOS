@@ -14,7 +14,7 @@ Column {
         visible: !dl.busy
         anchors.horizontalCenter: parent.horizontalCenter
         label: dl.error ? "Try the download again" : "Download class"
-        icon: "down"
+        icon: "download"
         onClicked: Theme.act("class_download", {id: dl.topic})
     }
     Label { visible: dl.busy; anchors.horizontalCenter: parent.horizontalCenter; text: dl.got > 0 ? "Downloading… " + dl.got + "%" : "Getting ready to download…"; size: 14; font.weight: Font.Medium; color: dl.ink }

@@ -40,6 +40,12 @@ rm -f /etc/sudoers.d/zz-feather-child /etc/feather/login-conf /etc/feather/atlog
 for name in $(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'feather-app-*' 2>/dev/null | awk '$1 != "un" {print $2}'); do
     dpkg --purge "$name" >/dev/null
 done
+# the compiler goes back to being usable by everyone
+while read -r tool; do
+    [ -n "$tool" ] && dpkg-statoverride --remove "$tool" >/dev/null 2>&1 && chmod 755 "$tool"
+done < <(cat /etc/feather/blocked-tools 2>/dev/null)
+rm -rf /etc/feather/blocked-tools /var/cache/feather-build
+id feather-build >/dev/null 2>&1 && userdel feather-build 2>/dev/null
 rm -rf /var/lib/feather-ytdlp
 id feather-dl >/dev/null 2>&1 && userdel feather-dl 2>/dev/null
 if [ "${1:-}" = --purge ]; then

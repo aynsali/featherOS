@@ -119,12 +119,16 @@ static void serve(int fd, sockaddr_in peer, in_addr self) {
     }
     // not from the child's own computer; a parent there uses the lock screen
     bool allowed = testMode() || (peer.sin_addr.s_addr != self.s_addr && tailnet(peer.sin_addr));
+    if (!testMode() && peer.sin_addr.s_addr == self.s_addr) {   // written down: it may be the child trying the password
+        std::string answer;
+        askSocket(socketPath(), "{\"op\":\"web_refused\"}", answer, 5);
+    }
     if (method == "GET") {
         if (!testMode() && peer.sin_addr.s_addr == self.s_addr)  // say why, or it looks broken
             return respond(fd, 403, "Open this page on your phone or another computer in your Tailscale. It stays closed on this computer.", "text/plain");
         static const std::map<std::string, std::pair<std::string, std::string>> files = {
-            {"/", {"index.html", "text/html; charset=utf-8"}}, {"/app.js", {"app.js", "text/javascript"}}, {"/subjects.js", {"subjects.js", "text/javascript"}}, {"/apps.js", {"apps.js", "text/javascript"}}, {"/goals.js", {"goals.js", "text/javascript"}}, {"/monitor.js", {"monitor.js", "text/javascript"}},
-            {"/style.css", {"style.css", "text/css"}}, {"/geist.woff2", {"geist.woff2", "font/woff2"}}};
+            {"/", {"index.html", "text/html; charset=utf-8"}}, {"/app.js", {"app.js", "text/javascript"}}, {"/subjects.js", {"subjects.js", "text/javascript"}}, {"/apps.js", {"apps.js", "text/javascript"}}, {"/school.js", {"school.js", "text/javascript"}}, {"/goals.js", {"goals.js", "text/javascript"}}, {"/monitor.js", {"monitor.js", "text/javascript"}}, {"/icons.js", {"icons.js", "text/javascript"}}, {"/marks.js", {"marks.js", "text/javascript"}}, {"/control.js", {"control.js", "text/javascript"}}, {"/feather.js", {"feather.js", "text/javascript"}},
+            {"/style.css", {"style.css", "text/css"}}, {"/tokens.css", {"tokens.css", "text/css"}}, {"/chest-wood.svg", {"chest-wood.svg", "image/svg+xml"}}, {"/chest-silver.svg", {"chest-silver.svg", "image/svg+xml"}}, {"/chest-gold.svg", {"chest-gold.svg", "image/svg+xml"}}, {"/chest-gem.svg", {"chest-gem.svg", "image/svg+xml"}}, {"/geist.woff2", {"geist.woff2", "font/woff2"}}};
         auto it = files.find(path.substr(0, path.find('?')));
         std::string content;
         if (it == files.end() || !allowed || !readFile(WEB + "/" + it->second.first, content)) return respond(fd, 404, "Not found", "text/plain");
@@ -152,7 +156,9 @@ static void serve(int fd, sockaddr_in peer, in_addr self) {
         if (part.rfind("feather=", 0) == 0) token = part.substr(8);
     }
     json out;
-    json send = {{"op", op}, {"args", req.value("args", json::object())}, {"token", token}};
+    char where[INET_ADDRSTRLEN] = "";
+    inet_ntop(AF_INET, &peer.sin_addr, where, sizeof where);
+    json send = {{"op", op}, {"args", req.value("args", json::object())}, {"token", token}, {"from", where}};
     if (askSocket(socketPath(), send.dump(-1, ' ', false, json::error_handler_t::replace), reply, 15))
         out = json::parse(reply, nullptr, false);
     if (out.is_discarded() || !out.is_object()) out = {{"ok", false}, {"error", "Feather is not running on the computer."}};

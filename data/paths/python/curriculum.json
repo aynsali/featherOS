@@ -1,0 +1,758 @@
+{
+ "schema": 1,
+ "id": "python",
+ "title": "Python",
+ "about": "From the first line of Python to real games and tools.",
+ "module_count": 10,
+ "chapter_count": 33,
+ "lesson_count": 87,
+ "card_count": 615,
+ "modules": [
+  {
+   "id": "py-first",
+   "title": "First steps",
+   "about": "Print, calculate, name things and talk to the person using your program.",
+   "order": 1,
+   "chapters": [
+    {
+     "id": "py-first.your-first-program",
+     "title": "Your first program",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py1",
+       "title": "Hello, Python",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.order",
+       "title": "Line by line",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.comments",
+       "title": "Comments and mistakes",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-first.numbers",
+     "title": "Numbers",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py2",
+       "title": "Numbers",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.divide",
+       "title": "Remainders and powers",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-first.names-for-values",
+     "title": "Names for values",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py3",
+       "title": "Variables",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.types",
+       "title": "Kinds of value",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.input",
+       "title": "Asking questions",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-first.text",
+     "title": "Text",
+     "order": 4,
+     "lessons": [
+      {
+       "id": "py4",
+       "title": "Strings",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.fstrings",
+       "title": "Filling in the blanks",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-first.test-first-steps",
+     "title": "Test: First steps",
+     "order": 5,
+     "lessons": [
+      {
+       "id": "py.test.first",
+       "title": "Test: First steps",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-flow",
+   "title": "Decisions and loops",
+   "about": "Make programs that choose what to do and repeat work for you.",
+   "order": 2,
+   "chapters": [
+    {
+     "id": "py-flow.making-decisions",
+     "title": "Making decisions",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.compare",
+       "title": "True or false",
+       "kind": "lesson"
+      },
+      {
+       "id": "py5",
+       "title": "If and else",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.elif",
+       "title": "More than two choices",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.logic",
+       "title": "And, or, not",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-flow.repeating",
+     "title": "Repeating",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py7",
+       "title": "Loops",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.range",
+       "title": "Counting your way",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.while",
+       "title": "While loops",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.break",
+       "title": "Leaving early",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.nested",
+       "title": "Loops inside loops",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-flow.test-decisions-and-loops",
+     "title": "Test: Decisions and loops",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.make.numbers",
+       "title": "Make it: number machine",
+       "kind": "project"
+      },
+      {
+       "id": "py.test.flow",
+       "title": "Test: Decisions and loops",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-data",
+   "title": "Collections",
+   "about": "Keep many values together in lists, tuples, sets and dictionaries.",
+   "order": 3,
+   "chapters": [
+    {
+     "id": "py-data.lists",
+     "title": "Lists",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py6",
+       "title": "Lists",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.list.change",
+       "title": "Changing a list",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.slices",
+       "title": "Slices",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.list.tools",
+       "title": "Tools for lists",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.sort",
+       "title": "Sorting",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-data.tuples-and-sets",
+     "title": "Tuples and sets",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.tuples",
+       "title": "Tuples",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.sets",
+       "title": "Sets",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-data.dictionaries",
+     "title": "Dictionaries",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.dicts",
+       "title": "Dictionaries",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.dict.loops",
+       "title": "Looping over dictionaries",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.nested.data",
+       "title": "Data inside data",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.comprehensions",
+       "title": "Lists in one line",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-data.test-collections",
+     "title": "Test: Collections",
+     "order": 4,
+     "lessons": [
+      {
+       "id": "py.test.data",
+       "title": "Test: Collections",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-functions",
+   "title": "Functions",
+   "about": "Give a job a name, use it again and again, and build big programs from small parts.",
+   "order": 4,
+   "chapters": [
+    {
+     "id": "py-functions.making-your-own",
+     "title": "Making your own",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py8",
+       "title": "Functions",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.parameters",
+       "title": "More than one value",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.return",
+       "title": "Return or print?",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.scope",
+       "title": "Where names live",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-functions.building-with-functions",
+     "title": "Building with functions",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.helpers",
+       "title": "Small parts, big jobs",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.lambda",
+       "title": "Functions as values",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-functions.test-functions",
+     "title": "Test: Functions",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.functions",
+       "title": "Test: Functions",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-text",
+   "title": "Text and files",
+   "about": "Clean up text, take it apart, and keep data in files that last.",
+   "order": 5,
+   "chapters": [
+    {
+     "id": "py-text.working-with-text",
+     "title": "Working with text",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.string.methods",
+       "title": "String tools",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.split.join",
+       "title": "Split and join",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.text.puzzles",
+       "title": "Text detective",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-text.files",
+     "title": "Files",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.files.read",
+       "title": "Reading files",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.files.write",
+       "title": "Writing files",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.csv",
+       "title": "Tables in files",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-text.test-text-and-files",
+     "title": "Test: Text and files",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.text",
+       "title": "Test: Text and files",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-errors",
+   "title": "Errors and debugging",
+   "about": "Read error messages calmly, handle problems and find bugs like a detective.",
+   "order": 6,
+   "chapters": [
+    {
+     "id": "py-errors.when-things-go-wrong",
+     "title": "When things go wrong",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.errors.read",
+       "title": "Reading an error",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.try",
+       "title": "Try and except",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.raise",
+       "title": "Raising your own errors",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-errors.hunting-bugs",
+     "title": "Hunting bugs",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.debugging",
+       "title": "Finding a bug",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.testing",
+       "title": "Testing your code",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-errors.test-errors-and-debugging",
+     "title": "Test: Errors and debugging",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.errors",
+       "title": "Test: Errors and debugging",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-library",
+   "title": "The standard library",
+   "about": "Use the tools that come with Python instead of writing everything yourself.",
+   "order": 7,
+   "chapters": [
+    {
+     "id": "py-library.importing",
+     "title": "Importing",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.import",
+       "title": "Bringing in a module",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.random",
+       "title": "Random",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-library.useful-modules",
+     "title": "Useful modules",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.datetime",
+       "title": "Dates and times",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.collections",
+       "title": "Smarter collections",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.json",
+       "title": "Saving data with JSON",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.ownmodule",
+       "title": "Writing your own module",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-library.test-the-standard-library",
+     "title": "Test: The standard library",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.library",
+       "title": "Test: The standard library",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-classes",
+   "title": "Classes",
+   "about": "Design your own kinds of object, with their own data and their own actions.",
+   "order": 8,
+   "chapters": [
+    {
+     "id": "py-classes.objects",
+     "title": "Objects",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.classes",
+       "title": "Your first class",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.methods",
+       "title": "Methods",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.str.method",
+       "title": "Objects that explain themselves",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-classes.classes-together",
+     "title": "Classes together",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.objects.together",
+       "title": "Objects inside objects",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.inheritance",
+       "title": "Building on a class",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.dataclass",
+       "title": "Data classes",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-classes.test-classes",
+     "title": "Test: Classes",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.classes",
+       "title": "Test: Classes",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-algorithms",
+   "title": "Algorithms",
+   "about": "Solve hard problems with clever methods, and know why some are fast.",
+   "order": 9,
+   "chapters": [
+    {
+     "id": "py-algorithms.searching-and-sorting",
+     "title": "Searching and sorting",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.search",
+       "title": "Finding things fast",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.steps",
+       "title": "Counting steps",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.sorting",
+       "title": "How sorting works",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-algorithms.powerful-ideas",
+     "title": "Powerful ideas",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.recursion",
+       "title": "Functions that call themselves",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.stacks",
+       "title": "Stacks and queues",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.numbers",
+       "title": "Number tricks",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.paths",
+       "title": "Finding a way",
+       "kind": "lesson"
+      },
+      {
+       "id": "py.memory",
+       "title": "Remembering answers",
+       "kind": "lesson"
+      }
+     ]
+    },
+    {
+     "id": "py-algorithms.test-algorithms",
+     "title": "Test: Algorithms",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.test.algorithms",
+       "title": "Test: Algorithms",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "py-projects",
+   "title": "Projects",
+   "about": "Build real games and tools, one tested step at a time.",
+   "order": 10,
+   "chapters": [
+    {
+     "id": "py-projects.games",
+     "title": "Games",
+     "order": 1,
+     "lessons": [
+      {
+       "id": "py.project.guess",
+       "title": "Guess the number",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.words",
+       "title": "Word mystery",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.tictactoe",
+       "title": "Tic-tac-toe with a clever opponent",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.adventure",
+       "title": "Text adventure",
+       "kind": "project"
+      }
+     ]
+    },
+    {
+     "id": "py-projects.tools",
+     "title": "Tools",
+     "order": 2,
+     "lessons": [
+      {
+       "id": "py.project.cipher",
+       "title": "Secret messages",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.quiz",
+       "title": "Quiz from a file",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.tasks",
+       "title": "To-do list that remembers",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.report",
+       "title": "School report maker",
+       "kind": "project"
+      },
+      {
+       "id": "py.project.life",
+       "title": "Game of Life",
+       "kind": "project"
+      }
+     ]
+    },
+    {
+     "id": "py-projects.final-test",
+     "title": "Final test",
+     "order": 3,
+     "lessons": [
+      {
+       "id": "py.final",
+       "title": "Python final test",
+       "kind": "test"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

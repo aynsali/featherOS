@@ -4,6 +4,9 @@ import "."
 
 Item {
     id: arena
+    readonly property bool playing: battle !== null || trial !== ""
+    onPlayingChanged: sh.hold("arena", playing)
+    Component.onDestruction: if (playing) sh.hold("arena", false)
     property string tab: "daily"
     property var battle: null
     property string note
@@ -75,6 +78,7 @@ Item {
         id: hall
         visible: !arena.result && !arena.battle && !arena.trial
         anchors.fill: parent
+        anchors.margins: 14
         spacing: 14
         RowLayout {
             Item { Layout.fillWidth: true; implicitHeight: 1 }
@@ -86,47 +90,64 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            // daily
-            Card {
+            // daily: one big card for today's challenge, then what a streak is worth
+            Rectangle {
+                id: today
                 visible: arena.tab === "daily"
-                width: parent.width
-                height: daily.height + 36
+                width: parent.width; height: Math.max(188, words.height + 48); radius: 26
                 readonly property var d: arena.r.daily
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#7a2230" }
+                    GradientStop { position: 1; color: "#a8531f" }
+                }
                 Column {
-                    id: daily
-                    x: 20; y: 18
-                    width: parent.width - 40
-                    spacing: 12
-                    Label { text: "Daily challenge"; size: 22; tight: -0.025; font.weight: Font.DemiBold }
-                    Muted { width: parent.width; text: "5 new questions from the lessons you have finished. 60 seconds each, 3 hearts. Win it for 30 XP and 3 silver, or 5 silver with no mistakes." }
+                    id: words
+                    x: 26; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 220
+                    spacing: 10
+                    Label { text: "Daily challenge"; size: 26; tight: -0.03; font.weight: Font.Bold; color: "#ffffff" }
+                    Text {
+                        width: parent.width; wrapMode: Text.Wrap; color: "#ffe6d8"; font.family: "Roboto"; font.pixelSize: 14
+                        text: "5 questions from lessons you have finished, 60 seconds each. Win 30 XP and 3 silver, or 5 silver with no mistakes."
+                    }
                     Row {
-                        spacing: 12
-                        Cta {
-                            readonly property var d: arena.r.daily
-                            enabled: arena.r.battle === "daily" || !(d.why || d.won || !d.left)
-                            label: arena.r.battle === "daily" ? "Continue" : d.why ? d.why : d.won ? "Won today" : d.left ? "Start" : "No tries left today"
-                            onClicked: arena.startBattle("daily")
+                        spacing: 10
+                        Pips { shape: "heart"; count: 3 }
+                        Text { anchors.verticalCenter: parent.verticalCenter; color: "#ffffff"; font.family: "Roboto"; font.pixelSize: 13
+                            text: today.d.why || today.d.won ? "" : today.d.left + " of 3 tries left" }
+                    }
+                    GameButton {
+                        meaning: "coin"; icon: "play"
+                        enabled: arena.r.battle === "daily" || !(today.d.why || today.d.won || !today.d.left)
+                        label: arena.r.battle === "daily" ? "Continue" : today.d.why ? today.d.why : today.d.won ? "Won today" : today.d.left ? "Start" : "No tries left today"
+                        onClicked: arena.startBattle("daily")
+                    }
+                }
+                Emblem { anchors.right: parent.right; anchors.rightMargin: 40; anchors.verticalCenter: parent.verticalCenter; size: 120; skin: "gold" }
+            }
+            Row {
+                visible: arena.tab === "daily"
+                width: parent.width; spacing: 12
+                Repeater {
+                    model: [[3, 10], [7, 25], [14, 50]]
+                    Rectangle {
+                        readonly property bool got: (S.streak || 0) >= modelData[0]
+                        width: (parent.width - 24) / 3; height: 96; radius: 20
+                        color: Theme.s1; border.width: got ? 2 : 1; border.color: got ? Theme.streak : Theme.line
+                        Column {
+                            anchors.centerIn: parent; spacing: 4
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: "+" + modelData[1] + "% coins"; size: 20; font.weight: Font.Bold; color: parent.parent.got ? Theme.streak : Theme.text }
+                            Muted { anchors.horizontalCenter: parent.horizontalCenter; size: 12; wrapMode: Text.NoWrap
+                                text: parent.parent.got ? "Yours: " + modelData[0] + " days in a row" : Math.min(S.streak || 0, modelData[0]) + " of " + modelData[0] + " days in a row" }
                         }
-                        Muted { anchors.verticalCenter: parent.verticalCenter; text: arena.r.daily.why || arena.r.daily.won ? "" : arena.r.daily.left + " of 3 tries left" }
                     }
                 }
             }
-            Card {
-                visible: arena.tab === "daily"
+            Muted {
+                visible: arena.tab === "daily" && (!!arena.r.extra_heart || !!arena.r.slow_clock)
                 width: parent.width
-                height: bonus.height + 36
-                Column {
-                    id: bonus
-                    x: 20; y: 18
-                    width: parent.width - 40
-                    spacing: 6
-                    Label { text: "Coin bonus"; size: 16; font.weight: Font.DemiBold }
-                    Muted {
-                        width: parent.width
-                        text: (S.mult > 1 ? "Your " + S.streak + " day streak pays " + Math.round((S.mult - 1) * 100) + "% more coins." : "Learn 3 days in a row and your coins pay 10% more, 7 days 25%, 14 days 50%.")
-                              + (arena.r.extra_heart ? " Next battle: one extra heart." : "") + (arena.r.slow_clock ? " Next battle: slow clock." : "")
-                    }
-                }
+                text: [arena.r.extra_heart ? "Next battle: one extra heart." : "", arena.r.slow_clock ? "Next battle: slow clock." : ""].filter(Boolean).join(" ")
             }
 
             // bosses
@@ -171,6 +192,7 @@ Item {
     // ---------- a battle ----------
     ColumnLayout {
         id: fight
+        anchors.margins: 14
         visible: !arena.result && arena.battle !== null
         anchors.fill: parent
         spacing: 14
@@ -202,13 +224,14 @@ Item {
     // ---------- a code trial ----------
     ColumnLayout {
         id: trialView
+        anchors.margins: 14
         visible: !arena.result && !!arena.trial
         anchors.fill: parent
         spacing: 14
         readonly property var t: (arena.r.trials || []).filter(function (x) { return x.id === arena.trial })[0] || ({title: "", text: "", example: "", coins: {}})
         RowLayout {
             spacing: 12
-            Cta { ghost: true; small: true; label: "Back"; onClicked: arena.trial = "" }
+            IconBtn { icon: "back"; name: "Back to the challenges"; onClicked: arena.trial = "" }
             Label { Layout.fillWidth: true; text: trialView.t.title; size: 22; tight: -0.025; font.weight: Font.DemiBold }
             Price { cost: trialView.t.coins }
             Cta { label: "Run tests"; enabled: !arena.testing; onClicked: arena.runTrial() }

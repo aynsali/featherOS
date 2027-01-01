@@ -25,6 +25,7 @@ struct Files {
     // who did it: [account, program], and whether to leave it out
     std::function<bool(pid_t, std::string &, std::string &)> who;
     std::function<void(const std::string &, const std::string &)> drive;  // mount point, name ("" when removed)
+    std::function<void(pid_t, const std::string &)> wrote;  // a file was saved or renamed into place
 
     struct Recent { std::string path; long long size; double at; };
     std::unordered_map<pid_t, std::deque<Recent>> opened;
@@ -45,6 +46,11 @@ struct Files {
         watchTree(home);
         for (const char *d : {"/.local", "/.local/share", "/.local/share/Trash", "/.local/share/Trash/files"}) mkdirAs(home + d);
         watchTree(home + "/.local/share/Trash/files");
+        // the shared scratch folders, one level only, so a download cannot be parked there and copied in
+        for (const char *d : {"/tmp", "/var/tmp", "/dev/shm"}) {
+            onDisk(d);
+            fanotify_mark(fd, FAN_MARK_ADD | FAN_MARK_DONT_FOLLOW | FAN_MARK_ONLYDIR, FAN_CLOSE_WRITE | FAN_RENAME | FAN_EVENT_ON_CHILD, AT_FDCWD, d);
+        }
         return true;
     }
     void onDisk(const std::string &folder) {
@@ -187,7 +193,8 @@ struct Files {
         if (!known) { user = "unknown"; app = "Unknown (closed at once)"; }
         struct stat st{};
         if (mask & FAN_RENAME) {
-            if (folder && !to.empty()) watchTree(to);
+            if (folder && to.rfind(home + "/", 0) == 0) watchTree(to);
+            if (!folder && !to.empty() && wrote) wrote(m->pid, to);
             std::string a = from.empty() ? "" : shown(from), b = to.empty() ? "" : shown(to);
             if (a.empty() && b.empty()) return;
             long long size = !to.empty() && lstat(to.c_str(), &st) == 0 && !folder ? st.st_size : -1;
@@ -207,6 +214,7 @@ struct Files {
             return;
         }
         if (at.empty()) return;
+        if ((mask & FAN_CLOSE_WRITE) && !folder && wrote) wrote(m->pid, at);
         std::string name = shown(at);
         if (mask & FAN_CREATE && folder) watchTree(at);
         if (name.empty()) return;

@@ -1,0 +1,2510 @@
+{
+  "schema": 1,
+  "id": "bd-class-9-10-science-bn",
+  "title_en": "Class 9-10 Science",
+  "title_bn": "নবম-দশম শ্রেণি বিজ্ঞান",
+  "class": "9-10",
+  "group": "science",
+  "version": "Bangla version",
+  "country": "BD",
+  "board": "NCTB",
+  "edition": "2027 school year (revised July 2026)",
+  "source": [
+    "https://porashona.bd/books#class-9",
+    "https://porashona.bd/nctb#general/class-9"
+  ],
+  "retrieved": "2026-12-31",
+  "tutorial_types": [
+    "video_file",
+    "youtube_link",
+    "todo_list",
+    "text",
+    "audio",
+    "mcq"
+  ],
+  "subject_count": 14,
+  "module_count": 256,
+  "subjects": [
+    {
+      "id": "bangla-1st-paper",
+      "name_en": "Bangla 1st Paper",
+      "name_bn": "বাংলা প্রথম পত্র",
+      "type": "compulsory",
+      "board_code": "101",
+      "books_bn": [
+        "বাংলা সাহিত্য",
+        "বাংলা সহপাঠ"
+      ],
+      "title_en_source": "translated or transliterated for this file; the board has no English edition",
+      "module_count": 58,
+      "parts": [
+        {
+          "id": "prose",
+          "name_en": "Prose",
+          "name_bn": "গদ্য"
+        },
+        {
+          "id": "poetry",
+          "name_en": "Poetry",
+          "name_bn": "কবিতা"
+        },
+        {
+          "id": "novel",
+          "name_en": "Novel",
+          "name_bn": "উপন্যাস"
+        },
+        {
+          "id": "drama",
+          "name_en": "Drama",
+          "name_bn": "নাটক"
+        }
+      ],
+      "note": "Numbers restart in each part, as in the books. Use 'order' for the running order.",
+      "modules": [
+        {
+          "id": "bangla-1st-paper.prose-pratyupakar",
+          "order": 1,
+          "number": 1,
+          "title_en": "Returning a Favour (Pratyupakar)",
+          "title_bn": "প্রত্যুপকার",
+          "part": "prose",
+          "author_bn": "ঈশ্বরচন্দ্র বিদ্যাসাগর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-phuler-bibaha",
+          "order": 2,
+          "number": 2,
+          "title_en": "The Marriage of the Flowers (Phuler Bibaha)",
+          "title_bn": "ফুলের বিবাহ",
+          "part": "prose",
+          "author_bn": "বঙ্কিমচন্দ্র চট্টোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-subha",
+          "order": 3,
+          "number": 3,
+          "title_en": "Subha",
+          "title_bn": "সুভা",
+          "part": "prose",
+          "author_bn": "রবীন্দ্রনাথ ঠাকুর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-library",
+          "order": 4,
+          "number": 4,
+          "title_en": "Library",
+          "title_bn": "লাইব্রেরি",
+          "part": "prose",
+          "author_bn": "রবীন্দ্রনাথ ঠাকুর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-boi-pora",
+          "order": 5,
+          "number": 5,
+          "title_en": "Reading Books (Boi Pora)",
+          "title_bn": "বই পড়া",
+          "part": "prose",
+          "author_bn": "প্রমথ চৌধুরী",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-abhagir-swarga",
+          "order": 6,
+          "number": 6,
+          "title_en": "Abhagi's Heaven (Abhagir Swarga)",
+          "title_bn": "অভাগীর স্বর্গ",
+          "part": "prose",
+          "author_bn": "শরৎচন্দ্র চট্টোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-niriha-bangali",
+          "order": 7,
+          "number": 7,
+          "title_en": "The Harmless Bengali (Niriha Bangali)",
+          "title_bn": "নিরীহ বাঙালি",
+          "part": "prose",
+          "author_bn": "রোকেয়া সাখাওয়াত হোসেন",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-palli-sahitya",
+          "order": 8,
+          "number": 8,
+          "title_en": "Folk Literature (Palli Sahitya)",
+          "title_bn": "পল্লিসাহিত্য",
+          "part": "prose",
+          "author_bn": "মুহম্মদ শহীদুল্লাহ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-uddyam-o-porishrom",
+          "order": 9,
+          "number": 9,
+          "title_en": "Initiative and Hard Work (Uddyam o Porishrom)",
+          "title_bn": "উদ্যম ও পরিশ্রম",
+          "part": "prose",
+          "author_bn": "মোহাম্মদ লুৎফর রহমান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-jibone-shilper-sthan",
+          "order": 10,
+          "number": 10,
+          "title_en": "The Place of Art in Life (Jibone Shilper Sthan)",
+          "title_bn": "জীবনে শিল্পের স্থান",
+          "part": "prose",
+          "author_bn": "এস. ওয়াজেদ আলি",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-am-antir-bhepu",
+          "order": 11,
+          "number": 11,
+          "title_en": "The Mango-Stone Whistle (Am Antir Bhepu)",
+          "title_bn": "আম-আঁটির ভেঁপু",
+          "part": "prose",
+          "author_bn": "বিভূতিভূষণ বন্দ্যোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-manush-muhammad",
+          "order": 12,
+          "number": 12,
+          "title_en": "Muhammad (SAW) the Man (Manush Muhammad)",
+          "title_bn": "মানুষ মুহম্মদ (স.)",
+          "part": "prose",
+          "author_bn": "মোহাম্মদ ওয়াজেদ আলী",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-upekkhito-shoktir-udbodhon",
+          "order": 13,
+          "number": 13,
+          "title_en": "Awakening the Neglected Power (Upekkhito Shoktir Udbodhon)",
+          "title_bn": "উপেক্ষিত শক্তির উদ্বোধন",
+          "part": "prose",
+          "author_bn": "কাজী নজরুল ইসলাম",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-nimgachh",
+          "order": 14,
+          "number": 14,
+          "title_en": "The Neem Tree (Nimgachh)",
+          "title_bn": "নিমগাছ",
+          "part": "prose",
+          "author_bn": "বনফুল",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-shikkha-o-monushyotto",
+          "order": 15,
+          "number": 15,
+          "title_en": "Education and Humanity (Shikkha o Monushyotto)",
+          "title_bn": "শিক্ষা ও মনুষ্যত্ব",
+          "part": "prose",
+          "author_bn": "মোতাহের হোসেন চৌধুরী",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-probash-bondhu",
+          "order": 16,
+          "number": 16,
+          "title_en": "Friend in a Foreign Land (Probash Bondhu)",
+          "title_bn": "প্রবাস বন্ধু",
+          "part": "prose",
+          "author_bn": "সৈয়দ মুজতবা আলী",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-momotadi",
+          "order": 17,
+          "number": 17,
+          "title_en": "Momotadi",
+          "title_bn": "মমতাদি",
+          "part": "prose",
+          "author_bn": "মানিক বন্দ্যোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-bonmanush",
+          "order": 18,
+          "number": 18,
+          "title_en": "The Wild Man (Bonmanush)",
+          "title_bn": "বনমানুষ",
+          "part": "prose",
+          "author_bn": "আবু ইসহাক",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-ekattorer-dinguli",
+          "order": 19,
+          "number": 19,
+          "title_en": "The Days of Seventy-One (Ekattorer Dinguli)",
+          "title_bn": "একাত্তরের দিনগুলি",
+          "part": "prose",
+          "author_bn": "জাহানারা ইমাম",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-shadhinota-amar-shadhinota",
+          "order": 20,
+          "number": 20,
+          "title_en": "Freedom, My Freedom (Shadhinota Amar Shadhinota)",
+          "title_bn": "স্বাধীনতা আমার স্বাধীনতা",
+          "part": "prose",
+          "author_bn": "মমতাজউদদীন আহমদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-ekusher-golpo",
+          "order": 21,
+          "number": 21,
+          "title_en": "A Story of Ekushey (Ekusher Golpo)",
+          "title_bn": "একুশের গল্প",
+          "part": "prose",
+          "author_bn": "জহির রায়হান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-shadhinota-juddher-smriti",
+          "order": 22,
+          "number": 22,
+          "title_en": "Memories of the War of Independence (Shadhinota Juddher Smriti)",
+          "title_bn": "স্বাধীনতা যুদ্ধের স্মৃতি",
+          "part": "prose",
+          "author_bn": "জিয়াউর রহমান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-amader-shongskriti",
+          "order": 23,
+          "number": 23,
+          "title_en": "Our Culture (Amader Shongskriti)",
+          "title_bn": "আমাদের সংস্কৃতি",
+          "part": "prose",
+          "author_bn": "আনিসুজ্জামান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-sahityer-rup-o-riti",
+          "order": 24,
+          "number": 24,
+          "title_en": "Forms and Styles of Literature (Sahityer Rup o Riti)",
+          "title_bn": "সাহিত্যের রূপ ও রীতি",
+          "part": "prose",
+          "author_bn": "হায়াৎ মামুদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-bangla-shobdo",
+          "order": 25,
+          "number": 25,
+          "title_en": "Bangla Words (Bangla Shobdo)",
+          "title_bn": "বাঙলা শব্দ",
+          "part": "prose",
+          "author_bn": "হুমায়ুন আজাদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.prose-amader-notun-gourobgatha",
+          "order": 26,
+          "number": 26,
+          "title_en": "Our New Saga of Glory (Amader Notun Gourobgatha)",
+          "title_bn": "আমাদের নতুন গৌরবগাথা",
+          "part": "prose",
+          "author_bn": "সংকলিত",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-bondona",
+          "order": 27,
+          "number": 1,
+          "title_en": "Invocation (Bondona)",
+          "title_bn": "বন্দনা",
+          "part": "poetry",
+          "author_bn": "শাহ মুহম্মদ সগীর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-hamd",
+          "order": 28,
+          "number": 2,
+          "title_en": "Hamd (Praise of God)",
+          "title_bn": "হামদ্",
+          "part": "poetry",
+          "author_bn": "আলাওল",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-bongobani",
+          "order": 29,
+          "number": 3,
+          "title_en": "The Bangla Tongue (Bongobani)",
+          "title_bn": "বঙ্গবাণী",
+          "part": "poetry",
+          "author_bn": "আবদুল হাকিম",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-kopotaksha-nod",
+          "order": 30,
+          "number": 4,
+          "title_en": "The River Kopotaksha (Kopotaksha Nod)",
+          "title_bn": "কপোতাক্ষ নদ",
+          "part": "poetry",
+          "author_bn": "মাইকেল মধুসূদন দত্ত",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-jibon-songit",
+          "order": 31,
+          "number": 5,
+          "title_en": "Song of Life (Jibon Songit)",
+          "title_bn": "জীবন-সঙ্গীত",
+          "part": "poetry",
+          "author_bn": "হেমচন্দ্র বন্দ্যোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-pran",
+          "order": 32,
+          "number": 6,
+          "title_en": "Life (Pran)",
+          "title_bn": "প্রাণ",
+          "part": "poetry",
+          "author_bn": "রবীন্দ্রনাথ ঠাকুর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-juta-abishkar",
+          "order": 33,
+          "number": 7,
+          "title_en": "The Invention of Shoes (Juta Abishkar)",
+          "title_bn": "জুতা-আবিষ্কার",
+          "part": "poetry",
+          "author_bn": "রবীন্দ্রনাথ ঠাকুর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-ondhobodhu",
+          "order": 34,
+          "number": 8,
+          "title_en": "The Blind Bride (Ondhobodhu)",
+          "title_bn": "অন্ধবধূ",
+          "part": "poetry",
+          "author_bn": "যতীন্দ্রমোহন বাগচী",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-jhornar-gan",
+          "order": 35,
+          "number": 9,
+          "title_en": "Song of the Waterfall (Jhornar Gan)",
+          "title_bn": "ঝরনার গান",
+          "part": "poetry",
+          "author_bn": "সত্যেন্দ্রনাথ দত্ত",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-chhayabaji",
+          "order": 36,
+          "number": 10,
+          "title_en": "Shadow Play (Chhayabaji)",
+          "title_bn": "ছায়াবাজি",
+          "part": "poetry",
+          "author_bn": "সুকুমার রায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-jibon-binimoy",
+          "order": 37,
+          "number": 11,
+          "title_en": "A Life for a Life (Jibon Binimoy)",
+          "title_bn": "জীবন বিনিময়",
+          "part": "poetry",
+          "author_bn": "গোলাম মোস্তফা",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-manush",
+          "order": 38,
+          "number": 12,
+          "title_en": "Human (Manush)",
+          "title_bn": "মানুষ",
+          "part": "poetry",
+          "author_bn": "কাজী নজরুল ইসলাম",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-umar-faruk",
+          "order": 39,
+          "number": 13,
+          "title_en": "Umar Faruk",
+          "title_bn": "উমর ফারুক",
+          "part": "poetry",
+          "author_bn": "কাজী নজরুল ইসলাম",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-seidin-ei-math",
+          "order": 40,
+          "number": 14,
+          "title_en": "This Field on That Day (Seidin Ei Math)",
+          "title_bn": "সেইদিন এই মাঠ",
+          "part": "poetry",
+          "author_bn": "জীবনানন্দ দাশ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-jabo-ami-tomar-deshe",
+          "order": 41,
+          "number": 15,
+          "title_en": "I Will Go to Your Land (Jabo Ami Tomar Deshe)",
+          "title_bn": "যাব আমি তোমার দেশে",
+          "part": "poetry",
+          "author_bn": "জসীমউদ্দীন",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-ekti-kafi",
+          "order": 42,
+          "number": 16,
+          "title_en": "A Kafi (Ekti Kafi)",
+          "title_bn": "একটি কাফি",
+          "part": "poetry",
+          "author_bn": "বিষ্ণু দে",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-amar-desh",
+          "order": 43,
+          "number": 17,
+          "title_en": "My Country (Amar Desh)",
+          "title_bn": "আমার দেশ",
+          "part": "poetry",
+          "author_bn": "সুফিয়া কামাল",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-ami-kono-agontuk-noi",
+          "order": 44,
+          "number": 18,
+          "title_en": "I Am No Stranger (Ami Kono Agontuk Noi)",
+          "title_bn": "আমি কোনো আগন্তুক নই",
+          "part": "poetry",
+          "author_bn": "আহসান হাবীব",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-brishti",
+          "order": 45,
+          "number": 19,
+          "title_en": "Rain (Brishti)",
+          "title_bn": "বৃষ্টি",
+          "part": "poetry",
+          "author_bn": "ফররুখ আহমদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-may-diner-kobita",
+          "order": 46,
+          "number": 20,
+          "title_en": "May Day Poem (May Diner Kobita)",
+          "title_bn": "মে-দিনের কবিতা",
+          "part": "poetry",
+          "author_bn": "সুভাষ মুখোপাধ্যায়",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-asha",
+          "order": 47,
+          "number": 21,
+          "title_en": "Hope (Asha)",
+          "title_bn": "আশা",
+          "part": "poetry",
+          "author_bn": "সিকান্দার আবু জাফর",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-poster",
+          "order": 48,
+          "number": 22,
+          "title_en": "Poster",
+          "title_bn": "পোস্টার",
+          "part": "poetry",
+          "author_bn": "আবুল হোসেন",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-runner",
+          "order": 49,
+          "number": 23,
+          "title_en": "The Runner",
+          "title_bn": "রানার",
+          "part": "poetry",
+          "author_bn": "সুকান্ত ভট্টাচার্য",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-tomake-paoyar-jonnye",
+          "order": 50,
+          "number": 24,
+          "title_en": "To Have You, O Freedom (Tomake Paoyar Jonnye, He Shadhinota)",
+          "title_bn": "তোমাকে পাওয়ার জন্যে, হে স্বাধীনতা",
+          "part": "poetry",
+          "author_bn": "শামসুর রাহমান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-obak-shurjodoy",
+          "order": 51,
+          "number": 25,
+          "title_en": "A Wondrous Sunrise (Obak Shurjodoy)",
+          "title_bn": "অবাক সূর্যোদয়",
+          "part": "poetry",
+          "author_bn": "হাসান হাফিজুর রহমান",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-boshekh",
+          "order": 52,
+          "number": 26,
+          "title_en": "Boshekh",
+          "title_bn": "বোশেখ",
+          "part": "poetry",
+          "author_bn": "আল মাহমুদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-chunia-amar-arcadia",
+          "order": 53,
+          "number": 27,
+          "title_en": "Chunia, My Arcadia",
+          "title_bn": "চুনিয়া আমার আর্কেডিয়া",
+          "part": "poetry",
+          "author_bn": "রফিক আজাদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.poem-michhil",
+          "order": 54,
+          "number": 28,
+          "title_en": "The Procession (Michhil)",
+          "title_bn": "মিছিল",
+          "part": "poetry",
+          "author_bn": "রুদ্র মুহম্মদ শহিদুল্লাহ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.novel-introduction",
+          "order": 55,
+          "number": 1,
+          "title_en": "The Novel: Introduction",
+          "title_bn": "উপন্যাস: ভূমিকা",
+          "part": "novel",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.novel-1971",
+          "order": 56,
+          "number": 2,
+          "title_en": "1971 (novel)",
+          "title_bn": "১৯৭১",
+          "part": "novel",
+          "author_bn": "হুমায়ূন আহমেদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.drama-introduction",
+          "order": 57,
+          "number": 1,
+          "title_en": "Drama: Introduction",
+          "title_bn": "নাটক: ভূমিকা",
+          "part": "drama",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-1st-paper.drama-bohipir",
+          "order": 58,
+          "number": 2,
+          "title_en": "Bohipir (play)",
+          "title_bn": "বহিপীর",
+          "part": "drama",
+          "author_bn": "সৈয়দ ওয়ালীউল্লাহ",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "bangla-2nd-paper",
+      "name_en": "Bangla 2nd Paper",
+      "name_bn": "বাংলা দ্বিতীয় পত্র",
+      "type": "compulsory",
+      "board_code": "102",
+      "books_bn": [
+        "বাংলা ভাষার ব্যাকরণ ও নির্মিতি"
+      ],
+      "title_en_source": "translated or transliterated for this file; the board has no English edition",
+      "module_count": 49,
+      "parts": [
+        {
+          "id": "grammar",
+          "name_en": "Grammar",
+          "name_bn": "ব্যাকরণ"
+        },
+        {
+          "id": "composition",
+          "name_en": "Composition",
+          "name_bn": "নির্মিতি"
+        }
+      ],
+      "note": "The book calls these paricched (sections). Its contents page misprints 23 as a second 22.",
+      "modules": [
+        {
+          "id": "bangla-2nd-paper.bhasha-o-bangla-bhasha",
+          "order": 1,
+          "number": 1,
+          "title_en": "Language and the Bangla Language",
+          "title_bn": "ভাষা ও বাংলা ভাষা",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bangla-byakoron",
+          "order": 2,
+          "number": 2,
+          "title_en": "Bangla Grammar",
+          "title_bn": "বাংলা ব্যাকরণ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bhashar-riti-o-bibhajon",
+          "order": 3,
+          "number": 3,
+          "title_en": "Styles and Varieties of Bangla",
+          "title_bn": "বাংলা ভাষার রীতি ও বিভাজন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bagjontro",
+          "order": 4,
+          "number": 4,
+          "title_en": "Organs of Speech",
+          "title_bn": "বাগ্‌যন্ত্র",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.dhoni-o-borno",
+          "order": 5,
+          "number": 5,
+          "title_en": "Sounds and Letters",
+          "title_bn": "ধ্বনি ও বর্ণ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shorodhoni",
+          "order": 6,
+          "number": 6,
+          "title_en": "Vowel Sounds",
+          "title_bn": "স্বরধ্বনি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.byonjondhoni",
+          "order": 7,
+          "number": 7,
+          "title_en": "Consonant Sounds",
+          "title_bn": "ব্যঞ্জনধ্বনি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.borner-uccharon",
+          "order": 8,
+          "number": 8,
+          "title_en": "Pronunciation of Letters",
+          "title_bn": "বর্ণের উচ্চারণ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shobdo-o-poder-gothon",
+          "order": 9,
+          "number": 9,
+          "title_en": "Structure of Words and Parts of Speech",
+          "title_bn": "শব্দ ও পদের গঠন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.uposhorgo",
+          "order": 10,
+          "number": 10,
+          "title_en": "Word Formation with Prefixes (Uposhorgo)",
+          "title_bn": "উপসর্গ দিয়ে শব্দ গঠন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.prottoy",
+          "order": 11,
+          "number": 11,
+          "title_en": "Word Formation with Suffixes (Prottoy)",
+          "title_bn": "প্রত্যয় দিয়ে শব্দ গঠন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shomash",
+          "order": 12,
+          "number": 12,
+          "title_en": "Word Formation by Compounding (Shomash)",
+          "title_bn": "সমাস প্রক্রিয়ায় শব্দ গঠন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shondhi",
+          "order": 13,
+          "number": 13,
+          "title_en": "Sandhi (Joining of Sounds)",
+          "title_bn": "সন্ধি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shobdodwitto",
+          "order": 14,
+          "number": 14,
+          "title_en": "Word Reduplication",
+          "title_bn": "শব্দদ্বিত্ব",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.norbachok-o-naribachok",
+          "order": 15,
+          "number": 15,
+          "title_en": "Masculine and Feminine Words",
+          "title_bn": "নরবাচক ও নারীবাচক শব্দ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shonkhyabachok",
+          "order": 16,
+          "number": 16,
+          "title_en": "Number Words",
+          "title_bn": "সংখ্যাবাচক শব্দ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shobder-shrenibibhag",
+          "order": 17,
+          "number": 17,
+          "title_en": "Classification of Words",
+          "title_bn": "শব্দের শ্রেণিবিভাগ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bisheshyo",
+          "order": 18,
+          "number": 18,
+          "title_en": "Noun",
+          "title_bn": "বিশেষ্য",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shorbonam",
+          "order": 19,
+          "number": 19,
+          "title_en": "Pronoun",
+          "title_bn": "সর্বনাম",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bisheshon",
+          "order": 20,
+          "number": 20,
+          "title_en": "Adjective",
+          "title_bn": "বিশেষণ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.kriya",
+          "order": 21,
+          "number": 21,
+          "title_en": "Verb",
+          "title_bn": "ক্রিয়া",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.kriyabisheshon",
+          "order": 22,
+          "number": 22,
+          "title_en": "Adverb",
+          "title_bn": "ক্রিয়াবিশেষণ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.onushorgo",
+          "order": 23,
+          "number": 23,
+          "title_en": "Postposition",
+          "title_bn": "অনুসর্গ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.jojok",
+          "order": 24,
+          "number": 24,
+          "title_en": "Conjunction",
+          "title_bn": "যোজক",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.abeg",
+          "order": 25,
+          "number": 25,
+          "title_en": "Interjection",
+          "title_bn": "আবেগ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.nirdeshok",
+          "order": 26,
+          "number": 26,
+          "title_en": "Determiner",
+          "title_bn": "নির্দেশক",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bochon",
+          "order": 27,
+          "number": 27,
+          "title_en": "Number (Singular and Plural)",
+          "title_bn": "বচন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bibhokti",
+          "order": 28,
+          "number": 28,
+          "title_en": "Case Endings (Bibhokti)",
+          "title_bn": "বিভক্তি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.kriyabibhokti",
+          "order": 29,
+          "number": 29,
+          "title_en": "Verb Endings",
+          "title_bn": "ক্রিয়াবিভক্তি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.kriyar-kal",
+          "order": 30,
+          "number": 30,
+          "title_en": "Tense",
+          "title_bn": "ক্রিয়ার কাল",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bakyer-ongsho",
+          "order": 31,
+          "number": 31,
+          "title_en": "Parts and Classes of Sentences",
+          "title_bn": "বাক্যের অংশ ও শ্রেণিবিভাগ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bakyer-borgo",
+          "order": 32,
+          "number": 32,
+          "title_en": "Phrases of the Sentence",
+          "title_bn": "বাক্যের বর্গ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.uddeshyo-o-bidheyo",
+          "order": 33,
+          "number": 33,
+          "title_en": "Subject and Predicate",
+          "title_bn": "উদ্দেশ্য ও বিধেয়",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shorol-jotil-jougik",
+          "order": 34,
+          "number": 34,
+          "title_en": "Simple, Complex and Compound Sentences",
+          "title_bn": "সরল, জটিল ও যৌগিক বাক্য",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.karok",
+          "order": 35,
+          "number": 35,
+          "title_en": "Case (Karok)",
+          "title_bn": "কারক",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bachyo",
+          "order": 36,
+          "number": 36,
+          "title_en": "Voice",
+          "title_bn": "বাচ্য",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.ukti",
+          "order": 37,
+          "number": 37,
+          "title_en": "Direct and Indirect Speech",
+          "title_bn": "উক্তি",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.jotichinho",
+          "order": 38,
+          "number": 38,
+          "title_en": "Punctuation",
+          "title_bn": "যতিচিহ্ন",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bagortho",
+          "order": 39,
+          "number": 39,
+          "title_en": "Meaning of Words (Semantics)",
+          "title_bn": "বাগর্থ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bagdhara",
+          "order": 40,
+          "number": 40,
+          "title_en": "Idioms",
+          "title_bn": "বাগ্‌ধারা",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.protishobdo",
+          "order": 41,
+          "number": 41,
+          "title_en": "Synonyms",
+          "title_bn": "প্রতিশব্দ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.biporit-shobdo",
+          "order": 42,
+          "number": 42,
+          "title_en": "Antonyms",
+          "title_bn": "বিপরীত শব্দ",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shobdojor",
+          "order": 43,
+          "number": 43,
+          "title_en": "Similar-Sounding Word Pairs",
+          "title_bn": "শব্দজোড়",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.onuchchhed",
+          "order": 44,
+          "number": 44,
+          "title_en": "Paragraph Writing",
+          "title_bn": "অনুচ্ছেদ",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.sharangsho-o-sharmormo",
+          "order": 45,
+          "number": 45,
+          "title_en": "Summary and Gist",
+          "title_bn": "সারাংশ ও সারমর্ম",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.bhab-shomprosharon",
+          "order": 46,
+          "number": 46,
+          "title_en": "Amplification of an Idea",
+          "title_bn": "ভাবসম্প্রসারণ",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.chithipotro",
+          "order": 47,
+          "number": 47,
+          "title_en": "Letter Writing",
+          "title_bn": "চিঠিপত্র",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.shongbad-protibedon",
+          "order": 48,
+          "number": 48,
+          "title_en": "News Report",
+          "title_bn": "সংবাদ প্রতিবেদন",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "bangla-2nd-paper.probondho",
+          "order": 49,
+          "number": 49,
+          "title_en": "Essay Writing",
+          "title_bn": "প্রবন্ধ",
+          "part": "composition",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "english-1st-paper",
+      "name_en": "English 1st Paper",
+      "name_bn": "ইংরেজি প্রথম পত্র",
+      "type": "compulsory",
+      "board_code": "107",
+      "books_bn": [
+        "English For Today"
+      ],
+      "title_en_source": "printed in the book, NCTB 2027",
+      "module_count": 16,
+      "note": "The book itself is in English, so title_bn repeats the printed English title.",
+      "modules": [
+        {
+          "id": "english-1st-paper.sense-of-self",
+          "order": 1,
+          "number": 1,
+          "title_en": "Sense of Self",
+          "title_bn": "Sense of Self",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.climate-change",
+          "order": 2,
+          "number": 2,
+          "title_en": "Climate Change",
+          "title_bn": "Climate Change",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.pastimes",
+          "order": 3,
+          "number": 3,
+          "title_en": "Pastimes",
+          "title_bn": "Pastimes",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.events-and-festivals",
+          "order": 4,
+          "number": 4,
+          "title_en": "Events and Festivals",
+          "title_bn": "Events and Festivals",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.problems-around-us",
+          "order": 5,
+          "number": 5,
+          "title_en": "Problems Around Us",
+          "title_bn": "Problems Around Us",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.our-neighbours",
+          "order": 6,
+          "number": 6,
+          "title_en": "Our Neighbours",
+          "title_bn": "Our Neighbours",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.people-who-stand-out",
+          "order": 7,
+          "number": 7,
+          "title_en": "People Who Stand Out",
+          "title_bn": "People Who Stand Out",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.world-heritage",
+          "order": 8,
+          "number": 8,
+          "title_en": "World Heritage",
+          "title_bn": "World Heritage",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.unconventional-jobs",
+          "order": 9,
+          "number": 9,
+          "title_en": "Unconventional Jobs",
+          "title_bn": "Unconventional Jobs",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.dreams",
+          "order": 10,
+          "number": 10,
+          "title_en": "Dreams",
+          "title_bn": "Dreams",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.reading-from-english-literature",
+          "order": 11,
+          "number": 11,
+          "title_en": "Reading from English Literature",
+          "title_bn": "Reading from English Literature",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.roots",
+          "order": 12,
+          "number": 12,
+          "title_en": "Roots",
+          "title_bn": "Roots",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.loneliness",
+          "order": 13,
+          "number": 13,
+          "title_en": "Loneliness",
+          "title_bn": "Loneliness",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.renewable-energy",
+          "order": 14,
+          "number": 14,
+          "title_en": "Renewable Energy",
+          "title_bn": "Renewable Energy",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.media-and-e-communication",
+          "order": 15,
+          "number": 15,
+          "title_en": "Media and Modes of E-communication",
+          "title_bn": "Media and Modes of E-communication",
+          "tutorials": []
+        },
+        {
+          "id": "english-1st-paper.graffiti",
+          "order": 16,
+          "number": 16,
+          "title_en": "Graffiti",
+          "title_bn": "Graffiti",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "english-2nd-paper",
+      "name_en": "English 2nd Paper",
+      "name_bn": "ইংরেজি দ্বিতীয় পত্র",
+      "type": "compulsory",
+      "board_code": "108",
+      "books_bn": [
+        "English Grammar and Composition"
+      ],
+      "title_en_source": "printed in the book, NCTB 2027",
+      "module_count": 21,
+      "parts": [
+        {
+          "id": "grammar",
+          "name_en": "Grammar",
+          "name_bn": "Grammar"
+        },
+        {
+          "id": "composition",
+          "name_en": "Composition",
+          "name_bn": "Composition"
+        }
+      ],
+      "note": "The book itself is in English, so title_bn repeats the printed English title.",
+      "modules": [
+        {
+          "id": "english-2nd-paper.noun",
+          "order": 1,
+          "number": 1,
+          "title_en": "The Noun",
+          "title_bn": "The Noun",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.pronouns-and-possessives",
+          "order": 2,
+          "number": 2,
+          "title_en": "Pronouns and Possessives",
+          "title_bn": "Pronouns and Possessives",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.adjectives",
+          "order": 3,
+          "number": 3,
+          "title_en": "Adjectives",
+          "title_bn": "Adjectives",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.verbs-and-tenses",
+          "order": 4,
+          "number": 4,
+          "title_en": "Verbs and Tenses",
+          "title_bn": "Verbs and Tenses",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.verbs-modals",
+          "order": 5,
+          "number": 5,
+          "title_en": "Verbs: Modals",
+          "title_bn": "Verbs: Modals",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.kinds-of-verbs",
+          "order": 6,
+          "number": 6,
+          "title_en": "Kinds of Verbs",
+          "title_bn": "Kinds of Verbs",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.adverb",
+          "order": 7,
+          "number": 7,
+          "title_en": "The Adverb",
+          "title_bn": "The Adverb",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.preposition",
+          "order": 8,
+          "number": 8,
+          "title_en": "The Preposition",
+          "title_bn": "The Preposition",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.sentences",
+          "order": 9,
+          "number": 9,
+          "title_en": "Sentences",
+          "title_bn": "Sentences",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.introductory-it-and-there",
+          "order": 10,
+          "number": 10,
+          "title_en": "Introductory 'it' & 'there'",
+          "title_bn": "Introductory 'it' & 'there'",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.conditionals",
+          "order": 11,
+          "number": 11,
+          "title_en": "Conditionals",
+          "title_bn": "Conditionals",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.passive",
+          "order": 12,
+          "number": 12,
+          "title_en": "The Passive",
+          "title_bn": "The Passive",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.speech",
+          "order": 13,
+          "number": 13,
+          "title_en": "Speech",
+          "title_bn": "Speech",
+          "part": "grammar",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.letters",
+          "order": 14,
+          "number": 14,
+          "title_en": "Letters",
+          "title_bn": "Letters",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.cv-and-cover-letter",
+          "order": 15,
+          "number": 15,
+          "title_en": "CV & Cover Letter",
+          "title_bn": "CV & Cover Letter",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.e-mails",
+          "order": 16,
+          "number": 16,
+          "title_en": "E-mails",
+          "title_bn": "E-mails",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.paragraphs",
+          "order": 17,
+          "number": 17,
+          "title_en": "Short Composition: Paragraphs",
+          "title_bn": "Short Composition: Paragraphs",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.short-composition",
+          "order": 18,
+          "number": 18,
+          "title_en": "Short Composition",
+          "title_bn": "Short Composition",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.completing-stories",
+          "order": 19,
+          "number": 19,
+          "title_en": "Completing Stories",
+          "title_bn": "Completing Stories",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.writing-summaries",
+          "order": 20,
+          "number": 20,
+          "title_en": "Writing Summaries",
+          "title_bn": "Writing Summaries",
+          "part": "composition",
+          "tutorials": []
+        },
+        {
+          "id": "english-2nd-paper.graphs-and-charts",
+          "order": 21,
+          "number": 21,
+          "title_en": "Describing Graphs and Charts",
+          "title_bn": "Describing Graphs and Charts",
+          "part": "composition",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "mathematics",
+      "name_en": "Mathematics",
+      "name_bn": "গণিত",
+      "type": "compulsory",
+      "board_code": "109",
+      "books_bn": [
+        "গণিত"
+      ],
+      "title_en_source": "printed beside the Bangla title in the NCTB 2027 book",
+      "module_count": 17,
+      "modules": [
+        {
+          "id": "mathematics.real-numbers",
+          "order": 1,
+          "number": 1,
+          "title_en": "Fundamentals of Real Numbers",
+          "title_bn": "বাস্তব সংখ্যার মৌলিক ধারণা",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.sets-and-functions",
+          "order": 2,
+          "number": 2,
+          "title_en": "Sets and Functions",
+          "title_bn": "সেট ও ফাংশন",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.algebraic-expressions",
+          "order": 3,
+          "number": 3,
+          "title_en": "Algebraic Expressions",
+          "title_bn": "বীজগাণিতিক রাশি",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.exponents-and-logarithms",
+          "order": 4,
+          "number": 4,
+          "title_en": "Exponents/Indices and Logarithmic Concepts",
+          "title_bn": "সূচক ও লগারিদমের ধারণা",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.equations-in-one-variable",
+          "order": 5,
+          "number": 5,
+          "title_en": "Equations in One Variable",
+          "title_bn": "এক চলকবিশিষ্ট সমীকরণ",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.lines-angles-and-triangles",
+          "order": 6,
+          "number": 6,
+          "title_en": "Basic Geometry: Lines, Angles and Triangles",
+          "title_bn": "মৌলিক জ্যামিতি: সরলরেখা, কোণ ও ত্রিভুজ",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.practical-geometry",
+          "order": 7,
+          "number": 7,
+          "title_en": "Practical Geometry and Constructions",
+          "title_bn": "ব্যবহারিক জ্যামিতি ও অঙ্কন",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.circle",
+          "order": 8,
+          "number": 8,
+          "title_en": "Circle and Its Properties",
+          "title_bn": "বৃত্ত ও এর বৈশিষ্ট্য",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.trigonometric-ratios",
+          "order": 9,
+          "number": 9,
+          "title_en": "Trigonometric Ratios and Identities",
+          "title_bn": "ত্রিকোণমিতিক অনুপাত ও অভেদ",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.heights-and-distances",
+          "order": 10,
+          "number": 10,
+          "title_en": "Heights and Distances",
+          "title_bn": "উচ্চতা ও দূরত্ব",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.algebraic-ratio-and-proportion",
+          "order": 11,
+          "number": 11,
+          "title_en": "Ratio and Proportion in Algebra",
+          "title_bn": "বীজগাণিতিক অনুপাত ও সমানুপাত",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.simultaneous-equations",
+          "order": 12,
+          "number": 12,
+          "title_en": "Simultaneous Linear Equations in Two Variables",
+          "title_bn": "দুই চলকবিশিষ্ট সরল সহসমীকরণ",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.finite-series",
+          "order": 13,
+          "number": 13,
+          "title_en": "Sequences and Finite Series",
+          "title_bn": "অনুক্রম ও সসীম ধারা",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.similarity-ratio-and-symmetry",
+          "order": 14,
+          "number": 14,
+          "title_en": "Similarity, Ratio and Symmetry",
+          "title_bn": "সাদৃশ্য, অনুপাত ও প্রতিসাম্য",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.area-theorems",
+          "order": 15,
+          "number": 15,
+          "title_en": "Area Related Theorems and Geometric Constructions",
+          "title_bn": "ক্ষেত্রফল সংক্রান্ত উপপাদ্য ও জ্যামিতিক অঙ্কন",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.mensuration",
+          "order": 16,
+          "number": 16,
+          "title_en": "Mensuration and Measurement of Solids",
+          "title_bn": "পরিমিতি ও ঘনবস্তুর পরিমাপ",
+          "tutorials": []
+        },
+        {
+          "id": "mathematics.statistics",
+          "order": 17,
+          "number": 17,
+          "title_en": "Statistics",
+          "title_bn": "পরিসংখ্যান",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "bangladesh-and-global-studies",
+      "name_en": "Bangladesh and Global Studies",
+      "name_bn": "বাংলাদেশ ও বিশ্বপরিচয়",
+      "type": "compulsory",
+      "board_code": "150",
+      "books_bn": [
+        "বাংলাদেশ ও বিশ্বপরিচয়"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 16,
+      "modules": [
+        {
+          "id": "bangladesh-and-global-studies.rise-of-nationalism",
+          "order": 1,
+          "number": 1,
+          "title_en": "The Political Movement in East Bengal and the Rise of Nationalism (1947-1970)",
+          "title_bn": "পূর্ব বাংলার আন্দোলন ও জাতীয়তাবাদের উত্থান (১৯৪৭-১৯৭০ খ্রিষ্টাব্দ)",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.independence-of-bangladesh",
+          "order": 2,
+          "number": 2,
+          "title_en": "The Independence of Bangladesh",
+          "title_bn": "বাংলাদেশের স্বাধীনতা",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.architects-of-statehood",
+          "order": 3,
+          "number": 3,
+          "title_en": "The Architects of the Statehood of Bangladesh",
+          "title_bn": "বাংলাদেশ রাষ্ট্রসত্তা বিনির্মাণের স্থপতিবৃন্দ",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.solar-system-and-earth",
+          "order": 4,
+          "number": 4,
+          "title_en": "The Solar System and the Earth",
+          "title_bn": "সৌরজগৎ ও ভূমণ্ডল",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.topography-and-natural-disasters",
+          "order": 5,
+          "number": 5,
+          "title_en": "The Topography and Natural Disasters of Bangladesh",
+          "title_bn": "বাংলাদেশের ভূ-প্রকৃতি ও প্রাকৃতিক দুর্যোগ",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.rivers-and-natural-resources",
+          "order": 6,
+          "number": 6,
+          "title_en": "Rivers and Natural Resources of Bangladesh",
+          "title_bn": "বাংলাদেশের নদ-নদী ও প্রাকৃতিক সম্পদ",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.state-citizenship-and-law",
+          "order": 7,
+          "number": 7,
+          "title_en": "The State, Citizenship and Law",
+          "title_bn": "রাষ্ট্র, নাগরিকতা ও আইন",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.organs-of-government",
+          "order": 8,
+          "number": 8,
+          "title_en": "The Organs of Bangladesh Government and the Administrative Systems",
+          "title_bn": "বাংলাদেশ সরকারের বিভিন্ন অঙ্গ ও প্রশাসনব্যবস্থা",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.democracy-and-elections",
+          "order": 9,
+          "number": 9,
+          "title_en": "The Democracy of Bangladesh and the Election System",
+          "title_bn": "বাংলাদেশের গণতন্ত্র ও নির্বাচনব্যবস্থা",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.united-nations",
+          "order": 10,
+          "number": 10,
+          "title_en": "The United Nations and Bangladesh",
+          "title_bn": "জাতিসংঘ ও বাংলাদেশ",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.national-resources-and-economic-systems",
+          "order": 11,
+          "number": 11,
+          "title_en": "The National Resources and the Economic Systems",
+          "title_bn": "জাতীয় সম্পদ ও অর্থনৈতিক ব্যবস্থা",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.economic-indicators",
+          "order": 12,
+          "number": 12,
+          "title_en": "The Economic Indicators and the Nature of the Economy of Bangladesh",
+          "title_bn": "অর্থনৈতিক নির্দেশকসমূহ ও বাংলাদেশের অর্থনীতির প্রকৃতি",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.finance-and-banking",
+          "order": 13,
+          "number": 13,
+          "title_en": "The Financial and Banking Systems of the Government of Bangladesh",
+          "title_bn": "বাংলাদেশ সরকারের অর্থ ও ব্যাংকব্যবস্থা",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.family-and-socialization",
+          "order": 14,
+          "number": 14,
+          "title_en": "The Family Structure of Bangladesh and Socialization",
+          "title_bn": "বাংলাদেশের পরিবার কাঠামো ও সামাজিকীকরণ",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.social-change",
+          "order": 15,
+          "number": 15,
+          "title_en": "The Social Change of Bangladesh",
+          "title_bn": "বাংলাদেশের সামাজিক পরিবর্তন",
+          "tutorials": []
+        },
+        {
+          "id": "bangladesh-and-global-studies.social-problems",
+          "order": 16,
+          "number": 16,
+          "title_en": "Social Problems of Bangladesh and Remedies",
+          "title_bn": "বাংলাদেশের সামাজিক সমস্যা ও প্রতিকার",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "ict",
+      "name_en": "Information and Communication Technology",
+      "name_bn": "তথ্য ও যোগাযোগ প্রযুক্তি",
+      "type": "compulsory",
+      "board_code": "154",
+      "books_bn": [
+        "তথ্য ও যোগাযোগ প্রযুক্তি"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 7,
+      "modules": [
+        {
+          "id": "ict.ict-and-our-bangladesh",
+          "order": 1,
+          "number": 1,
+          "title_en": "Information and Communication Technology and Our Bangladesh",
+          "title_bn": "তথ্য ও যোগাযোগ প্রযুক্তি এবং আমাদের বাংলাদেশ",
+          "tutorials": []
+        },
+        {
+          "id": "ict.maintenance-and-cyber-security",
+          "order": 2,
+          "number": 2,
+          "title_en": "Computer Maintenance and Cyber Security",
+          "title_bn": "কম্পিউটার রক্ষণাবেক্ষণ ও সাইবার নিরাপত্তা",
+          "tutorials": []
+        },
+        {
+          "id": "ict.internet-and-web",
+          "order": 3,
+          "number": 3,
+          "title_en": "Introduction to Internet and Web",
+          "title_bn": "ইন্টারনেট ও ওয়েব পরিচিতি",
+          "tutorials": []
+        },
+        {
+          "id": "ict.writing-and-calculation",
+          "order": 4,
+          "number": 4,
+          "title_en": "My Writing and Calculation",
+          "title_bn": "আমার লেখালিখি ও হিসাব",
+          "tutorials": []
+        },
+        {
+          "id": "ict.multimedia-and-graphics",
+          "order": 5,
+          "number": 5,
+          "title_en": "Multimedia and Graphics",
+          "title_bn": "মাল্টিমিডিয়া ও গ্রাফিকস",
+          "tutorials": []
+        },
+        {
+          "id": "ict.programming",
+          "order": 6,
+          "number": 6,
+          "title_en": "Solving Problems through Programming",
+          "title_bn": "প্রোগ্রামিংয়ের মাধ্যমে সমস্যার সমাধান",
+          "tutorials": []
+        },
+        {
+          "id": "ict.database-management",
+          "order": 7,
+          "number": 7,
+          "title_en": "Database Management System",
+          "title_bn": "ডেটাবেজ ম্যানেজমেন্ট সিস্টেম",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "islamic-education",
+      "name_en": "Islamic Education",
+      "name_bn": "ইসলাম শিক্ষা",
+      "type": "compulsory",
+      "board_code": "111",
+      "books_bn": [
+        "ইসলাম শিক্ষা"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 5,
+      "modules": [
+        {
+          "id": "islamic-education.aqaid",
+          "order": 1,
+          "number": 1,
+          "title_en": "Aqaid (Beliefs)",
+          "title_bn": "আকাইদ",
+          "tutorials": []
+        },
+        {
+          "id": "islamic-education.sources-of-shariah",
+          "order": 2,
+          "number": 2,
+          "title_en": "Sources of Islamic Shari'ah",
+          "title_bn": "ইসলামি শরিয়তের উৎস",
+          "tutorials": []
+        },
+        {
+          "id": "islamic-education.ibadat",
+          "order": 3,
+          "number": 3,
+          "title_en": "Ibadat (Worship)",
+          "title_bn": "ইবাদাত",
+          "tutorials": []
+        },
+        {
+          "id": "islamic-education.akhlaq",
+          "order": 4,
+          "number": 4,
+          "title_en": "Akhlaq (Character)",
+          "title_bn": "আখলাক",
+          "tutorials": []
+        },
+        {
+          "id": "islamic-education.model-lives",
+          "order": 5,
+          "number": 5,
+          "title_en": "Model Lives",
+          "title_bn": "আদর্শ জীবনচরিত",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "physics",
+      "name_en": "Physics",
+      "name_bn": "পদার্থবিজ্ঞান",
+      "type": "science-group",
+      "board_code": "136",
+      "books_bn": [
+        "পদার্থবিজ্ঞান"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 13,
+      "modules": [
+        {
+          "id": "physics.physical-quantities",
+          "order": 1,
+          "number": 1,
+          "title_en": "Physical Quantities and Their Measurements",
+          "title_bn": "ভৌত রাশি এবং তাদের পরিমাপ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.motion",
+          "order": 2,
+          "number": 2,
+          "title_en": "Motion",
+          "title_bn": "গতি",
+          "tutorials": []
+        },
+        {
+          "id": "physics.force",
+          "order": 3,
+          "number": 3,
+          "title_en": "Force",
+          "title_bn": "বল",
+          "tutorials": []
+        },
+        {
+          "id": "physics.work-power-and-energy",
+          "order": 4,
+          "number": 4,
+          "title_en": "Work, Power and Energy",
+          "title_bn": "কাজ, ক্ষমতা ও শক্তি",
+          "tutorials": []
+        },
+        {
+          "id": "physics.state-of-matter-and-pressure",
+          "order": 5,
+          "number": 5,
+          "title_en": "State of Matter and Pressure",
+          "title_bn": "পদার্থের অবস্থা ও চাপ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.effect-of-heat",
+          "order": 6,
+          "number": 6,
+          "title_en": "Effect of Heat on Matter",
+          "title_bn": "বস্তুর ওপর তাপের প্রভাব",
+          "tutorials": []
+        },
+        {
+          "id": "physics.waves-and-sound",
+          "order": 7,
+          "number": 7,
+          "title_en": "Waves and Sound",
+          "title_bn": "তরঙ্গ ও শব্দ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.reflection-of-light",
+          "order": 8,
+          "number": 8,
+          "title_en": "Reflection of Light",
+          "title_bn": "আলোর প্রতিফলন",
+          "tutorials": []
+        },
+        {
+          "id": "physics.refraction-of-light",
+          "order": 9,
+          "number": 9,
+          "title_en": "Refraction of Light",
+          "title_bn": "আলোর প্রতিসরণ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.static-electricity",
+          "order": 10,
+          "number": 10,
+          "title_en": "Static Electricity",
+          "title_bn": "স্থির বিদ্যুৎ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.current-electricity",
+          "order": 11,
+          "number": 11,
+          "title_en": "Current Electricity",
+          "title_bn": "চল বিদ্যুৎ",
+          "tutorials": []
+        },
+        {
+          "id": "physics.magnetic-effects-of-current",
+          "order": 12,
+          "number": 12,
+          "title_en": "Magnetic Effects of Current",
+          "title_bn": "বিদ্যুতের চৌম্বক ক্রিয়া",
+          "tutorials": []
+        },
+        {
+          "id": "physics.radioactivity-and-electronics",
+          "order": 13,
+          "number": 13,
+          "title_en": "Radioactivity and Electronics",
+          "title_bn": "তেজস্ক্রিয়তা ও ইলেকট্রনিকস",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "chemistry",
+      "name_en": "Chemistry",
+      "name_bn": "রসায়ন",
+      "type": "science-group",
+      "board_code": "137",
+      "books_bn": [
+        "রসায়ন"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 12,
+      "modules": [
+        {
+          "id": "chemistry.concepts-of-chemistry",
+          "order": 1,
+          "number": 1,
+          "title_en": "Concepts of Chemistry",
+          "title_bn": "রসায়নের ধারণা",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.states-of-matter",
+          "order": 2,
+          "number": 2,
+          "title_en": "States of Matter",
+          "title_bn": "পদার্থের অবস্থা",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.structure-of-matter",
+          "order": 3,
+          "number": 3,
+          "title_en": "Structure of Matter",
+          "title_bn": "পদার্থের গঠন",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.periodic-table",
+          "order": 4,
+          "number": 4,
+          "title_en": "Periodic Table",
+          "title_bn": "পর্যায় সারণি",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.chemical-bond",
+          "order": 5,
+          "number": 5,
+          "title_en": "Chemical Bond",
+          "title_bn": "রাসায়নিক বন্ধন",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.mole-and-chemical-counting",
+          "order": 6,
+          "number": 6,
+          "title_en": "Concept of Mole and Chemical Counting",
+          "title_bn": "মোলের ধারণা ও রাসায়নিক গণনা",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.chemical-reactions",
+          "order": 7,
+          "number": 7,
+          "title_en": "Chemical Reactions",
+          "title_bn": "রাসায়নিক বিক্রিয়া",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.chemistry-and-energy",
+          "order": 8,
+          "number": 8,
+          "title_en": "Chemistry and Energy",
+          "title_bn": "রসায়ন ও শক্তি",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.acid-base-balance",
+          "order": 9,
+          "number": 9,
+          "title_en": "Acid-Base Balance",
+          "title_bn": "অ্যাসিড-ক্ষারক সমতা",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.metal-nonmetal",
+          "order": 10,
+          "number": 10,
+          "title_en": "Mineral Resource: Metal-Nonmetal",
+          "title_bn": "খনিজ সম্পদ: ধাতু-অধাতু",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.fossil-fuels-and-organic-compounds",
+          "order": 11,
+          "number": 11,
+          "title_en": "Fossil Fuels and Organic Compounds",
+          "title_bn": "জীবাশ্ম জ্বালানী ও জৈব যৌগ",
+          "tutorials": []
+        },
+        {
+          "id": "chemistry.chemistry-in-our-lives",
+          "order": 12,
+          "number": 12,
+          "title_en": "Chemistry in Our Lives",
+          "title_bn": "আমাদের জীবনে রসায়ন",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "biology",
+      "name_en": "Biology",
+      "name_bn": "জীববিজ্ঞান",
+      "type": "science-group",
+      "board_code": "138",
+      "books_bn": [
+        "জীববিজ্ঞান"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 14,
+      "modules": [
+        {
+          "id": "biology.biology-and-classification",
+          "order": 1,
+          "number": 1,
+          "title_en": "Lessons on Biology and Classification",
+          "title_bn": "জীববিজ্ঞান ও শ্রেণিবিন্যাস পাঠ",
+          "tutorials": []
+        },
+        {
+          "id": "biology.cells-and-tissues",
+          "order": 2,
+          "number": 2,
+          "title_en": "Cells and Tissues of Organisms",
+          "title_bn": "জীবকোষ ও টিস্যু",
+          "tutorials": []
+        },
+        {
+          "id": "biology.cell-division",
+          "order": 3,
+          "number": 3,
+          "title_en": "Cell Division",
+          "title_bn": "কোষ বিভাজন",
+          "tutorials": []
+        },
+        {
+          "id": "biology.bioenergetics",
+          "order": 4,
+          "number": 4,
+          "title_en": "Bioenergetics",
+          "title_bn": "জীবনীশক্তি",
+          "tutorials": []
+        },
+        {
+          "id": "biology.food-nutrition-and-digestion",
+          "order": 5,
+          "number": 5,
+          "title_en": "Food, Nutrition and Digestion",
+          "title_bn": "খাদ্য, পুষ্টি এবং পরিপাক",
+          "tutorials": []
+        },
+        {
+          "id": "biology.transport-in-organisms",
+          "order": 6,
+          "number": 6,
+          "title_en": "Transport in Organisms",
+          "title_bn": "জীবে পরিবহণ",
+          "tutorials": []
+        },
+        {
+          "id": "biology.exchange-of-gases",
+          "order": 7,
+          "number": 7,
+          "title_en": "Exchange of Gases",
+          "title_bn": "গ্যাসীয় বিনিময়",
+          "tutorials": []
+        },
+        {
+          "id": "biology.excretory-system",
+          "order": 8,
+          "number": 8,
+          "title_en": "Excretory System",
+          "title_bn": "রেচন প্রক্রিয়া",
+          "tutorials": []
+        },
+        {
+          "id": "biology.skeleton-and-locomotion",
+          "order": 9,
+          "number": 9,
+          "title_en": "Human Skeleton and Locomotion",
+          "title_bn": "মানব কঙ্কাল ও চলন",
+          "tutorials": []
+        },
+        {
+          "id": "biology.co-ordination",
+          "order": 10,
+          "number": 10,
+          "title_en": "Co-ordination",
+          "title_bn": "সমন্বয়",
+          "tutorials": []
+        },
+        {
+          "id": "biology.reproduction",
+          "order": 11,
+          "number": 11,
+          "title_en": "Reproduction in Organisms",
+          "title_bn": "জীবের প্রজনন",
+          "tutorials": []
+        },
+        {
+          "id": "biology.heredity-and-evolution",
+          "order": 12,
+          "number": 12,
+          "title_en": "Heredity in Organisms and Biological Evolution",
+          "title_bn": "জীবের বংশগতি ও জৈব অভিব্যক্তি",
+          "tutorials": []
+        },
+        {
+          "id": "biology.environment-of-life",
+          "order": 13,
+          "number": 13,
+          "title_en": "Environment of Life",
+          "title_bn": "জীবের পরিবেশ",
+          "tutorials": []
+        },
+        {
+          "id": "biology.biotechnology",
+          "order": 14,
+          "number": 14,
+          "title_en": "Biotechnology",
+          "title_bn": "জীবপ্রযুক্তি",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "higher-mathematics",
+      "name_en": "Higher Mathematics",
+      "name_bn": "উচ্চতর গণিত",
+      "type": "science-group",
+      "board_code": "126",
+      "books_bn": [
+        "উচ্চতর গণিত"
+      ],
+      "title_en_source": "NCTB 2027 English version contents page",
+      "module_count": 14,
+      "modules": [
+        {
+          "id": "higher-mathematics.set-and-function",
+          "order": 1,
+          "number": 1,
+          "title_en": "Set and Function",
+          "title_bn": "সেট ও ফাংশন",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.algebraic-expression",
+          "order": 2,
+          "number": 2,
+          "title_en": "Algebraic Expression",
+          "title_bn": "বীজগাণিতিক রাশি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.extension-of-pythagoras",
+          "order": 3,
+          "number": 3,
+          "title_en": "Extension of Pythagoras' Theorem",
+          "title_bn": "পিথাগোরাসের উপপাদ্যের বিস্তৃতি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.geometric-constructions",
+          "order": 4,
+          "number": 4,
+          "title_en": "Geometric Constructions",
+          "title_bn": "জ্যামিতিক অঙ্কন",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.equation",
+          "order": 5,
+          "number": 5,
+          "title_en": "Equation",
+          "title_bn": "সমীকরণ",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.inequality",
+          "order": 6,
+          "number": 6,
+          "title_en": "Inequality",
+          "title_bn": "অসমতা",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.infinite-series",
+          "order": 7,
+          "number": 7,
+          "title_en": "Infinite Series",
+          "title_bn": "অসীম ধারা",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.trigonometry",
+          "order": 8,
+          "number": 8,
+          "title_en": "Trigonometry",
+          "title_bn": "ত্রিকোণমিতি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.exponential-and-logarithmic-function",
+          "order": 9,
+          "number": 9,
+          "title_en": "Exponential and Logarithmic Function",
+          "title_bn": "সূচকীয় ও লগারিদমীয় ফাংশন",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.binomial-expansion",
+          "order": 10,
+          "number": 10,
+          "title_en": "Binomial Expansion",
+          "title_bn": "দ্বিপদী বিস্তৃতি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.coordinate-geometry",
+          "order": 11,
+          "number": 11,
+          "title_en": "Coordinate Geometry",
+          "title_bn": "স্থানাঙ্ক জ্যামিতি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.coplanar-vectors",
+          "order": 12,
+          "number": 12,
+          "title_en": "Coplanar Vectors",
+          "title_bn": "সমতলীয় ভেক্টর",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.solid-geometry",
+          "order": 13,
+          "number": 13,
+          "title_en": "Solid Geometry",
+          "title_bn": "ঘন জ্যামিতি",
+          "tutorials": []
+        },
+        {
+          "id": "higher-mathematics.probability",
+          "order": 14,
+          "number": 14,
+          "title_en": "Probability",
+          "title_bn": "সম্ভাবনা",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "physical-education",
+      "name_en": "Physical Education, Health Science and Sports",
+      "name_bn": "শারীরিক শিক্ষা, স্বাস্থ্যবিজ্ঞান ও খেলাধুলা",
+      "type": "compulsory",
+      "board_code": null,
+      "books_bn": [
+        "শারীরিক শিক্ষা, স্বাস্থ্যবিজ্ঞান ও খেলাধুলা"
+      ],
+      "title_en_source": "translated for this file; the 2027 English contents page could not be read",
+      "module_count": 10,
+      "note": "Compulsory, but marked only by continuous assessment at school; not counted in the SSC grade (source: shikkhaweb.com, bdnews24.com).",
+      "modules": [
+        {
+          "id": "physical-education.physical-education-for-healthy-life",
+          "order": 1,
+          "number": 1,
+          "title_en": "Physical Education for a Healthy Life",
+          "title_bn": "সুস্থ জীবনের জন্য শারীরিক শিক্ষা",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.physical-fitness",
+          "order": 2,
+          "number": 2,
+          "title_en": "Physical Fitness",
+          "title_bn": "শারীরিক সক্ষমতা",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.mental-health-and-fatigue",
+          "order": 3,
+          "number": 3,
+          "title_en": "Mental Health and Fatigue",
+          "title_bn": "মানসিক স্বাস্থ্য ও অবসাদ",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.health-science-and-services",
+          "order": 4,
+          "number": 4,
+          "title_en": "Health Science and Health Services",
+          "title_bn": "স্বাস্থ্যবিজ্ঞান ও স্বাস্থ্যসেবা",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.nutrition-for-health",
+          "order": 5,
+          "number": 5,
+          "title_en": "Nutrition for Health",
+          "title_bn": "স্বাস্থ্যের জন্য পুষ্টি",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.drug-addiction-and-aids",
+          "order": 6,
+          "number": 6,
+          "title_en": "Drug Addiction and AIDS",
+          "title_bn": "মাদকাসক্তি ও এইডস",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.adolescence-and-reproductive-health",
+          "order": 7,
+          "number": 7,
+          "title_en": "Adolescence and Reproductive Health",
+          "title_bn": "বয়ঃসন্ধিকাল ও প্রজনন স্বাস্থ্য",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.team-games",
+          "order": 8,
+          "number": 8,
+          "title_en": "Team Games",
+          "title_bn": "দলগত খেলা",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.athletics-and-swimming",
+          "order": 9,
+          "number": 9,
+          "title_en": "Athletics and Swimming",
+          "title_bn": "অ্যাথলেটিকস ও সাঁতার",
+          "tutorials": []
+        },
+        {
+          "id": "physical-education.sports-accidents",
+          "order": 10,
+          "number": 10,
+          "title_en": "Accidents in Sports",
+          "title_bn": "খেলাধুলায় দুর্ঘটনা",
+          "tutorials": []
+        }
+      ]
+    },
+    {
+      "id": "career-education",
+      "name_en": "Career Education",
+      "name_bn": "ক্যারিয়ার শিক্ষা",
+      "type": "compulsory",
+      "board_code": null,
+      "books_bn": [
+        "ক্যারিয়ার শিক্ষা"
+      ],
+      "title_en_source": "translated for this file; the 2027 English contents page could not be read",
+      "module_count": 4,
+      "note": "Compulsory, but marked only by continuous assessment at school; not counted in the SSC grade (source: shikkhaweb.com, bdnews24.com).",
+      "modules": [
+        {
+          "id": "career-education.me-and-my-career",
+          "order": 1,
+          "number": 1,
+          "title_en": "Me and My Career",
+          "title_bn": "আমি ও আমার ক্যারিয়ার",
+          "tutorials": []
+        },
+        {
+          "id": "career-education.qualities-and-skills",
+          "order": 2,
+          "number": 2,
+          "title_en": "Building a Career: Qualities and Skills",
+          "title_bn": "ক্যারিয়ার গঠন: গুণ ও দক্ষতা",
+          "tutorials": []
+        },
+        {
+          "id": "career-education.communication-and-behaviour",
+          "order": 3,
+          "number": 3,
+          "title_en": "Communication and Behaviour in Building a Career",
+          "title_bn": "ক্যারিয়ার গঠনে সংযোগ স্থাপন ও আচরণ",
+          "tutorials": []
+        },
+        {
+          "id": "career-education.me-and-my-workplace",
+          "order": 4,
+          "number": 4,
+          "title_en": "Me and My Workplace",
+          "title_bn": "আমি ও আমার কর্মক্ষেত্র",
+          "tutorials": []
+        }
+      ]
+    }
+  ]
+}

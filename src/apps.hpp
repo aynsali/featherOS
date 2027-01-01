@@ -4,6 +4,8 @@
 #pragma once
 
 struct Apps : Study {
+    virtual void chapterView(const json &, const json &, json &) {}   // what the curriculum adds to a chapter
+    virtual void learnView(json &) {}
     static constexpr int NOTE_XP = 10, CLASS_XP = 15, LEVEL_XP = 150;
 
     static std::string appOf(const std::string &kind) { return appFolder(kind); }
@@ -30,16 +32,19 @@ struct Apps : Study {
     // ---------- the parent ----------
     bool parentApps(const std::string &op, const json &a) {
         if (op == "note_save") {
-            json *t = topic(word(a, "topic", 40));
+            json *t = topic(word(a, "topic", 80));
             if (!t) throw Refused{"That topic is gone."};
-            std::string text = word(a, "text", 4000);
-            if (text != noteOf(*t)) s["notes_read"].erase((*t)["id"].get<std::string>());  // a new note has not been read
+            std::string text = word(a, "text", 12000);
+            if (text != noteOf(*t)) {   // a new note has not been read, or revised
+                s["notes_read"].erase((*t)["id"].get<std::string>());
+                s["revised"].erase("n:" + (*t)["id"].get<std::string>());
+            }
             (*t)["note"] = text;
             changed();
         } else if (op == "check_save") {
-            json *t = topic(word(a, "topic", 40));
+            json *t = topic(word(a, "topic", 80));
             if (!t) throw Refused{"That topic is gone."};
-            std::string title = word(a, "title", 70), id = word(a, "id", 40);
+            std::string title = word(a, "title", 200), id = word(a, "id", 80);
             if (title.empty()) throw Refused{"Give the checklist a name."};
             json steps = json::array();
             if (a.contains("steps") && a["steps"].is_array())
@@ -63,7 +68,7 @@ struct Apps : Study {
             }
             changed();
         } else if (op == "check_delete") {
-            std::string id = word(a, "id", 40);
+            std::string id = word(a, "id", 80);
             json *k = nullptr, *t = ownerOf(id, &k);
             if (!t) throw Refused{"That is already gone."};
             json keep = json::array();
@@ -72,7 +77,7 @@ struct Apps : Study {
             s["checks"].erase(id);
             changed();
         } else if (op == "check_review") {
-            std::string id = word(a, "id", 40);
+            std::string id = word(a, "id", 80);
             json *k = nullptr;
             if (!ownerOf(id, &k)) throw Refused{"That checklist is gone."};
             json &p = progress(id, (*k)["steps"].size());
@@ -96,15 +101,42 @@ struct Apps : Study {
     }
 
     // ---------- the child ----------
+    std::map<std::string, double> noteOpened;
+    // about how long reading it through takes, in seconds
+    double readingTime(const json &t) {
+        if (testMode()) return 1;
+        const std::string text = noteOf(t);
+        const int words = 1 + (int)std::count_if(text.begin(), text.end(), [](char c) { return c == ' ' || c == '\n'; });
+        return std::clamp(words / 4, 10, 90);
+    }
+    json noteOpen(const std::string &topicId) {
+        json *t = topic(topicId);
+        if (!t || noteOf(*t).empty()) throw Refused{"That note is gone."};
+        noteOpened[topicId] = nowSec();
+        const bool again = s["notes_read"].contains(topicId) && mayRevise("n:" + topicId, s["notes_read"][topicId].get<std::string>());
+        return {{"revise", again}, {"need", (int)readingTime(*t)}};
+    }
     json noteRead(const std::string &topicId) {
         json *t = topic(topicId);
         if (!t || noteOf(*t).empty()) throw Refused{"That note is gone."};
         if (closed(topicId)) throw Refused{"Your parent has locked this for now."};
-        if (s["notes_read"].contains(topicId)) return {{"gained", 0}};
+        if (s["notes_read"].contains(topicId)) {
+            // read again: it counts when the note has been open long enough to have been read through
+            json out = {{"gained", 0}};
+            if (noteOpened.count(topicId) && nowSec() - noteOpened[topicId] >= readingTime(*t) && revise("n:" + topicId, s["notes_read"][topicId].get<std::string>())) {
+                active(std::min(nowSec() - noteOpened[topicId], 2 * readingTime(*t)), appOfTopic(topicId));
+                noteOpened.erase(topicId);
+                out["revised"] = revisions("n:" + topicId);
+                save(true);
+            }
+            return out;
+        }
         s["notes_read"][topicId] = todayDate();
+        if (noteOpened.count(topicId)) active(std::min(nowSec() - noteOpened[topicId], 2 * readingTime(*t)), appOfTopic(topicId));
+        noteOpened.erase(topicId);
         tally(appOfTopic(topicId), "notes", 1, topicId);
         // a note pays once, however often the parent rewrites it
-        int gained = s["credit"].contains("n:" + topicId) ? 0 : NOTE_XP;
+        int gained = s["credit"].contains("n:" + topicId) ? 0 : studyXp(NOTE_XP);
         credit("n:" + topicId, appOfTopic(topicId), NOTE_XP, todayDate());
         if (gained) award(gained, "Read a note: " + (*t)["title"].get<std::string>(), appOfTopic(topicId));
         save(true);
@@ -128,6 +160,13 @@ struct Apps : Study {
         json &p = progress(id, (*k)["steps"].size());
         if (p["state"] == "waiting" || p["state"] == "approved") return true;
         for (auto &tick : p["ticks"]) if (!tick.get<bool>()) throw Refused{"Tick every step first."};
+        if (!k->value("approve", true)) {   // the parent asked for no checking on this one
+            p["state"] = "approved";
+            tally(appOfCheck(id), "checks", 1, id);
+            award(studyXp((*k)["xp"]), "Offline study: " + (*k)["title"].get<std::string>(), appOfCheck(id));
+            save(true);
+            return true;
+        }
         p["state"] = "waiting";
         log("Asked the parent to approve: " + (*k)["title"].get<std::string>());
         save(true);
@@ -139,8 +178,9 @@ struct Apps : Study {
         json *t = topic(topicId);
         if (!t || (*t)["cards"].empty()) return;
         credit("c:" + topicId, appOfTopic(topicId), CLASS_XP, todayDate());
-        award(CLASS_XP, "Watched a class: " + (*t)["title"].get<std::string>(), appOfTopic(topicId));
-        out["gained"] = CLASS_XP;
+        const int xp = studyXp(CLASS_XP);
+        award(xp, "Watched a class: " + (*t)["title"].get<std::string>(), appOfTopic(topicId));
+        out["gained"] = xp;
         save(true);
     }
     std::string appOfTopic(const std::string &id) override {
@@ -177,6 +217,7 @@ struct Apps : Study {
             std::string id = les["id"], track = les["track"];
             bool done = s["done"].contains(id);
             if (closed(id)) { locked.insert(id); continue; }
+            if (les.value("free", false)) continue;   // tutorials open in any order
             if (!done && openNext.count(track)) locked.insert(id);
             if (!done) openNext.insert(track);
         }
@@ -187,7 +228,9 @@ struct Apps : Study {
             if (cards.empty()) return nullptr;
             bool done = s["done"].contains(id);
             if (done) credit("p:" + id, app, xp, s["done"][id].get<std::string>());
-            return {{"cards", cards.size()}, {"done", done}, {"locked", locked.count(id) > 0}, {"stars", num(s["stars"], id)}, {"xp", xp}};
+            json row = {{"cards", cards.size()}, {"done", done}, {"locked", locked.count(id) > 0}, {"stars", num(s["stars"], id)}, {"xp", xp}};
+            if (revisions("p:" + id)) row["revised"] = revisions("p:" + id);
+            return row;
         };
 
         for (auto &x : s["subjects"]) {
@@ -200,6 +243,11 @@ struct Apps : Study {
                     std::string id = t["id"];
                     const bool direct = t.value("direct", false);
                     json row = {{"id", id}, {"title", direct ? json("Whole chapter") : t["title"]}, {"direct", direct}, {"video", nullptr}, {"note", nullptr}, {"checks", json::array()}};
+                    if (t.contains("tut")) {
+                        row["tut"] = t["tut"];
+                        row["head"] = t.value("head", "");
+                        if (t.contains("pass")) row["pass"] = t["pass"];
+                    }
                     row["practice"] = practice(id, app, t["cards"], TOPIC_XP);
                     if (!row["practice"].is_null()) { ++total; done += row["practice"]["done"].get<bool>(); }
                     if (t["video"].is_object()) {
@@ -208,6 +256,7 @@ struct Apps : Study {
                         if (watched) credit("c:" + id, app, CLASS_XP, (*w)["done"].get<std::string>());
                         row["video"] = {{"percent", w ? percentOf(*w) : 0}, {"done", watched}, {"locked", locked.count(id) > 0},
                                         {"spent", w ? (int)(*w)["spent"].get<double>() : 0}};
+                        if (revisions("c:" + id)) row["video"]["revised"] = revisions("c:" + id);
                         ++total; done += watched;
                     } else if (pendingLink(t)) {
                         const json d = downloadState(id);
@@ -218,6 +267,7 @@ struct Apps : Study {
                         bool read = s["notes_read"].contains(id);
                         if (read) credit("n:" + id, app, NOTE_XP, s["notes_read"][id].get<std::string>());
                         row["note"] = {{"text", noteOf(t)}, {"read", read}};
+                        if (revisions("n:" + id)) row["note"]["revised"] = revisions("n:" + id);
                         ++total; done += read;
                     }
                     if (t.contains("checks"))
@@ -225,7 +275,7 @@ struct Apps : Study {
                             std::string kid = k["id"];
                             json &p = progress(kid, k["steps"].size());
                             if (p["state"] == "approved") credit("k:" + kid, app, k["xp"], todayDate());
-                            row["checks"].push_back({{"id", kid}, {"title", k["title"]}, {"steps", k["steps"]}, {"xp", k["xp"]},
+                            row["checks"].push_back({{"id", kid}, {"title", k["title"]}, {"steps", k["steps"]}, {"xp", k["xp"]}, {"approve", k.value("approve", true)},
                                                      {"ticks", p["ticks"]}, {"state", p["state"]}});
                             ++total; done += p["state"] == "approved";
                         }
@@ -236,6 +286,7 @@ struct Apps : Study {
                     if (m["id"] == c.value("module", "")) module = m["title"];
                 chapters.push_back({{"id", c["id"]}, {"title", c["title"]}, {"module", c.value("module", "")}, {"module_title", module}, {"closed", closedChapter(c)},
                                     {"topics", topics}, {"done", done}, {"total", total}});
+                chapterView(x, c, chapters.back());
             }
             // chapters in the order of their modules
             std::vector<json> sorted(chapters.begin(), chapters.end());
@@ -245,7 +296,17 @@ struct Apps : Study {
                 return i;
             };
             std::stable_sort(sorted.begin(), sorted.end(), [&](const json &l, const json &r) { return place(l) < place(r); });
-            out[app]["subjects"].push_back({{"id", x["id"]}, {"title", x["title"]}, {"chapters", sorted}});
+            json entry = {{"id", x["id"]}, {"title", x["title"]}, {"chapters", sorted}};
+            if (x.contains("builtin")) {
+                entry["builtin"] = x["builtin"];
+                entry["title_bn"] = x.value("title_bn", "");
+                entry["type"] = x.value("type", "");
+                entry["parts"] = x.value("parts", json::array());
+                int complete = 0;
+                for (auto &c : sorted) complete += c.value("complete", false);
+                entry["complete"] = complete;
+            }
+            out[app]["subjects"].push_back(entry);
         }
 
         // the paths that come with Feather
@@ -260,11 +321,15 @@ struct Apps : Study {
                 if (les.contains("subject") || les["track"] != track) continue;
                 app = les.value("app", "build");
                 const int level = les.value("level", 1);
-                const std::string base = "path-" + track, id = base + "-" + std::to_string(level);
+                // the Python and Linux paths name their own modules and chapters; a language app goes by level
+                const std::string base = "path-" + track;
+                const bool named = les.contains("chapter_id");
+                const std::string id = base + "-" + (named ? les["chapter_id"].get<std::string>() : std::to_string(level));
+                const std::string part = base + (named ? "-m-" + les["module_id"].get<std::string>() : "-m" + std::to_string(level));
                 if (chapters.empty() || chapters.back()["id"] != id)
-                    chapters.push_back({{"id", id}, {"title", les.value("chapter", track + " path")}, {"module", base + "-m" + std::to_string(level)},
-                                        {"module_title", "Level " + std::to_string(level)}, {"closed", lockedId(id) || lockedId(base + "-m" + std::to_string(level))},
-                                        {"topics", json::array()}, {"done", 0}, {"total", 0}});
+                    chapters.push_back({{"id", id}, {"title", les.value("chapter", track + " path")}, {"module", part},
+                                        {"module_title", named ? les["module"].get<std::string>() : "Level " + std::to_string(level)},
+                                        {"closed", lockedId(id) || lockedId(part)}, {"topics", json::array()}, {"done", 0}, {"total", 0}});
                 json &chapter = chapters.back();
                 json row = {{"id", les["id"]}, {"title", les["title"]}, {"direct", false}, {"video", nullptr}, {"note", nullptr}, {"checks", json::array()}};
                 row["practice"] = practice(les["id"], app, les["cards"], les["xp"]);
@@ -291,7 +356,7 @@ struct Apps : Study {
             std::string day[7];
             for (int i = 0; i < 7; ++i) day[i] = dayString(6 - i);
             for (auto &[key, row] : s["credit"].items()) {
-                if (row["app"] != app) continue;
+                if (row["app"] != app || row.value("tut", false)) continue;
                 xp += row["xp"].get<int>();
                 ++count;
                 for (int i = 0; i < 7; ++i)
@@ -299,6 +364,7 @@ struct Apps : Study {
             }
             out[app].update({{"xp", xp}, {"level", 1 + xp / LEVEL_XP}, {"into", xp % LEVEL_XP}, {"need", LEVEL_XP}, {"count", count}, {"week", week}, {"streak", streakOf(app)}});
         }
+        learnView(out);
         return out;
     }
 };

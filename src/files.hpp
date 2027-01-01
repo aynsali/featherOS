@@ -7,7 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QCryptographicHash>
 #include <QImageReader>
+#include <QStandardPaths>
 #include <QObject>
 #include <QPainter>
 #include <QPainterPath>
@@ -75,7 +77,12 @@ inline QString kindOf(const QFileInfo &f) {
     if (QStringList{"mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp"}.contains(s)) return "video";
     if (QStringList{"mp3", "ogg", "wav", "flac", "m4a", "opus", "aac"}.contains(s)) return "audio";
     if (s == "pdf") return "pdf";
-    if (QStringList{"txt", "md", "log", "csv", "json", "xml", "ini", "conf", "py", "sh", "js", "html", "css", "c", "cpp", "h", "java", "yml", "yaml"}.contains(s)) return "text";
+    if (QStringList{"doc", "docx", "odt", "rtf"}.contains(s)) return "doc";
+    if (QStringList{"xls", "xlsx", "ods"}.contains(s)) return "sheet";
+    if (QStringList{"ppt", "pptx", "odp"}.contains(s)) return "slides";
+    if (QStringList{"zip", "tar", "gz", "xz", "bz2", "7z", "rar"}.contains(s)) return "archive";
+    if (QStringList{"py", "sh", "js", "html", "css", "c", "cpp", "h", "java"}.contains(s)) return "code";
+    if (QStringList{"txt", "md", "log", "csv", "json", "xml", "ini", "conf", "yml", "yaml"}.contains(s)) return "text";
     return "file";
 }
 // a free name in a folder: "Photo.jpg", then "Photo 2.jpg"
@@ -87,36 +94,65 @@ inline QString freeName(const QString &dir, const QString &name) {
     return out;
 }
 
-// Small pictures for the grid, cut to one shape with rounded corners. They are made away from the screen thread.
+// Small pictures for the grid, for photos and videos. They are made away from the screen thread, only when a tile
+// is on screen, and kept in the cache folder so the hard disk is read once. A file that waits for a parent is not
+// readable, so nothing of it is ever drawn.
+inline QString thumbCache() { return home() + "/.cache/feather/thumbs"; }
+inline void trimThumbs(qint64 limit = 60 * 1024 * 1024) {
+    const QFileInfoList all = QDir(thumbCache()).entryInfoList(QDir::Files, QDir::Time);  // newest first
+    qint64 total = 0;
+    for (const QFileInfo &f : all)
+        if ((total += f.size()) > limit) QFile::remove(f.filePath());
+}
 class Thumbs : public QQuickImageProvider {
 public:
     Thumbs() : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading) {}
     QImage requestImage(const QString &id, QSize *size, const QSize &) override {
         const QString path = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 0, 0).toLatin1(), QByteArray::Base64UrlEncoding));
         const QSize tile(240, 180);
+        if (size) *size = tile;
+        const QFileInfo file(path);
+        if (!allowed(path) || !file.isReadable()) return {};
+        const QString key = thumbCache() + "/" + QString::fromLatin1(QCryptographicHash::hash((path + "\n" + QString::number(file.size()) + "\n" +
+                                                                     QString::number(file.lastModified().toMSecsSinceEpoch())).toUtf8(), QCryptographicHash::Sha1).toHex()) + ".png";
+        QImage kept(key);
+        if (!kept.isNull()) return kept;
+        QImage picture = kindOf(file) == "video" ? frame(path) : still(path, tile);
+        if (picture.isNull()) return {};
+        if (picture.width() < tile.width() || picture.height() < tile.height()) picture = picture.scaled(tile, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
         QImage out(tile, QImage::Format_ARGB32_Premultiplied);
         out.fill(Qt::transparent);
-        if (size) *size = tile;
-        if (!allowed(path) || QFileInfo(path).size() > 40 * 1024 * 1024) return out;
+        QPainter p(&out);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath round;
+        round.addRoundedRect(QRectF(0, 0, tile.width(), tile.height()), 26, 26);
+        p.setClipPath(round);
+        p.drawImage(QPoint((tile.width() - picture.width()) / 2, (tile.height() - picture.height()) / 2), picture);
+        p.end();
+        QDir().mkpath(thumbCache());
+        out.save(key, "PNG");
+        return out;
+    }
+    static QImage still(const QString &path, const QSize &tile) {
+        if (QFileInfo(path).size() > 40 * 1024 * 1024) return {};
         QImageReader reader(path);
         reader.setAutoTransform(true);
         const QSize full = reader.size();
         if (full.isValid()) {
-            if (full.width() * qint64(full.height()) > 80000000) return out;
+            if (full.width() * qint64(full.height()) > 80000000) return {};
             QSize want = full.scaled(tile, Qt::KeepAspectRatioByExpanding);
             if (reader.transformation() & QImageIOHandler::TransformationRotate90) want = full.scaled(tile.transposed(), Qt::KeepAspectRatioByExpanding);
             reader.setScaledSize(want);
         }
-        QImage picture = reader.read();
-        if (picture.isNull()) return out;
-        if (picture.width() < tile.width() || picture.height() < tile.height()) picture = picture.scaled(tile, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        QPainter p(&out);
-        p.setRenderHint(QPainter::Antialiasing);
-        QPainterPath round;
-        round.addRoundedRect(QRectF(0, 0, tile.width(), tile.height()), 22, 22);
-        p.setClipPath(round);
-        p.drawImage(QPoint((tile.width() - picture.width()) / 2, (tile.height() - picture.height()) / 2), picture);
-        return out;
+        return reader.read();
+    }
+    static QImage frame(const QString &path) {
+        const QString tool = QStandardPaths::findExecutable("ffmpeg");
+        if (tool.isEmpty()) return {};
+        QProcess p;
+        p.start(tool, {"-v", "error", "-nostdin", "-protocol_whitelist", "file", "-ss", "1", "-i", path, "-frames:v", "1", "-vf", "scale=360:-1", "-f", "image2pipe", "-vcodec", "png", "-"});
+        if (!p.waitForFinished(4000)) { p.kill(); p.waitForFinished(500); return {}; }
+        return QImage::fromData(p.readAllStandardOutput(), "PNG");
     }
 };
 
@@ -134,37 +170,95 @@ public:
         auto add = [&](const QString &name, const QString &path, const QString &icon, const QString &tile) {
             out << QVariantMap{{"name", name}, {"path", path}, {"icon", icon}, {"tile", tile}};
         };
-        for (const auto &p : {std::tuple<const char *, const char *, const char *>{"Documents", "doc", "#0a84ff"}, {"Pictures", "pic", "#af52de"}, {"Music", "music", "#ff2d55"},
-                              {"Videos", "play", "#ff9500"}, {"Downloads", "down", "#34a853"}}) {
-            QDir().mkpath(h + "/" + std::get<0>(p));
-            add(std::get<0>(p), h + "/" + std::get<0>(p), std::get<1>(p), std::get<2>(p));
+        add("My files", h, "home", "#8e8e93");
+        for (const auto &p : {std::pair<const char *, const char *>{"Downloads", "download"}, {"Documents", "doc"}, {"Pictures", "pic"}, {"Videos", "video"}}) {
+            QDir().mkpath(h + "/" + p.first);
+            add(p.first, h + "/" + p.first, p.second, "#0a84ff");
         }
-        add("All my files", h, "folder", "#8e8e93");
-        for (const QString &d : drives())
-            if (QFileInfo(d).isReadable()) add(d.section('/', -1), d, "drive", "#5856d6");
+        if (QDir(h + "/Pictures/Screenshots").exists()) add("Screenshots", h + "/Pictures/Screenshots", "camera", "#5856d6");
+        if (QDir(h + "/Videos/Screen recordings").exists()) add("Screen recordings", h + "/Videos/Screen recordings", "play", "#c5221f");
+        for (const QString &d : drives())   // a stick is looked at through the rules service, which copies from it
+            add(d.section('/', -1), "usb:" + d.section('/', -1), "usb", "#5856d6");
         add("Bin", "bin", "trash", "#8e8e93");
         return out;
     }
 
-    Q_INVOKABLE QVariantMap list(const QString &path) const {
+    static QVariantMap row(const QFileInfo &f) {
+        using namespace filebox;
+        const QString kind = kindOf(f);
+        const bool locked = !f.isReadable();   // waiting for a parent
+        QString thumb;
+        if ((kind == "image" || kind == "video") && !locked)
+            thumb = "image://thumb/" + QString::fromLatin1(f.filePath().toUtf8().toBase64(QByteArray::Base64UrlEncoding)) + "/" + QString::number(f.lastModified().toSecsSinceEpoch());
+        return {{"name", f.fileName()}, {"path", f.filePath()}, {"kind", kind}, {"size", f.size()}, {"at", f.lastModified().toSecsSinceEpoch()}, {"thumb", thumb},
+                {"locked", locked}, {"url", kind == "image" && !locked ? QUrl::fromLocalFile(f.filePath()).toString() : QString()}};
+    }
+    // sort: "name", "date" (newest first), "size" (largest first) or "type"; folders stay on top
+    static void order(QVariantList &rows, const QString &sort) {
+        std::stable_sort(rows.begin(), rows.end(), [&](const QVariant &x, const QVariant &y) {
+            const QVariantMap a = x.toMap(), b = y.toMap();
+            const bool fa = a["kind"] == "folder", fb = b["kind"] == "folder";
+            if (fa != fb) return fa;
+            if (sort == "date") return a["at"].toLongLong() > b["at"].toLongLong();
+            if (sort == "size" && !fa) return a["size"].toLongLong() > b["size"].toLongLong();
+            if (sort == "type" && a["kind"] != b["kind"]) return a["kind"].toString() < b["kind"].toString();
+            return QString::localeAwareCompare(a["name"].toString().toLower(), b["name"].toString().toLower()) < 0;
+        });
+    }
+    Q_INVOKABLE QVariantMap list(const QString &path, const QString &sort = "name") const {
         using namespace filebox;
         QVariantList rows;
         const bool bin = path == "bin";
         const QString dir = bin ? binFiles() : path;
         if (bin) QDir().mkpath(dir);
         if (!allowed(dir)) return {{"rows", rows}, {"missing", true}};
-        const QFileInfoList all = QDir(dir).entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                                                          bin ? QDir::Time : QDir::DirsFirst | QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
+        const QFileInfoList all = QDir(dir).entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDir::DirsFirst | QDir::Name);
         for (const QFileInfo &f : all) {
             if (rows.size() >= 1500) break;
-            const QString kind = kindOf(f);
-            QString thumb;
-            if (kind == "image")
-                thumb = "image://thumb/" + QString::fromLatin1(f.filePath().toUtf8().toBase64(QByteArray::Base64UrlEncoding)) + "/" + QString::number(f.lastModified().toSecsSinceEpoch());
-            rows << QVariantMap{{"name", f.fileName()}, {"path", f.filePath()}, {"kind", kind}, {"size", f.size()}, {"thumb", thumb},
-                                {"url", kind == "image" ? QUrl::fromLocalFile(f.filePath()).toString() : QString()}};
+            rows << row(f);
         }
+        order(rows, sort);
         return {{"rows", rows}, {"more", int(all.size() - rows.size())}};
+    }
+    // names holding the words, in this folder and the folders under it
+    Q_INVOKABLE QVariantList search(const QString &dir, const QString &words, const QString &sort = "name") const {
+        using namespace filebox;
+        QVariantList rows;
+        if (words.trimmed().isEmpty() || !allowed(dir)) return rows;
+        QDirIterator it(dir, QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDirIterator::Subdirectories);
+        for (int seen = 0; it.hasNext() && seen < 8000 && rows.size() < 200; ++seen) {
+            const QFileInfo f(it.next());
+            if (f.fileName().contains(words.trimmed(), Qt::CaseInsensitive) && allowed(f.filePath())) rows << row(f);
+        }
+        order(rows, sort);
+        return rows;
+    }
+    // the path bar: [name, path] from the top folder down to this one
+    Q_INVOKABLE QVariantList crumbs(const QString &path) const {
+        using namespace filebox;
+        QVariantList out;
+        if (path == "bin") return {QVariantMap{{"name", "Bin"}, {"path", "bin"}}};
+        const QString h = home();
+        QString root = h, name = "My files";
+        for (const QString &d : drives())
+            if (under(path, d)) root = d, name = d.section('/', -1);
+        out << QVariantMap{{"name", name}, {"path", root}};
+        QString at = root;
+        for (const QString &part : path.mid(root.size()).split('/', Qt::SkipEmptyParts)) {
+            at += "/" + part;
+            out << QVariantMap{{"name", part}, {"path", at}};
+        }
+        return out;
+    }
+    Q_INVOKABLE QString newFile(const QString &dir, const QString &name) {
+        QString n = name.trimmed();
+        if (!n.contains('.')) n += ".txt";
+        if (!filebox::allowed(dir) || !filebox::goodName(n)) return "That name cannot be used.";
+        QFile f(dir + "/" + n);
+        if (f.exists() || !f.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return "Something with that name is already there.";
+        f.close();
+        emit changed();
+        return {};
     }
 
     Q_INVOKABLE QString readText(const QString &path) const {
@@ -175,17 +269,21 @@ public:
         if (!f.atEnd()) text += "\n\n… the rest of this file is not shown here.";
         return text;
     }
-    // sound, video and PDF open in players that have no window for browsing to other files
-    Q_INVOKABLE QString play(const QString &path, const QStringList &blocked) const {
-        if (!filebox::allowed(path)) return "That file cannot be opened.";
+    // video and PDF open in players that have no window for browsing to other files. Sound belongs to the Audio app.
+    Q_INVOKABLE QString play(const QString &path, const QStringList &blocked) {
+        if (!filebox::allowed(path) || !QFileInfo(path).isReadable()) return "That file cannot be opened.";
         const QString kind = filebox::kindOf(QFileInfo(path));
         QStringList cmd;
-        if (kind == "audio" || kind == "video") cmd = {"mpv", "--no-config", "--no-terminal", "--ytdl=no", "--load-scripts=no", "--force-window=yes", "--", path};
+        if (kind == "video") cmd = {"mpv", "--no-config", "--no-terminal", "--ytdl=no", "--load-scripts=no", "--force-window=yes", "--", path};
         else if (kind == "pdf") cmd = {"mupdf", path};
         if (cmd.isEmpty()) return "Files cannot show this kind of file. Open it from its own app.";
         if (blocked.contains(cmd[0])) return "Your parent has stopped the app that opens this.";
         const QString program = cmd.takeFirst();
-        return QProcess::startDetached(program, cmd, filebox::home()) ? QString() : QString("The app that opens this is not installed.");
+        if (QStandardPaths::findExecutable(program).isEmpty()) return "The app that opens this is not installed.";
+        auto *p = new QProcess(this);
+        connect(p, &QProcess::finished, p, &QObject::deleteLater);
+        p->start(program, cmd);
+        return {};
     }
 
     Q_INVOKABLE QString newFolder(const QString &dir, const QString &name) {

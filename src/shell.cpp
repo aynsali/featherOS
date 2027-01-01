@@ -10,6 +10,8 @@
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -36,6 +38,7 @@
 #include <QStorageInfo>
 #include <csignal>
 #include <QPainterPath>
+#include <QPointer>
 #include <QSettings>
 #include <QSet>
 #include <QTimer>
@@ -46,6 +49,9 @@
 #include <pwd.h>
 #include <thread>
 #include <xcb/xcb.h>
+#include "practice.hpp"
+#include "notes.hpp"
+#include "pointer.hpp"
 
 // The layout follows ChromeOS: one shelf along the bottom, and the launcher, quick settings and calendar floating above it.
 static const int SHELF = 52, GAP = 8, QUICK_W = 368, LAUNCH_W = 620, LAUNCH_H = 540, TOAST_W = 360, OSD_W = 300, OSD_H = 56;
@@ -122,54 +128,9 @@ static int volume(int value) {  // value < 0 only reads
 }
 
 // Run the child's program as the child, with a time, memory and output limit.
-static void execute(QObject *owner, const QString &source, std::function<void(int, QString)> done) {
+static void execute(QObject *owner, const QString &source, const QString &input, std::function<void(int, QString)> done) {
     QDir().mkpath(HOME + "/FeatherCode");
-    auto *p = new QProcess(owner);
-    auto out = std::make_shared<QByteArray>();
-    auto late = std::make_shared<bool>(false);
-    p->setWorkingDirectory(HOME + "/FeatherCode");
-    p->setProcessChannelMode(QProcess::MergedChannels);
-    p->setStandardInputFile(QProcess::nullDevice());
-    p->setChildProcessModifier([] {
-        setsid();
-        rlimit cpu{4, 4}, as{768ul << 20, 768ul << 20}, fs{1ul << 20, 1ul << 20};
-        setrlimit(RLIMIT_CPU, &cpu);
-        setrlimit(RLIMIT_AS, &as);
-        setrlimit(RLIMIT_FSIZE, &fs);
-    });
-    auto take = [p, out] {
-        QByteArray more = p->readAll();
-        if (out->size() < 64000) out->append(more.left(64000 - out->size()));
-    };
-    QObject::connect(p, &QProcess::readyRead, p, take);
-    auto *timer = new QTimer(p);
-    timer->setSingleShot(true);
-    QObject::connect(timer, &QTimer::timeout, p, [p, late] {
-        *late = true;
-        ::kill(-(pid_t)p->processId(), SIGKILL);
-        p->kill();
-    });
-    qint64 *pid = new qint64(0);
-    QObject::connect(p, &QProcess::started, p, [p, pid] { *pid = p->processId(); });
-    QObject::connect(p, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), p, [=](int code, QProcess::ExitStatus status) {
-        take();
-        if (*pid > 0) ::kill(-(pid_t)*pid, SIGKILL);  // nothing the program started stays behind
-        delete pid;
-        QString text = QString::fromUtf8(*out);
-        if (*late) { code = 1; text += "\nStopped after 5 seconds. Is there a loop that never ends?"; }
-        // the processor limit ends a busy loop a second before the clock does
-        else if (status == QProcess::CrashExit && (code == SIGKILL || code == SIGXCPU)) text += "\nStopped: it ran too long. Is there a loop that never ends?";
-        if (status == QProcess::CrashExit && code == 0) code = 1;
-        p->deleteLater();
-        done(status == QProcess::NormalExit ? code : 1, text);
-    });
-    QObject::connect(p, &QProcess::errorOccurred, p, [p, done](QProcess::ProcessError e) {
-        if (e != QProcess::FailedToStart) return;
-        p->deleteLater();
-        done(1, "Python could not start.");
-    });
-    p->start("/usr/bin/python3", {"-c", source.left(30000)});
-    timer->start(5000);
+    practice::run(owner, {"/usr/bin/python3", {"-c", source.left(30000)}, HOME + "/FeatherCode", input.left(8000).toUtf8()}, done);
 }
 
 struct DesktopApp { QString id, name, sub, exec; bool terminal; };
@@ -201,19 +162,9 @@ static QList<DesktopApp> desktopApps(const QStringList &blocked) {
     return out;
 }
 
-static QString notePath(const QString &name, QString *clean) {
-    QString n;
-    for (QChar c : name)
-        if (c.isLetterOrNumber() || c == ' ' || c == '-' || c == '_') n += c;
-    n = n.trimmed().left(60);
-    *clean = n;
-    if (n.isEmpty()) return {};
-    QDir().mkpath(HOME + "/Documents/Notes");
-    return HOME + "/Documents/Notes/" + n + ".txt";
-}
 
-static const QMap<QString, QString> NAMES = {{"arena", "Arena"}, {"rewards", "Rewards"}, {"academic", "Academic"}, {"ilm", "Ilm"}, {"build", "Build"}, {"learn", "Learn"}, {"quran", "Qur'an"},
-                                             {"code", "Code"}, {"notes", "Notes"}, {"parent", "Parent"}, {"browser", "Browser"}, {"settings", "Settings"}, {"screentime", "Screen Time"}, {"games", "Games"}, {"files", "Files"}, {"music", "Music"}};
+static const QMap<QString, QString> NAMES = {{"arena", "Arena"}, {"rewards", "Feather"}, {"academic", "Academic"}, {"ilm", "Ilm"}, {"build", "Build"}, {"learn", "Learn"}, {"quran", "Qur'an"},
+                                             {"code", "Code"}, {"notes", "Notes"}, {"parent", "Parent"}, {"browser", "Browser"}, {"settings", "Settings"}, {"screentime", "Screen Time"}, {"games", "Games"}, {"files", "Files"}, {"terminal", "Terminal"}, {"audio", "Audio"}};
 
 // apps installed as packages of their own, looked up again whenever the launcher or the shelf asks
 static std::vector<Package> &shellPackages(bool again = false) {
@@ -244,22 +195,6 @@ static void setRole(QWindow *w, const char *role) {
         return a;
     };
     xcb_change_property(c, XCB_PROP_MODE_REPLACE, w->winId(), atom("WM_WINDOW_ROLE"), XCB_ATOM_STRING, 8, strlen(role), role);
-    uint32_t all = 0xFFFFFFFF;  // shown on every workspace
-    xcb_change_property(c, XCB_PROP_MODE_REPLACE, w->winId(), atom("_NET_WM_DESKTOP"), XCB_ATOM_CARDINAL, 32, 1, &all);
-    xcb_flush(c);
-}
-
-// puts a window on one workspace before it is first shown
-static void onDesktop(QWindow *w, int desktop) {
-    auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
-    if (!x) return;
-    xcb_connection_t *c = x->connection();
-    auto *r = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, 15, "_NET_WM_DESKTOP"), nullptr);
-    if (!r) return;
-    uint32_t value = desktop;
-    w->create();
-    xcb_change_property(c, XCB_PROP_MODE_REPLACE, w->winId(), r->atom, XCB_ATOM_CARDINAL, 32, 1, &value);
-    free(r);
     xcb_flush(c);
 }
 
@@ -303,6 +238,24 @@ static xcb_window_t xroot() {
     return x ? xcb_setup_roots_iterator(xcb_get_setup(x->connection())).data->root : 0;
 }
 
+// An outside program that asks for no title bar gets one all the same, with minimise, maximise and close:
+// it must always be possible to move a window and to close it. Openbox reads the change at once.
+static void giveTitleBar(xcb_window_t w) {
+    const QByteArray cls = xprop(w, "WM_CLASS").toLower();
+    if (cls.contains(QByteArray("feather\0", 8)) || cls.contains("featherbrowser")) return;   // these draw their own
+    const QList<quint32> type = xlist(w, "_NET_WM_WINDOW_TYPE");
+    if (!type.isEmpty() && !type.contains(xatom("_NET_WM_WINDOW_TYPE_NORMAL")) && !type.contains(xatom("_NET_WM_WINDOW_TYPE_DIALOG"))) return;
+    QList<quint32> h = xlist(w, "_MOTIF_WM_HINTS");   // flags, functions, decorations, ...
+    if (h.size() < 3 || !(h[0] & 2)) return;      // it asked for nothing: openbox draws the bar
+    if (!xprop(w, "_GTK_FRAME_EXTENTS").isEmpty()) return;   // it draws its own bar, with buttons
+    const QList<quint32> frame = xlist(w, "_NET_FRAME_EXTENTS");    // left, right, top, bottom
+    if ((h[2] & 1) || (frame.size() > 2 && frame[2] > 1)) return;     // it asked for it all, or the bar is there
+    if (xlist(w, "_NET_WM_STATE").contains(xatom("_NET_WM_STATE_FULLSCREEN"))) return;
+    auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    xcb_delete_property(x->connection(), w, xatom("_MOTIF_WM_HINTS"));   // with no request, openbox draws it all
+    xcb_flush(x->connection());
+}
+
 // the picture of the screen, handed to the screenshot bar
 class ShotImage : public QQuickImageProvider {
 public:
@@ -317,24 +270,84 @@ private:
 
 class Shell : public QObject {
     Q_OBJECT
+    Q_PROPERTY(int pointer READ pointerSize WRITE setPointerSize NOTIFY pointerChanged)
 public:
+    int pointerSize() const { return pointer::size(HOME); }
+    // the session reads the size as it starts, so that every program gets the same one
+    void setPointerSize(int n) {
+        pointer::setSize(HOME, n);
+        emit pointerChanged();
+        note("The new pointer size is used after you log out and in again.");
+    }
     QQmlEngine engine;
+    std::unique_ptr<QQmlEngine> playEngine;
+    FileBox *fb = nullptr;
     QQmlPropertyMap S, M;
     QMap<QString, QQuickView *> views, apps;
     QJsonObject state;
     QMap<QString, QByteArray> seen;
     QList<DesktopApp> found;
-    int W, H, X, Y, ws = 0, shots = 0;
+    int W, H, X, Y, shots = 0;
     bool light = false;   // the white theme
     bool fsUser = false, onBreak = false, locked = false, live = false, composited = true;
     QString openPanel, active, front, lastMessage;
     QMap<QString, quint32> winOf;   // one window of each running app, for the shelf to bring forward
     QImage shot;                    // the screen as it was when the screenshot bar opened
     QTimer tuckTimer, lockTimer, beat, clock, activeTimer, shapeTimer, frontTimer, toastTimer, osdTimer;
-    QProcess *tune = nullptr;   // the song being played
+    QProcess *browser = nullptr;
+    QString appsOn;             // the last list of apps that may open
+    QProcess *tune = nullptr;   // the sound being played
     QStringList songPaths;
     QString tuneSock;
-    quint64 cpuBusy = 0, cpuAll = 0;
+    quint64 cpuBusy = 0, cpuAll = 0, dialBusy = 0, dialAll = 0;
+    QTimer dialTimer;
+    QString heatFile;   // the processor's temperature sensor, if this laptop has one
+
+    // ---------- the performance widget ----------
+    static QByteArray firstOf(const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.read(4096) : QByteArray();
+    }
+    static QString findHeat() {
+        const QString root = qEnvironmentVariable("FEATHER_TEST") == "1" ? qEnvironmentVariable("FEATHER_SYSROOT") : QString();   // stand-in sensors for tests
+        for (int i = 0; i < 16; ++i) {
+            const QString dir = root + QStringLiteral("/sys/class/hwmon/hwmon%1/").arg(i);
+            const QByteArray name = firstOf(dir + "name").trimmed();
+            if (name == "coretemp" || name == "k10temp" || name == "zenpower" || name == "cpu_thermal") return dir + "temp1_input";
+        }
+        for (int i = 0; i < 16; ++i) {
+            const QString dir = root + QStringLiteral("/sys/class/thermal/thermal_zone%1/").arg(i);
+            const QByteArray type = firstOf(dir + "type").toLower();
+            if (type.contains("pkg_temp") || type.contains("cpu")) return dir + "temp";
+        }
+        return {};
+    }
+    // Three small files every few seconds, and only while the widgets can be seen.
+    void readDials() {
+        if (locked) return;
+        for (QQuickView *a : apps)
+            if (a->isVisible() && a->property("maxed").toBool()) return;
+        const QList<QByteArray> cpu = firstOf("/proc/stat").split('\n').value(0).simplified().split(' ');
+        quint64 all = 0, idle = cpu.value(4).toULongLong() + cpu.value(5).toULongLong();
+        for (int i = 1; i < cpu.size() && i < 9; ++i) all += cpu[i].toULongLong();
+        const quint64 busy = all - idle;
+        const int share = all > dialAll && busy >= dialBusy ? int(100 * (busy - dialBusy) / (all - dialAll)) : 0;
+        const bool first = dialAll == 0;   // needs two readings before "busy right now" means anything
+        dialAll = all, dialBusy = busy;
+        if (first) {
+            QTimer::singleShot(1000, this, &Shell::readDials);
+            return;
+        }
+        double total = 0, free = 0;
+        for (const QByteArray &l : firstOf("/proc/meminfo").split('\n')) {
+            if (l.startsWith("MemTotal:")) total = l.mid(9).simplified().split(' ').value(0).toDouble();
+            if (l.startsWith("MemAvailable:")) free = l.mid(13).simplified().split(' ').value(0).toDouble();
+        }
+        const int mem = total > 0 ? int(100 * (total - free) / total) : 0;
+        const int heat = heatFile.isEmpty() ? -1 : int(firstOf(heatFile).trimmed().toLongLong() / 1000);
+        const QVariantMap next{{"cpu", share}, {"mem", mem}, {"temp", heat > 0 ? heat : -1}};
+        if (M.value("perf").toMap() != next) M.insert("perf", next);
+    }
 
     // ---------- corners ----------
     // picom smooths round corners. If it is not running, the corners are cut instead, so nothing shows black.
@@ -357,11 +370,12 @@ public:
         path.addRoundedRect(QRect(QPoint(0, 0), v->size()), radius, radius);
         v->setMask(QRegion(path.toFillPolygon().toPolygon()));
     }
-    int radiusOf(const QString &name) const { return name == "shot" ? 0 : name == "osd" ? OSD_H / 2 : name == "toast" ? 16 : PANEL_R; }
+    int radiusOf(const QString &name) const { return name == "shot" || name == "moment" ? 0 : name == "osd" ? OSD_H / 2 : name == "toast" ? 16 : PANEL_R; }
     void watchCompositor() {
         const bool now = compositorRunning();
         if (now == composited) return;
         composited = now;
+        M.insert("composited", now);
         for (QQuickView *a : apps) roundApp(a);
         for (const char *n : {"launcher", "quick", "calendar", "toast", "osd"}) roundMask(views.value(n), radiusOf(n));
     }
@@ -379,18 +393,13 @@ public:
             if (user.isEmpty()) user = QString::fromUtf8(pw->pw_name);
         }
         if (!user.isEmpty()) user[0] = user[0].toUpper();
-        for (auto kv : {std::pair<const char *, QVariant>{"ws", 0}, {"batt", -1}, {"charging", false}, {"live", false}, {"now", 0}, {"playing", ""},
+        for (auto kv : {std::pair<const char *, QVariant>{"batt", -1}, {"charging", false}, {"live", false}, {"now", 0}, {"playing", ""},
                         {"net", "off"}, {"fsUser", false}, {"panel", ""}, {"front", ""}, {"quiet", false}, {"running", QStringList()}, {"track", ""}, {"trackAt", -1}, {"paused", false},
-                        {"userName", user}, {"toast", ""}, {"osdKind", "sound"}, {"osdLevel", -1}, {"shot", 0}, {"shotWin", QRect()}, {"qpage", ""}})
+                        {"userName", user}, {"recording", -1}, {"toast", ""}, {"osdKind", "sound"}, {"osdLevel", -1}, {"shot", 0}, {"shotWin", QRect()}, {"qpage", ""}, {"perf", QVariantMap{{"cpu", 0}, {"mem", 0}, {"temp", -1}}}})
             M.insert(kv.first, kv.second);
-        engine.addImageProvider("art", new Art(SHARE + "/ui"));
-        engine.addImageProvider("thumb", new filebox::Thumbs);
-        engine.addImageProvider("shot", new ShotImage(&shot));
-        engine.rootContext()->setContextProperty("fb", new FileBox(this));
-        engine.rootContext()->setContextProperty("S", &S);
-        engine.rootContext()->setContextProperty("M", &M);
-        engine.rootContext()->setContextProperty("sh", this);
-        engine.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
+        filebox::trimThumbs();
+        fb = new FileBox(this);
+        prepare(engine, false);
 
         make("desktop", QRect(X, Y, W, H), false, 0x2);
         make("shelf", QRect(X, Y + H - SHELF, W, SHELF), false, 0x4);
@@ -399,8 +408,13 @@ public:
         for (const char *v : {"desktop", "shelf"}) views[v]->show();
         for (auto *v : views) v->installEventFilter(this);
 
+        heatFile = findHeat();
+        connect(&dialTimer, &QTimer::timeout, this, &Shell::readDials);
+        dialTimer.start(4000);
+        readDials();
         connect(&shapeTimer, &QTimer::timeout, this, &Shell::watchCompositor);
         shapeTimer.start(1500);
+        M.insert("composited", composited);
         watchCompositor();
         frontTimer.setSingleShot(true);
         connect(&frontTimer, &QTimer::timeout, this, &Shell::refreshFront);
@@ -421,11 +435,52 @@ public:
         connect(&activeTimer, &QTimer::timeout, this, &Shell::watchActive);
         activeTimer.start(2000);
         control();
-        watchWorkspace();
+        oneDesktop();
+        watchWindows();
     }
 
+    // Learning, games and Feather have their own colours (Settings picks them), so they get their own engine:
+    // Theme is one object for each engine. It is made when the first of those windows opens.
+    void prepare(QQmlEngine &e, bool play) {
+        e.addImageProvider("art", new Art(SHARE + "/ui"));
+        e.addImportPath(SHARE + "/qml");   // FeatherUI, for screens that come as packages
+        e.addImageProvider("thumb", new filebox::Thumbs);
+        e.addImageProvider("shot", new ShotImage(&shot));
+        e.rootContext()->setContextProperty("fb", fb);
+        e.rootContext()->setContextProperty("S", &S);
+        e.rootContext()->setContextProperty("M", &M);
+        e.rootContext()->setContextProperty("sh", this);
+        e.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
+        e.rootContext()->setContextProperty("PLAY", play);
+    }
+    bool isPlay(const QString &name) {
+        if (!name.startsWith("app:")) return false;
+        const QString id = name.mid(4);
+        static const QStringList own = {"academic", "ilm", "build", "english", "arabic", "typing", "quran", "rewards", "arena", "games", "code"};
+        const QString type = package(id).value("type").toString();
+        return own.contains(id) || type == "learning" || type == "game";
+    }
+    QQmlEngine *engineFor(const QString &name) {
+        if (!isPlay(name)) return &engine;
+        if (!playEngine) {
+            playEngine = std::make_unique<QQmlEngine>();
+            prepare(*playEngine, true);
+        }
+        return playEngine.get();
+    }
+    // an app that was updated is read afresh the next time it opens, with no restart
+    void newApps() {
+        const std::string was = packageSignature(appsRoot());
+        if (was == appsSeen) return;
+        appsSeen = was;
+        shellPackages(true);
+        engine.trimComponentCache();
+        if (playEngine) playEngine->trimComponentCache();
+    }
+    std::string appsSeen = packageSignature(appsRoot());
     QQuickView *view(const QString &name, const QString &arg) {
-        auto *v = new QQuickView(&engine, nullptr);
+        newApps();
+        auto *v = new QQuickView(engineFor(name), nullptr);
         v->setTextRenderType(QQuickWindow::NativeTextRendering);
         v->setResizeMode(QQuickView::SizeRootObjectToView);
         v->setInitialProperties({{"view", name}, {"arg", arg}});
@@ -455,7 +510,15 @@ public:
     // ---------- state from featherd ----------
     void heartbeat() {
         // While this request is out, another is not started: a slow answer must not pile up.
-        daemonAsk(this, "heartbeat", {{"break", onBreak}, {"app", active}}, [this](bool ok, const QJsonValue &v) {
+        // no screenshot is taken while a password is being typed
+        const QObject *field = qGuiApp->focusObject();
+        const bool secret = field && field->property("echoMode").isValid() && field->property("echoMode").toInt() != 0;
+        // for the updater: is something on that must not be disturbed, and would a restart close anything
+        bool open = !active.isEmpty() && active != "Desktop";
+        for (auto it = apps.begin(); it != apps.end(); ++it)
+            if (it.value()->isVisible()) open = true;
+        const bool occupied = !holds.isEmpty() || gameOpen() || (player && player->state() != QProcess::NotRunning);
+        daemonAsk(this, "heartbeat", {{"break", onBreak}, {"app", active}, {"secret", secret}, {"busy", occupied}, {"open", open}}, [this](bool ok, const QJsonValue &v) {
             if (ok) return apply(v.toObject());
             fprintf(stderr, "heartbeat refused: %s\n", qPrintable(v.toString()));
             refresh();  // still draw the desktop, even if this report was refused
@@ -467,6 +530,11 @@ public:
     void apply(QJsonObject next) {
         if (onBreak && next["lock"].toString().isEmpty()) next["lock"] = "break";
         state = next;
+        closeTurnedOff();
+        if (!mayCapture()) {   // switched off while in use
+            if (recorder) recordStop();
+            if (views.contains("shot")) shotCancel();
+        }
         // only what changed is sent on, so typing and hovering are never disturbed
         // counted time moves every two seconds but is shown in minutes: passing the seconds on would redraw the screen all day
         QJsonObject shown = next;
@@ -498,17 +566,24 @@ public:
         M.insert("charging", charging);
         if (!live) { live = true; M.insert("live", true); }
         setLocked(!next["lock"].toString().isEmpty());
+        momentCheck();
     }
 
     // ---------- requests from the screens ----------
+    // Learning and games run in their own QML engine, so the answer is made by the engine the caller lives in.
+    static void answerTo(const QJSValue &callback, bool ok, const QJsonValue &v) {
+        QJSValue f = callback;
+        if (!f.isCallable()) return;
+        const QByteArray text = QJsonDocument(QJsonArray{v.isUndefined() ? QJsonValue(QJsonValue::Null) : v}).toJson(QJsonDocument::Compact);
+        const QJSValue maker = f.property("constructor");
+        const QJSValue read = maker.call({QJSValue("text"), QJSValue("return JSON.parse(text)[0]")});
+        f.call({QJSValue(ok), read.call({QJSValue(QString::fromUtf8(text))})});
+    }
     Q_INVOKABLE void call(const QString &op, const QVariantMap &args, const QJSValue &callback) {
         QJsonObject a = QJsonObject::fromVariantMap(args);
-        Done reply = [this, callback](bool ok, const QJsonValue &v) {
-            QJSValue f = callback;
-            if (f.isCallable()) f.call({QJSValue(ok), engine.toScriptValue(v.toVariant())});
-        };
-        static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "exchange", "buy", "quest_done",
-                                              "wall", "mode", "puzzle_solved", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list",
+        Done reply = [callback](bool ok, const QJsonValue &v) { answerTo(callback, ok, v); };
+        static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "chest_open", "exchange", "buy", "quest_done",
+                                              "wall", "mode", "play_theme", "puzzle_solved", "note_open", "chapter_studied", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
                                               "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power"};
         if (daemonOps.contains(op)) {
             static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock"};
@@ -520,8 +595,29 @@ public:
         }
         if (op == "sys.class") {
             playClass(a["id"].toString(), reply);
+        } else if (op.startsWith("sys.code_") || op.startsWith("sys.term_")) {
+            practising(op, a, reply);
+        } else if (op.startsWith("sys.file_py")) {   // the programs kept in the Code app
+            const QString folder = HOME + "/FeatherCode";
+            QDir().mkpath(folder);
+            if (op == "sys.file_pys") {
+                QStringList n = QDir(folder).entryList({"*.py"}, QDir::Files | QDir::NoSymLinks, QDir::Time);
+                for (QString &x : n) x.chop(3);
+                return reply(true, QJsonArray::fromStringList(n.mid(0, 200)));
+            }
+            const QString name = notes::Store::cleaned(a["name"].toString());
+            if (name.isEmpty()) return reply(false, QString("Give the program a name."));
+            QFile f(folder + "/" + name + ".py");
+            if (QFileInfo(f).isSymLink()) return reply(false, QString("Feather could not do that."));
+            if (op == "sys.file_py_save") {
+                if (!f.open(QIODevice::WriteOnly)) return reply(false, QString("Feather could not save it."));
+                f.write(a["text"].toString().left(100000).toUtf8());
+                return reply(true, name);
+            }
+            if (!f.open(QIODevice::ReadOnly)) return reply(false, QString("That program is not there."));
+            reply(true, QString::fromUtf8(f.read(200000)));
         } else if (op == "sys.run") {
-            execute(this, a["code"].toString().left(20000), [this, reply](int code, QString text) {
+            execute(this, a["code"].toString().left(20000), a["stdin"].toString(), [this, reply](int code, QString text) {
                 text = text.left(8000);
                 auto tell = [this, reply, text](int gained) {
                     reply(true, QJsonObject{{"out", text}, {"gained", gained}});
@@ -542,18 +638,14 @@ public:
             reply(true, QJsonDocument::fromJson(QByteArray::fromStdString(fileText((SHARE + "/data/plan.json").toStdString()))).array());
         } else if (op == "sys.ayat") {
             reply(true, QJsonDocument::fromJson(QByteArray::fromStdString(fileText((SHARE + "/data/ayat.json").toStdString()))).array());
-        } else if (op == "sys.notes") {
-            QStringList n = QDir(HOME + "/Documents/Notes").entryList({"*.txt"}, QDir::Files, QDir::Name);
-            for (QString &x : n) x.chop(4);
-            reply(true, QJsonArray::fromStringList(n));
-        } else if (op == "sys.note_read" || op == "sys.note_save") {
-            QString name, path = notePath(a["name"].toString(), &name);
-            if (path.isEmpty()) return reply(false, QString("Give the note a name."));
-            QFile f(path);
-            bool save = op == "sys.note_save";
-            if (!f.open(save ? QIODevice::WriteOnly : QIODevice::ReadOnly)) return reply(false, QString("Feather could not do that."));
-            if (save) { f.write(a["text"].toString().left(100000).toUtf8()); reply(true, name); }
-            else reply(true, QString::fromUtf8(f.read(400000)));
+        } else if (op.startsWith("sys.note")) {
+            const notes::Store store{HOME};
+            if (op == "sys.notes") return reply(true, store.list());
+            if (op == "sys.note_delete") return reply(store.remove(a["name"].toString()), QString("Feather could not delete it."));
+            if (op != "sys.note_save") return reply(false, QString("Unknown request."));
+            const QString name = store.save(a["name"].toString(), a["old"].toString(), a["text"].toString(), a["colour"].toString(), a["pinned"].toBool());
+            if (name.isEmpty()) return reply(false, QString("Feather could not save the note."));
+            reply(true, name);
         } else
             reply(false, QString("Unknown request."));
     }
@@ -636,13 +728,97 @@ public:
         if (player) player->terminate();
     }
 
+    // ---------- the practice cards of the Python and Linux paths ----------
+    practice::Box box;
+    practice::Terminal *terminal = nullptr;
+    QJsonObject termCard;   // what featherd said about the terminal card that is open
+    void practising(const QString &op, const QJsonObject &a, const Done &reply) {
+        box.data = SHARE + "/data/paths/linux";
+        const QString id = a["id"].toString();
+        const int step = a["step"].toInt(-1);
+        if (op == "sys.code_run") {   // the Run button: nothing is judged and nothing is counted
+            const QString source = a["code"].toString().left(20000), input = a["stdin"].toString().left(8000);
+            daemonAsk(this, "code_example", {{"id", id}, {"step", step}}, [this, source, input, reply](bool ok, const QJsonValue &v) {
+                if (!ok) return reply(false, v);
+                const QJsonObject job = v.toObject();
+                if (job["check"].toString() == "bash")
+                    return practice::example(this, box, source, job, input, [reply](const QString &out) { reply(true, QJsonObject{{"out", out.left(8000)}}); });
+                practice::python(this, source, input.toUtf8(), job["files"].toObject(),
+                                 [reply](int, QString text) { reply(true, QJsonObject{{"out", text.left(8000)}}); });
+            });
+            return;
+        }
+        if (op == "sys.code_check") {
+            const QString source = a["code"].toString().left(20000);
+            daemonAsk(this, "code_start", {{"id", id}, {"step", step}, {"source", source}}, [this, id, step, source, reply](bool ok, const QJsonValue &v) {
+                if (!ok) return reply(false, v);
+                const QJsonObject o = v.toObject();
+                if (o.contains("blocked")) return reply(true, o);
+                const QString key = o["key"].toString();
+                practice::tryJob(this, box, source, o["job"].toObject(), [this, id, step, key, reply](const QJsonArray &results, const QString &printed) {
+                    sendPractice(id, step, QJsonObject{{"key", key}, {"results", results}}, printed, reply);
+                });
+            });
+            return;
+        }
+        if (op == "sys.term_close") {
+            if (terminal) terminal->stop();
+            termCard = {};
+            return reply(true, QJsonObject{});
+        }
+        if (op == "sys.term_open") {
+            daemonAsk(this, "term_start", {{"id", id}, {"step", step}}, [this, reply](bool ok, const QJsonValue &v) {
+                if (!ok) return reply(false, v);
+                termCard = v.toObject();   // its check stays here: the screen is never given it
+                if (!terminal) terminal = new practice::Terminal(box, this);
+                terminal->open(termCard, [reply](const QJsonObject &o) { reply(true, o); });
+            });
+            return;
+        }
+        if (!terminal || termCard.isEmpty()) return reply(false, "Start the terminal again.");
+        if (op == "sys.term_line")
+            return terminal->line(a["line"].toString().left(2000), [this, reply](const QJsonObject &o) {
+                if (o.contains("busy") || o.contains("ok")) return reply(true, o);
+                terminal->check([o, reply](const QJsonObject &c) {   // quietly, after each line
+                    QJsonObject both = o;
+                    both["solved"] = c["ok"].toBool();
+                    reply(true, both);
+                });
+            });
+        if (op == "sys.term_check")
+            return terminal->check([this, id, step, reply](const QJsonObject &c) {
+                if (c.contains("busy")) return reply(true, c);
+                const QString key = termCard["key"].toString();
+                sendPractice(id, step, QJsonObject{{"key", key}, {"ok", c["ok"].toBool()}}, {}, [this, id, step, reply](bool ok, const QJsonValue &v) {
+                    const QJsonObject r = v.toObject();
+                    // a miss leaves the terminal as it is; the next Check needs a new key
+                    if (ok && !r["correct"].toBool() && !r["failed"].toBool() && !r["next"].toBool())
+                        daemonAsk(this, "term_start", {{"id", id}, {"step", step}}, [this](bool again, const QJsonValue &n) {
+                            if (again) termCard = n.toObject();
+                        });
+                    reply(ok, v);
+                });
+            });
+        reply(false, "That does not work here.");
+    }
+    void sendPractice(const QString &id, int step, const QJsonObject &seen, const QString &printed, const Done &reply) {
+        const QString value = QString::fromUtf8(QJsonDocument(seen).toJson(QJsonDocument::Compact));
+        daemonAsk(this, "answer", {{"id", id}, {"step", step}, {"value", value}}, [this, printed, reply](bool ok, const QJsonValue &v) {
+            if (!ok) return reply(false, v);
+            QJsonObject r = v.toObject();
+            r["out"] = printed;
+            refresh();
+            reply(true, r);
+        });
+    }
+
     void runTrial(const QString &id, const QString &source, Done reply) {
         // The rules service picks the inputs and judges the answers; only the running happens here.
         daemonAsk(this, "trial_start", {{"id", id}}, [this, id, source, reply](bool ok, const QJsonValue &v) {
             if (!ok) return reply(false, v);
             QString key = v.toObject()["key"].toString(), mark = "@" + QString::number(QRandomGenerator::system()->generate64(), 16);
             QString program = source + "\n\nfor _a in " + v.toObject()["py"].toString() + ":\n    print('" + mark + "', repr(solve(_a)))\n";
-            execute(this, program, [this, id, key, mark, reply](int, QString text) {
+            execute(this, program, {}, [this, id, key, mark, reply](int, QString text) {
                 QJsonArray results;
                 QStringList other;
                 for (const QString &line : text.split('\n')) {
@@ -663,7 +839,8 @@ public:
     // {id: [name, note]} of the installed app packages
     Q_INVOKABLE QVariantMap packageApps() {
         QVariantMap out;
-        for (auto &p : shellPackages(true)) out.insert(QString::fromStdString(p.id), QStringList{QString::fromStdString(p.name), QString::fromStdString(p.note)});
+        for (auto &p : shellPackages(true))
+            if (p.type != "screens") out.insert(QString::fromStdString(p.id), QStringList{QString::fromStdString(p.name), QString::fromStdString(p.note)});
         return out;
     }
     // how to show one: a learning app uses Feather's lesson screen, a game brings its own
@@ -672,21 +849,40 @@ public:
         if (!p) return {};
         return {{"type", QString::fromStdString(p->type)}, {"qml", p->qml.empty() ? QString() : QUrl::fromLocalFile(QString::fromStdString(p->dir + "/" + p->qml)).toString()}};
     }
+    // What the rules service says may open right now: the parent's switches, and study mode.
+    bool allowed(const QString &id) const {
+        return !state.contains("apps_on") || state["apps_on"].toArray().contains(id);
+    }
+    void turnedAway(const QString &id, const QString &name) {
+        const bool studying = state["study"].toObject()["on"].toBool() && !state["study"].toObject()["apps"].toArray().contains(id);
+        QString blocked, reason;
+        for (const auto &b : state["blocks"].toArray())
+            if (b.toObject()["apps"].toArray().contains(id)) blocked = "1", reason = b.toObject()["reason"].toString();
+        note(!blocked.isEmpty() ? name + " is blocked" + (reason.isEmpty() ? QString(".") : ": " + reason)
+             : studying ? name + " opens after study mode." : "Your parent has switched " + name + " off.");
+        daemonAsk(this, "tried", {{"name", name}, {"why", !blocked.isEmpty() ? QString("it is blocked") : studying ? QString("study mode is on") : QString("your parent has it switched off")}},
+                  [](bool, const QJsonValue &) {});
+    }
+    static QString shortId(const QString &file) { return file.endsWith(".desktop") ? file.chopped(8) : file; }
     Q_INVOKABLE QVariantList appList() {
         found = desktopApps(blocked());
         QVariantList out;
-        for (const auto &a : found) out << QVariantMap{{"id", a.id}, {"name", a.name}, {"sub", a.sub}, {"desktop", true}};
+        for (const auto &a : found)
+            if (allowed(shortId(a.id))) out << QVariantMap{{"id", a.id}, {"name", a.name}, {"sub", a.sub}, {"desktop", true}};
         return out;
     }
     Q_INVOKABLE void launch(const QString &id) {
         for (const auto &a : found) {
             if (a.id != id) continue;
+            if (!allowed(shortId(a.id))) return turnedAway(shortId(a.id), a.name);
             QStringList args = QProcess::splitCommand(a.exec);
             args.removeIf([](const QString &x) { return x.size() == 2 && x[0] == '%'; });
             if (a.terminal) args = QStringList{"x-terminal-emulator", "-e"} + args;
             std::vector<std::string> v;
             for (const QString &x : args) v.push_back(x.toStdString());
-            if (!blocked().contains(args.value(0).section('/', -1))) spawnDetached(v, HOME.toStdString());
+            if (blocked().contains(args.value(0).section('/', -1))) return;
+            const pid_t started = spawnFor(v, HOME.toStdString());   // so that its helpers count as this app
+            if (started > 0) daemonAsk(this, "launched", {{"id", shortId(a.id)}, {"pid", int(started)}}, [](bool, const QJsonValue &) {});
             return;
         }
         note("That app is not allowed.");
@@ -705,6 +901,16 @@ public:
         if (!views.value("toast")) show("toast", QRect(X + W - GAP - TOAST_W, Y + H - SHELF - GAP - 72, TOAST_W, 72));
         views["toast"]->raise();
         toastTimer.start(6000);
+    }
+
+    void closeTurnedOff() {
+        const QString now = QString::fromUtf8(QJsonDocument(state["apps_on"].toArray()).toJson(QJsonDocument::Compact));
+        if (now == appsOn) return;
+        appsOn = now;
+        for (const QString &id : apps.keys())
+            if (!allowed(id)) winClose(id);
+        if (browser && browser->state() != QProcess::NotRunning && !allowed("browser")) browser->terminate();
+        if (!allowed("audio")) musicStop();
     }
 
     // which study app holds a topic or an exam ("exam:ID"); the desktop's lesson buttons still say "learn"
@@ -727,9 +933,7 @@ public:
 
     Q_INVOKABLE void open(const QString &app, const QString &arg = QString()) {
         if (app == "learn") return open(studyApp(arg), arg);
-        // Academic and Ilm live on the Ilm tab, Build on the Build tab
-        const int tab = app == "academic" || app == "ilm" ? 1 : app == "build" ? 2 : -1;
-        if (tab >= 0 && tab != ws) workspace(tab);
+        if (!appName(app).isEmpty() && !allowed(app)) return turnedAway(app, appName(app));
         panelClose();
         std::string home = HOME.toStdString();
         static const QMap<QString, QList<QStringList>> external = {
@@ -747,7 +951,6 @@ public:
         }
         if (appName(app).isEmpty()) return;
         if (app == "browser") {
-            static QProcess *browser = nullptr;
             if (browser && browser->state() != QProcess::NotRunning) {
                 spawnDetached({"wmctrl", "-a", "Browser"});
                 return;
@@ -777,7 +980,6 @@ public:
         v->setMinimumSize(QSize(520, 360));
         v->setGeometry(appRect());
         load(v);
-        if (tab >= 0) onDesktop(v, tab);
         v->installEventFilter(this);
         apps[app] = v;
         connect(v, &QWindow::visibleChanged, this, [this, app, v](bool visible) {
@@ -818,6 +1020,10 @@ public:
         v->raise();
         frontTimer.start(80);
     }
+    Q_INVOKABLE void winFull(const QString &app, bool on) {   // a lesson takes the whole screen
+        if (QQuickView *v = apps.value(app); v && v->property("maxed").toBool() != on) winMax(app);
+    }
+    Q_INVOKABLE bool winIsFull(const QString &app) { QQuickView *v = apps.value(app); return v && v->property("maxed").toBool(); }
     Q_INVOKABLE void winDrag(const QString &app) {
         QQuickView *v = apps.value(app);
         if (!v) return;
@@ -851,7 +1057,10 @@ public:
         QMap<QString, quint32> now;
         for (quint32 w : xlist(xroot(), "_NET_CLIENT_LIST")) {
             const QString id = idOf(w);
-            if (!id.isEmpty()) now[id] = w;
+            if (!id.isEmpty()) {
+                if (!apps.contains(id)) giveTitleBar(w);
+                now[id] = w;
+            }
         }
         winOf = now;
         const xcb_window_t a = activeWindow();
@@ -883,6 +1092,41 @@ public:
         if (!hidden) v->raise();
     }
 
+    // ---------- moments: a cheer over the screen, never over a lesson, a test or a game ----------
+    QSet<QString> holds;   // the screens that must not be covered just now
+    Q_INVOKABLE void hold(const QString &key, bool on) {
+        if (on) holds.insert(key); else holds.remove(key);
+        momentCheck();
+    }
+    bool gameOpen() {
+        for (auto it = apps.begin(); it != apps.end(); ++it)
+            if (it.value()->isVisible() && package(it.key()).value("type").toString() == "game") return true;
+        return false;
+    }
+    void momentCheck() {
+        const QJsonArray queue = state["moments"].toArray();
+        const bool busy = !live || locked || onBreak || !holds.isEmpty() || !openPanel.isEmpty() || views.contains("shot")
+                          || (player && player->state() != QProcess::NotRunning) || (!queue.isEmpty() && gameOpen());
+        if (busy || queue.isEmpty()) return dropView("moment");
+        const bool banner = queue.first().toObject()["strength"].toInt() <= 1;
+        const QRect r = banner ? QRect(X + (W - 520) / 2, Y + 18, 520, 96) : QRect(X, Y, W, H);
+        QQuickView *v = views.value("moment");
+        if (!v) {
+            v = show("moment", r);
+        } else if (v->geometry() != r) {
+            v->setKeyboardGrabEnabled(false);
+            v->setGeometry(r);
+            roundMask(v, banner ? 24 : 0);
+        }
+        if (banner) v->setKeyboardGrabEnabled(false);
+        else if (!v->property("grabbed").toBool()) {
+            v->requestActivate();
+            v->setKeyboardGrabEnabled(true);
+        }
+        v->setProperty("grabbed", !banner);
+        v->raise();
+    }
+
     // ---------- panels above the shelf, made when opened and freed when closed ----------
     QQuickView *show(const QString &name, const QRect &r) {
         QQuickView *v = view(name, "");
@@ -909,9 +1153,11 @@ public:
     QRect panelRect(const QString &name) const {
         const int bottom = Y + H - SHELF - GAP, room = H - SHELF - 2 * GAP;
         if (name == "launcher") {
-            const int w = std::min(LAUNCH_W, W - 2 * GAP), h = std::min(LAUNCH_H, room);
+            // exactly as tall as whole rows of apps (Launcher.qml: 92 around the rows, 98 a row): none is cut in half
+            const int w = std::min(LAUNCH_W, W - 2 * GAP), h = 92 + std::max(1, (std::min(LAUNCH_H, room) - 92) / 98) * 98;
             return QRect(X + GAP, bottom - h, w, h);
         }
+        if (name == "appmenu") return QRect(std::clamp(X + menuAt - 120, X + GAP, X + W - GAP - 240), bottom - 180, 240, 180);
         const int h = std::min(480, room);
         return QRect(X + W - GAP - QUICK_W, bottom - h, QUICK_W, h);
     }
@@ -940,6 +1186,39 @@ public:
         v->setKeyboardGrabEnabled(true);
         v->setMouseGrabEnabled(true);
     }
+    // ---------- the shelf's right-click menu ----------
+    int menuAt = 0;
+    Q_INVOKABLE void appMenu(const QString &id, int x) {
+        menuAt = x;
+        M.insert("menuApp", id);
+        panel("appmenu", id);
+    }
+    // forward, whatever it is doing; tucked away; or closed altogether
+    Q_INVOKABLE void appShow(const QString &id) {
+        if (front != id || (apps.value(id) && (apps.value(id)->windowStates() & Qt::WindowMinimized))) return shelfApp(id);
+        panelClose();
+    }
+    Q_INVOKABLE void appHide(const QString &id) {
+        panelClose();
+        if (apps.contains(id)) return winMin(id);
+        for (quint32 w : windowsOf(id)) spawnDetached({"wmctrl", "-i", "-r", "0x" + QString::number(w, 16).toStdString(), "-b", "add,hidden"});
+    }
+    Q_INVOKABLE void appQuit(const QString &id) {
+        panelClose();
+        winClose(id);
+        for (quint32 w : windowsOf(id)) spawnDetached({"wmctrl", "-i", "-c", "0x" + QString::number(w, 16).toStdString()});
+        if (id == "videos" && player) player->terminate();
+        frontTimer.start(300);
+    }
+    // the windows of other programs that the shelf shows under this name
+    QList<quint32> windowsOf(const QString &id) const {
+        QList<quint32> out, own;
+        for (QQuickView *v : apps) own << v->winId();
+        for (quint32 w : xlist(xroot(), "_NET_CLIENT_LIST"))
+            if (!own.contains(w) && idOf(w) == id) out << w;
+        return out;
+    }
+
     Q_INVOKABLE void panelClose() {
         if (openPanel.isEmpty()) return;
         const QString name = openPanel;
@@ -953,10 +1232,14 @@ public:
         if (fsUser) tuckTimer.start(900);
     }
 
-    // ---------- screenshots ----------
+    // ---------- screenshots and screen recording ----------
+    // a parent can switch both off
+    bool mayCapture() const { return state["settings"].toObject()["capture"].toBool(true); }
     // The screen is pictured first, then the bar opens over that picture: the bar is never in the picture.
     Q_INVOKABLE void shotStart() {
+        if (recorder) return recordStop();   // the same key ends a recording
         if (locked || views.value("shot")) return;
+        if (!mayCapture()) return note("Your parent has switched off screenshots and recording.");
         panelClose();
         dropView("toast");
         dropView("osd");
@@ -987,17 +1270,100 @@ public:
         if (e.size() == 4) r.adjust(-int(e[0]), -int(e[2]), int(e[1]), int(e[3]));
         return r & QRect(0, 0, W, H);
     }
-    Q_INVOKABLE void shotSave(int x, int y, int w, int h) {
+    // what was chosen becomes the picture, which can then be cut and drawn on before it is saved
+    Q_INVOKABLE bool shotTake(int x, int y, int w, int h) {
         const QRect r = QRect(x, y, w, h) & shot.rect();
-        if (r.width() < 4 || r.height() < 4) return;
-        const QString dir = HOME + "/Pictures/Screenshots";
+        if (r.width() < 4 || r.height() < 4) return false;
+        shot = shot.copy(r);
+        M.insert("shot", ++shots);
+        return true;
+    }
+    // strokes: [{c: colour, p: [x, y, x, y, ...]}] in the picture's own pixels
+    void drawStrokes(const QVariantList &strokes) {
+        if (strokes.isEmpty() || shot.isNull()) return;
+        shot = shot.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        QPainter p(&shot);
+        p.setRenderHint(QPainter::Antialiasing);
+        for (const QVariant &v : strokes) {
+            const QVariantMap m = v.toMap();
+            const QVariantList n = m["p"].toList();
+            if (n.size() < 4) continue;
+            p.setPen(QPen(QColor(m["c"].toString()), 4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            QPainterPath path(QPointF(n[0].toDouble(), n[1].toDouble()));
+            for (int i = 2; i + 1 < n.size() && i < 20000; i += 2) path.lineTo(n[i].toDouble(), n[i + 1].toDouble());
+            p.drawPath(path);
+        }
+    }
+    Q_INVOKABLE void shotCrop(const QVariantList &strokes, int x, int y, int w, int h) {
+        drawStrokes(strokes);
+        shotTake(x, y, w, h);
+    }
+    static QString freeName(const QString &dir, const QString &what, const QString &type) {
         QDir().mkpath(dir);
-        const QString stem = dir + "/Screenshot " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss");
-        QString path = stem + ".png";
-        for (int i = 2; QFile::exists(path); ++i) path = stem + " " + QString::number(i) + ".png";
-        const bool ok = shot.copy(r).save(path, "PNG");
+        const QString stem = dir + "/" + what + " " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss");
+        QString path = stem + type;
+        for (int i = 2; QFile::exists(path); ++i) path = stem + " " + QString::number(i) + type;
+        return path;
+    }
+    Q_INVOKABLE void shotStore(const QVariantList &strokes) {
+        if (shot.isNull()) return;
+        drawStrokes(strokes);
+        const bool ok = shot.save(freeName(HOME + "/Pictures/Screenshots", "Screenshot", ".png"), "PNG");
         shotCancel();
-        note(ok ? "Screenshot saved in Pictures, Screenshots" : "The screenshot could not be saved.");
+        note(ok ? "Screenshot saved in Files, Screenshots" : "The screenshot could not be saved.");
+    }
+
+    QProcess *recorder = nullptr;
+    QTimer recordClock;
+    QString recordFile;
+    static const int RECORD_LIMIT = 600;   // ten minutes: a longer one would fill the disk
+    Q_INVOKABLE void recordStart(int x, int y, int w, int h, bool mic) {
+        shotCancel();
+        if (recorder || locked || !mayCapture()) return;
+        if (!onPath("ffmpeg")) return note("The screen recorder is not installed.");
+        const QRect r = QRect(x, y, w, h) & QRect(0, 0, W, H);
+        const int wide = r.width() & ~1, high = r.height() & ~1;   // video needs even sizes
+        if (wide < 16 || high < 16) return;
+        recordFile = freeName(HOME + "/Videos/Screen recordings", "Recording", ".mp4");
+        QStringList args{"-loglevel", "error", "-nostats", "-y", "-f", "x11grab", "-draw_mouse", "1", "-framerate", "15",
+                         "-video_size", QString("%1x%2").arg(wide).arg(high),
+                         "-i", qEnvironmentVariable("DISPLAY", ":0") + QString("+%1,%2").arg(X + r.x()).arg(Y + r.y())};
+        if (mic) args << "-f" << "pulse" << "-i" << "default" << "-c:a" << "aac" << "-b:a" << "96k";
+        args << "-c:v" << "libx264" << "-preset" << "ultrafast" << "-crf" << "28" << "-pix_fmt" << "yuv420p"
+             << "-t" << QString::number(RECORD_LIMIT) << "-movflags" << "+frag_keyframe+empty_moov" << recordFile;   // playable even if it is cut off
+        recorder = new QProcess(this);
+        recorder->setStandardOutputFile(QProcess::nullDevice());
+        recorder->setStandardErrorFile(QProcess::nullDevice());
+        connect(recorder, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this, [this](int code, QProcess::ExitStatus how) {
+            recordClock.stop();
+            recorder->deleteLater();
+            recorder = nullptr;
+            M.insert("recording", -1);
+            const bool ok = how == QProcess::NormalExit && (code == 0 || code == 255) && QFileInfo(recordFile).size() > 1000;
+            if (!ok) QFile::remove(recordFile);
+            note(ok ? "Recording saved in Files, Screen recordings" : "The screen could not be recorded.");
+        });
+        recordClock.disconnect();
+        connect(&recordClock, &QTimer::timeout, this, [this] { M.insert("recording", M.value("recording").toInt() + 1); });
+        // a moment for the bar to leave the screen, so that it is not in the recording
+        QTimer::singleShot(250, this, [this, args] {
+            if (!recorder) return;
+            recorder->start("ffmpeg", args);
+            M.insert("recording", 0);
+            recordClock.start(1000);
+        });
+    }
+    Q_INVOKABLE void recordStop() {
+        if (!recorder) return;
+        if (recorder->state() == QProcess::NotRunning) {
+            recorder->deleteLater();
+            recorder = nullptr;
+            M.insert("recording", -1);
+            return;
+        }
+        recorder->write("q");   // ffmpeg finishes the file properly
+        QPointer<QProcess> asked = recorder;
+        QTimer::singleShot(6000, this, [asked] { if (asked) asked->terminate(); });
     }
     Q_INVOKABLE void shotCancel() {
         if (QQuickView *v = views.value("shot")) {
@@ -1008,15 +1374,16 @@ public:
         shot = QImage();
     }
 
-    // ---------- music: the child's own songs ----------
-    Q_INVOKABLE QStringList songs() {
+    // ---------- audio: only the files a parent put there or allowed ----------
+    Q_INVOKABLE QVariantList songs() {
         songPaths.clear();
-        QDirIterator it(HOME + "/Music", {"*.mp3", "*.ogg", "*.oga", "*.opus", "*.m4a", "*.aac", "*.flac", "*.wav"}, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext() && songPaths.size() < 300) songPaths << it.next();
-        songPaths.sort(Qt::CaseInsensitive);
-        QStringList names;
-        for (const QString &p : songPaths) names << QFileInfo(p).completeBaseName();
-        return names;
+        QVariantList out;
+        for (const auto &x : state["audio"].toArray()) {
+            const QJsonObject a = x.toObject();
+            songPaths << a["path"].toString();
+            out << QVariantMap{{"name", QFileInfo(a["name"].toString()).completeBaseName()}, {"path", a["path"].toString()}, {"parent", a["from"].toString() == "parent"}};
+        }
+        return out;
     }
     void musicStop() {
         if (!tune) return;
@@ -1031,9 +1398,9 @@ public:
         M.insert("paused", false);
     }
     Q_INVOKABLE void musicPlay(int at) {
-        if (songPaths.isEmpty()) songs();
+        songs();   // the list may have changed since it was drawn
         if (locked || at < 0 || at >= songPaths.size()) return;
-        if (!onPath("mpv") || blocked().contains("mpv")) return note("Music can't play here.");
+        if (!onPath("mpv") || blocked().contains("mpv") || !allowed("audio")) return note("Audio can't play here.");
         musicStop();
         const char *run = std::getenv("XDG_RUNTIME_DIR");
         tuneSock = QString::fromLocal8Bit(run && *run ? run : "/tmp") + "/feather-music-" + QString::number(QRandomGenerator::system()->generate()) + ".sock";
@@ -1048,7 +1415,7 @@ public:
                                                                "--no-input-default-bindings", "--input-ipc-server=" + tuneSock, "--", songPaths[at]});
         M.insert("track", QFileInfo(songPaths[at]).completeBaseName());
         M.insert("trackAt", at);
-        daemonAsk(this, "opened", {{"name", "Music"}}, [](bool, const QJsonValue &) {});
+        daemonAsk(this, "opened", {{"name", "Audio"}}, [](bool, const QJsonValue &) {});
     }
     Q_INVOKABLE void musicToggle() {
         if (!tune) return musicPlay(0);
@@ -1112,13 +1479,6 @@ public:
     }
 
     Q_INVOKABLE void setQuiet(bool quiet) { M.insert("quiet", quiet); if (quiet) dropView("toast"); }
-    Q_INVOKABLE void workspace(int n) {
-        n = std::max(0, std::min(3, n));
-        panelClose();
-        spawnDetached({"wmctrl", "-s", std::to_string(n)});
-        ws = n;
-        M.insert("ws", n);
-    }
     Q_INVOKABLE void breakStart() {
         onBreak = true;
         if (live) apply(state);
@@ -1163,6 +1523,7 @@ public:
         if (on) {
             panelClose();
             shotCancel();
+            recordStop();
             dropView("toast");
             dropView("osd");
             stopClass();
@@ -1238,12 +1599,13 @@ public:
                 if (!w->geometry().contains(at)) {
                     QQuickView *shelf = views["shelf"];
                     const bool onShelf = shelf->geometry().contains(at);
+                    const bool right = static_cast<QMouseEvent *>(e)->button() == Qt::RightButton;
                     panelClose();
                     if (onShelf && shelf->rootObject())
-                        QMetaObject::invokeMethod(shelf->rootObject(), "pressAt", Q_ARG(QVariant, at.x() - shelf->x()), Q_ARG(QVariant, at.y() - shelf->y()));
+                        QMetaObject::invokeMethod(shelf->rootObject(), "pressAt", Q_ARG(QVariant, at.x() - shelf->x()), Q_ARG(QVariant, at.y() - shelf->y()), Q_ARG(QVariant, right));
                     return true;
                 }
-            } else if (w != views.value("shelf") && w != views.value("shot")) {
+            } else if (w != views.value("shelf") && w != views.value("shot") && w != views.value("moment")) {
                 panelClose();
                 frontTimer.start(80);
             }
@@ -1260,21 +1622,46 @@ public:
     }
 
     // ---------- the rest of the desktop ----------
-    void watchWorkspace() {
-        // told by the X server when the workspace, the front window or the list of windows changes: nothing is polled
+    // Feather 3.0 had four desktops. A window manager still running with them after an update is brought down to
+    // one, so no window is left on a desktop that can no longer be reached: openbox moves them over itself.
+    void oneDesktop() {
+        auto *x = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+        if (!x) return;
+        xcb_connection_t *c = x->connection();
+        const xcb_window_t root = xcb_setup_roots_iterator(xcb_get_setup(c)).data->root;
+        uint32_t count = 0;
+        if (auto *r = xcb_get_property_reply(c, xcb_get_property(c, 0, root, xatom("_NET_NUMBER_OF_DESKTOPS"), XCB_ATOM_CARDINAL, 0, 1), nullptr)) {
+            if (xcb_get_property_value_length(r) == 4) memcpy(&count, xcb_get_property_value(r), 4);
+            free(r);
+        }
+        if (count <= 1) return;
+        writeOpenbox(fsUser, light);  // the old key bindings go too
+        spawnDetached({"openbox", "--reconfigure"});
+        QTimer::singleShot(700, this, [c, root] {
+            auto send = [c, root](const char *what, uint32_t value) {
+                xcb_client_message_event_t e{};
+                e.response_type = XCB_CLIENT_MESSAGE;
+                e.format = 32;
+                e.window = root;
+                e.type = xatom(what);
+                e.data.data32[0] = value;
+                xcb_send_event(c, 0, root, XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, reinterpret_cast<const char *>(&e));
+            };
+            send("_NET_NUMBER_OF_DESKTOPS", 1);
+            send("_NET_CURRENT_DESKTOP", 0);
+            xcb_flush(c);
+        });
+    }
+    void watchWindows() {
+        // told by the X server when the front window or the list of windows changes: nothing is polled
         auto *p = new QProcess(this);
         connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
             while (p->canReadLine()) {
-                QString line = QString::fromUtf8(p->readLine()).trimmed();
-                if (line.startsWith("_NET_CURRENT_DESKTOP")) {
-                    bool ok = false;
-                    int n = line.section('=', -1).trimmed().toInt(&ok);
-                    if (ok && n >= 0 && n <= 3) { ws = n; M.insert("ws", n); }
-                }
+                p->readLine();
                 frontTimer.start(60);
             }
         });
-        p->start("xprop", {"-spy", "-root", "_NET_CURRENT_DESKTOP", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST"});
+        p->start("xprop", {"-spy", "-root", "_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST"});
     }
     // which window is in front, asked of the X server itself
     static QString frontWindowClass() {
@@ -1335,11 +1722,13 @@ public:
                 else if (cmd == "fullscreen") fullscreen();
                 else if (cmd == "terminal") open("terminal");
                 else if (cmd == "escape") { panelClose(); shotCancel(); }
+                else if (testMode() && cmd.startsWith("open:")) { const QStringList w = QString::fromUtf8(cmd).split(':'); open(w.value(1), w.mid(2).join(':')); }  // screenshot runs
             });
         });
     }
 
 signals:
+    void pointerChanged();
     void noted(const QString &text);
     void keyLevel(const QString &kind, const QVariant &level);
     void lockShown();
@@ -1392,9 +1781,48 @@ static int warning(int argc, char **argv) {
     return app.exec();
 }
 
-// The pictures the login screen (slimski) shows: the wallpaper behind, and a card with the child's picture, name and
-// the two boxes slimski types into. Made once by the installer, at this screen's size.
-static const int LOGIN_W = 400, LOGIN_H = 380, LOGIN_NAME_Y = 214, LOGIN_PASS_Y = 278, LOGIN_BOX_X = 40, LOGIN_BOX_H = 48;
+// The pictures the login screen (slimski) shows: the wallpaper behind, and a panel with the child's profile card and
+// the two boxes slimski types into. The installer draws them once, and featherd draws them again when the level,
+// rank or card changes. Only what the card shows is handed in; nothing private is read here.
+static const int LOGIN_W = 480, LOGIN_H = 500, LOGIN_PASS_Y = 416, LOGIN_BOX_X = 36, LOGIN_BOX_H = 52;
+// Test mode only: draws one design page to a picture. --render-sheet page.qml out.png width height dark|light base
+static int renderSheet(int, char **argv) {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QQuickWindow::setSceneGraphBackend("software");
+    int count = 1;
+    QGuiApplication app(count, argv);
+    for (const QString &f : QDir(SHARE + "/ui/fonts").entryList({"*.ttf"})) QFontDatabase::addApplicationFont(SHARE + "/ui/fonts/" + f);
+    QQmlPropertyMap state, local;
+    QObject none;
+    state.insert("mode", QString::fromLocal8Bit(argv[6]));
+    state.insert("wall", "dusk");
+    state.insert("base", QString::fromLocal8Bit(argv[7]));
+    local.insert("now", (double)time(nullptr));
+    QQuickView view;
+    view.engine()->addImageProvider("art", new Art(SHARE + "/ui"));
+    view.rootContext()->setContextProperty("S", &state);
+    view.rootContext()->setContextProperty("M", &local);
+    view.rootContext()->setContextProperty("sh", &none);
+    view.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
+    view.setResizeMode(QQuickView::SizeRootObjectToView);
+    view.resize(QByteArray(argv[4]).toInt(), QByteArray(argv[5]).toInt());
+    view.setSource(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[2])));
+    view.show();
+    QElapsedTimer clock;
+    clock.start();
+    const int film = QByteArray(qgetenv("FRAMES_MS")).toInt();   // a recording: frames for this long, named by their time
+    if (film > 0) {
+        while (clock.elapsed() < film) {
+            const qint64 at = clock.elapsed();
+            view.grabWindow().save(QString::fromLocal8Bit(argv[3]) + QString("-%1.png").arg(at, 6, 10, QChar('0')), "PNG", 90);
+            while (clock.elapsed() < at + 40) app.processEvents(QEventLoop::AllEvents, 5);
+        }
+        return 0;
+    }
+    while (clock.elapsed() < 1500) app.processEvents(QEventLoop::AllEvents, 50);
+    return view.grabWindow().save(QString::fromLocal8Bit(argv[3])) ? 0 : 1;
+}
+
 static int renderLogin(int argc, char **argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication app(argc, argv);
@@ -1404,62 +1832,109 @@ static int renderLogin(int argc, char **argv) {
     const int w = size.section('x', 0, 0).toInt(), h = size.section('x', 1, 1).toInt();
     if (w < 640 || h < 480 || w > 8000 || h > 8000 || name.isEmpty()) return 2;
     name[0] = name[0].toUpper();
+    const QJsonObject pub = argc > 5 ? QJsonDocument::fromJson(argv[5]).object() : QJsonObject();
+    auto word = [&](const char *k, const char *other) { const QString v = pub[k].toString(); return v.isEmpty() || v.contains('/') ? QString(other) : v; };
+    Art art(SHARE + "/ui");
+    auto pic = [&](const QString &id, int pw, int ph) { QSize got; return art.requestImage(id, &got, QSize(pw, ph)); };
 
     QImage back(w, h, QImage::Format_RGB32);
-    back.fill(QColor("#0f1511"));
+    back.fill(QColor("#130f2a"));
     {
         QPainter p(&back);
         p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
-        const QImage wall(SHARE + "/ui/walls/forest.jpg");
+        QImage wall(SHARE + "/ui/walls/" + word("wall", "dusk") + ".jpg");
+        if (wall.isNull()) wall = QImage(SHARE + "/ui/walls/dusk.jpg");
         if (!wall.isNull()) {
             const QImage big = wall.scaled(w, h, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
             p.drawImage(0, 0, big, (big.width() - w) / 2, (big.height() - h) / 2, w, h);
         }
-        p.fillRect(back.rect(), QColor(5, 9, 7, 140));
+        p.fillRect(back.rect(), QColor(10, 8, 28, 120));
         QFont f("Roboto");
+        if ((h - LOGIN_H) / 2 >= 70) {   // room above the card for a greeting
+            f.setPixelSize(36);
+            f.setWeight(QFont::Bold);
+            p.setFont(f);
+            p.setPen(QColor(255, 255, 255));
+            p.drawText(QRect(0, (h - LOGIN_H) / 2 - 66, w, 46), Qt::AlignCenter, "Welcome back");
+            f.setWeight(QFont::Normal);
+        }
         f.setPixelSize(15);
         p.setFont(f);
-        p.setPen(QColor(255, 255, 255, 215));
+        p.setPen(QColor(255, 255, 255, 225));
         p.drawText(QRect(0, h - 76, w, 24), Qt::AlignCenter, "Type your password and press Enter");
-        p.setPen(QColor(255, 255, 255, 150));
+        p.setPen(QColor(255, 255, 255, 160));
         p.drawText(QRect(0, h - 50, w, 24), Qt::AlignCenter, "Someone else? Press Enter with the password empty, then type your name");
     }
     QImage card(LOGIN_W, LOGIN_H, QImage::Format_ARGB32_Premultiplied);
     card.fill(Qt::transparent);
     {
         QPainter p(&card);
-        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#1b211d"));
-        p.drawRoundedRect(QRectF(0, 0, LOGIN_W, LOGIN_H), 28, 28);
-        p.setBrush(QColor("#8ed5ab"));
-        p.drawEllipse(QRectF(LOGIN_W / 2 - 48, 28, 96, 96));
+        p.setBrush(QColor("#1f1a3d"));
+        p.drawRoundedRect(QRectF(0, 0, LOGIN_W, LOGIN_H), 36, 36);
+        p.drawImage(16, 16, pic("card/" + word("card", "dawn") + "/24", LOGIN_W - 32, 150));
+        p.setBrush(QColor(0, 0, 0, 50));
+        p.drawRoundedRect(QRectF(16, 16, LOGIN_W - 32, 150), 24, 24);
+        p.setBrush(QColor("#1f1a3d"));   // the portrait stands out of the banner
+        p.drawEllipse(QPointF(LOGIN_W / 2, 152), 70, 70);
+        p.drawImage(LOGIN_W / 2 - 64, 88, pic("avatar/" + word("avatar", "robin") + "/" + word("frame", "plain"), 128, 128));
         QFont f("Roboto");
-        f.setPixelSize(44);
-        f.setWeight(QFont::Medium);
-        p.setFont(f);
-        p.setPen(QColor("#003920"));
-        p.drawText(QRect(LOGIN_W / 2 - 48, 28, 96, 96), Qt::AlignCenter, name.left(1));
-        f.setPixelSize(22);
-        p.setFont(f);
-        p.setPen(QColor("#dee4dd"));
-        p.drawText(QRect(0, 136, LOGIN_W, 30), Qt::AlignCenter, name);
-        f.setPixelSize(12);
-        f.setWeight(QFont::Normal);
-        p.setFont(f);
-        p.setPen(QColor("#c0c9c0"));
-        p.drawText(QRect(LOGIN_BOX_X + 4, LOGIN_NAME_Y - 18, 200, 16), Qt::AlignLeft | Qt::AlignVCenter, "Name");
-        p.drawText(QRect(LOGIN_BOX_X + 4, LOGIN_PASS_Y - 16, 200, 16), Qt::AlignLeft | Qt::AlignVCenter, "Password");
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor("#303632"));
-        p.drawRoundedRect(QRectF(LOGIN_BOX_X, LOGIN_NAME_Y, LOGIN_W - 2 * LOGIN_BOX_X, LOGIN_BOX_H - 4), 22, 22);
-        p.drawRoundedRect(QRectF(LOGIN_BOX_X, LOGIN_PASS_Y + 2, LOGIN_W - 2 * LOGIN_BOX_X, LOGIN_BOX_H), 24, 24);
+        auto text = [&](const QRect &r, int px, bool bold, const QColor &c, const QString &s, int align = Qt::AlignCenter) {
+            f.setPixelSize(px);
+            f.setWeight(bold ? QFont::Bold : QFont::Normal);
+            p.setFont(f);
+            p.setPen(c);
+            p.drawText(r, align, QFontMetrics(f).elidedText(s, Qt::ElideRight, r.width()));
+        };
+        const int level = qBound(1, pub["level"].toInt(1), 100);
+        text(QRect(30, 228, LOGIN_W - 60, 42), 32, true, Qt::white, name);
+        // the rank's medal and name, centred together
+        const QString title = word("rank", "Hatchling");
+        f.setPixelSize(16);
+        f.setWeight(QFont::Bold);
+        const int wide = 34 + QFontMetrics(f).horizontalAdvance(title), left = (LOGIN_W - wide) / 2;
+        p.drawImage(left, 276, pic("rankmedal/" + QString::number(qBound(0, pub["art"].toInt(), 999)), 28, 28));
+        text(QRect(left + 34, 276, wide - 30, 28), 16, true, QColor("#e8ecff"), title, Qt::AlignLeft | Qt::AlignVCenter);
+        // three things worth coming back for
+        const int streak = qMax(0, pub["streak"].toInt());
+        const QString league = word("league", "");
+        const struct { QString value, what; QColor colour; } tiles[] = {
+            {QString::number(level), "Level", QColor("#7cc0ff")},
+            {QString::number(streak), "Day streak", QColor("#ffa24c")},
+            {league.isEmpty() ? QString("-") : league, "League", QColor("#ffd75e")}};
+        const int each = (LOGIN_W - 2 * LOGIN_BOX_X - 16) / 3;
+        for (int i = 0; i < 3; ++i) {
+            const QRect r(LOGIN_BOX_X + i * (each + 8), 318, each, 62);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#2a2450"));
+            p.drawRoundedRect(r, 18, 18);
+            text(QRect(r.x() + 6, r.y() + 8, r.width() - 12, 28), i == 2 ? 18 : 23, true, tiles[i].colour, tiles[i].value);
+            text(QRect(r.x() + 6, r.y() + 36, r.width() - 12, 18), 12, false, QColor("#b9b3dc"), tiles[i].what);
+        }
+        text(QRect(LOGIN_BOX_X + 4, LOGIN_PASS_Y - 24, 200, 18), 13, false, QColor("#c9c4e8"), "Password", Qt::AlignLeft | Qt::AlignVCenter);
+        p.setPen(QPen(QColor("#8f7cf0"), 2));
+        p.setBrush(QColor("#332c5c"));
+        p.drawRoundedRect(QRectF(LOGIN_BOX_X + 1, LOGIN_PASS_Y + 1, LOGIN_W - 2 * LOGIN_BOX_X - 2, LOGIN_BOX_H - 2), 25, 25);
     }
     QDir().mkpath(out);
     return back.save(out + "/background.png") && card.save(out + "/panel.png") ? 0 : 1;
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && std::string(argv[1]) == "--encode-screen") {   // raw pixels in, a JPEG out; runs as nobody
+        QCoreApplication app(argc, argv);
+        QFile in;
+        if (!in.open(stdin, QIODevice::ReadOnly)) return 1;
+        const QByteArray head = in.readLine(64);
+        int w = 0, h = 0;
+        if (sscanf(head.constData(), "FGRB %d %d", &w, &h) != 2 || w < 1 || h < 1 || w > 7680 || h > 4320) return 1;
+        const QByteArray pixels = in.readAll();
+        if (pixels.size() != qsizetype(w) * h * 4) return 1;
+        const QImage image(reinterpret_cast<const uchar *>(pixels.constData()), w, h, w * 4, QImage::Format_RGB32);
+        QFile out;
+        return out.open(stdout, QIODevice::WriteOnly) && image.save(&out, "JPG", 82) ? 0 : 1;
+    }
     // Nothing the child puts in the environment may load code into the desktop: it is what shows the lock screen.
     for (const char *v : {"QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORMTHEME",
                           "QT_STYLE_OVERRIDE", "QT_QPA_GENERIC_PLUGINS", "QT_QUICK_CONTROLS_STYLE", "QT_QPA_PLATFORM"})
@@ -1470,6 +1945,7 @@ int main(int argc, char **argv) {
     if (!testMode() || qgetenv("QT_QUICK_BACKEND").isEmpty()) qputenv("QT_QUICK_BACKEND", "software");
     SHARE = QString::fromStdString(envOr("FEATHER_SHARE", "/usr/share/feather"));
     HOME = QDir::homePath();
+    if (argc > 1 && std::string(argv[1]) == "--write-pointer") return pointer::write(QDir::homePath()) ? 0 : 1;
     if (argc > 1 && std::string(argv[1]) == "--write-openbox") {
         QString path = Shell::writeOpenbox(false);
         puts(qPrintable(path));
@@ -1477,6 +1953,7 @@ int main(int argc, char **argv) {
     }
     if (argc > 3 && std::string(argv[1]) == "--warn") return warning(argc, argv);
     if (argc > 4 && std::string(argv[1]) == "--render-login") return renderLogin(argc, argv);
+    if (argc > 7 && std::string(argv[1]) == "--render-sheet" && testMode()) return renderSheet(argc, argv);
     bool selfTest = argc > 1 && std::string(argv[1]) == "--self-test";
     if (selfTest) qputenv("QT_QPA_PLATFORM", "offscreen");
     QQuickWindow::setDefaultAlphaBuffer(true);
@@ -1486,6 +1963,7 @@ int main(int argc, char **argv) {
         QQuickWindow window;
         QQmlEngine engine;
         engine.addImageProvider("art", new Art(SHARE + "/ui"));
+        engine.addImportPath(SHARE + "/qml");   // FeatherUI, for screens that come as packages
         engine.setOutputWarningsToStandardError(false);   // empty data makes the bindings complain; that is expected
         QQmlPropertyMap state, local;
         QObject none;
@@ -1505,10 +1983,13 @@ int main(int argc, char **argv) {
         if (QDir(SHARE + "/qml").entryList({"*.qml"}).isEmpty()) ++bad;
         for (auto &p : scanPackages(appsRoot())) {   // screens that packages bring
             if (p.qml.empty()) continue;
-            QQmlComponent c(&engine, QUrl::fromLocalFile(QString::fromStdString(p.dir + "/" + p.qml)));
-            QObject *made = c.isError() ? nullptr : c.create();
-            for (const auto &e : c.errors()) { fprintf(stderr, "%s\n", qPrintable(e.toString())); ++bad; }
-            delete made;
+            const QString dir = QString::fromStdString(p.dir);
+            for (const QString &f : QDir(dir).entryList({"*.qml"})) {   // and the parts they load later
+                QQmlComponent c(&engine, QUrl::fromLocalFile(dir + "/" + f));
+                QObject *made = c.isError() ? nullptr : c.create();
+                for (const auto &e : c.errors()) { fprintf(stderr, "%s\n", qPrintable(e.toString())); ++bad; }
+                delete made;
+            }
         }
         puts(bad ? "Screens: FAILED" : "Screens: all load");
         return bad ? 1 : 0;

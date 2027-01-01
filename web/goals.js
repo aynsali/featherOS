@@ -17,15 +17,13 @@ function wireAdjust(el) {
 }
 const gauge = (part, all) => '<div class="meter"><i style="width:' + (all > 0 ? Math.min(100, part / all * 100) : 0) + '%"></i></div>';
 const APP_NAME = {academic:"Academic", ilm:"Ilm", build:"Build", english:"English", arabic:"Arabic", typing:"Typing"};
-function controlCards() {
+const gameCard = () => '<div class="card"><div class="ctitle">' + tile("game", "#af52de") + 'Game time</div><div class="big">' + hm(S.game_left) + '</div><div class="muted">' + (S.game_running ? "Playing " + esc(S.game_running) : "left to play, counted only while a game is open") + '</div>' + stepRow("game", [-10, 10, 30]) + '</div>';
+const coinCard = () => '<div class="card"><div class="ctitle">' + tile("coin", "#ff9500") + 'Coins</div>' + ["g", "s", "b"].map(c => '<div class="coinrow"><span class="coin ' + c + '"></span><span class="grow">' + COIN_NAME[c] + '</span><b>' + S.wallet[c] + '</b>' +
+  '<button type="button" data-adj="' + c + ':-1" aria-label="Take one ' + COIN_NAME[c] + '">−</button><button type="button" data-adj="' + c + ':1" aria-label="Give one ' + COIN_NAME[c] + '">+</button><button type="button" data-adjx="' + c + '" aria-label="Another amount of ' + COIN_NAME[c] + '">' + icon("pen") + '</button></div>').join("") + '</div>';
+function streakCard() {
   const by = S.by_app || {};
-  return '<div class="tiles">' +
-    '<div class="card"><div class="ctitle">' + tile("now", "#0a84ff") + 'Screen time today</div><div class="big">' + hm(S.used) + '</div>' + gauge(S.used, S.limit) + '<div class="muted">' + hm(Math.max(0, S.limit - S.used)) + ' left of ' + hm(S.limit) + '</div>' + stepRow("screen", [-15, 15, 30]) + '</div>' +
-    '<div class="card"><div class="ctitle">' + tile("game", "#af52de") + 'Game time</div><div class="big">' + hm(S.game_left) + '</div><div class="muted">' + (S.game_running ? "Playing " + esc(S.game_running) : "left to play, counted only while a game is open") + '</div>' + stepRow("game", [-10, 10, 30]) + '</div>' +
-    '<div class="card"><div class="ctitle">' + tile("coin", "#ff9500") + 'Coins</div>' + ["g", "s", "b"].map(c => '<div class="coinrow"><span class="coin ' + c + '"></span><span class="grow">' + COIN_NAME[c] + '</span><b>' + S.wallet[c] + '</b>' +
-      '<button type="button" data-adj="' + c + ':-1" aria-label="Take one ' + COIN_NAME[c] + '">−</button><button type="button" data-adj="' + c + ':1" aria-label="Give one ' + COIN_NAME[c] + '">+</button><button type="button" data-adjx="' + c + '" aria-label="Another amount of ' + COIN_NAME[c] + '">' + icon("pen") + '</button></div>').join("") + '</div>' +
-    '<div class="card"><div class="ctitle">' + tile("flame", "#ff6b35") + 'Streaks</div><div class="big">' + S.streak + '<small> day' + (S.streak === 1 ? "" : "s") + ' in a row</small></div><div class="pills">' +
-      Object.keys(APP_NAME).filter(a => by[a]).map(a => '<span class="' + (by[a].streak ? "lit" : "") + '">' + APP_NAME[a] + ' <b>' + by[a].streak + '</b></span>').join("") + '</div></div></div>';
+  return '<div class="card"><div class="ctitle">' + tile("flame", "#ff6b35") + 'Streaks</div><div class="big">' + S.streak + '<small> day' + (S.streak === 1 ? "" : "s") + ' in a row</small></div><div class="pills">' +
+    Object.keys(APP_NAME).filter(a => by[a]).map(a => '<span class="' + (by[a].streak ? "lit" : "") + '">' + mark(a, "tiny") + APP_NAME[a] + ' <b>' + by[a].streak + '</b></span>').join("") + '</div></div>';
 }
 
 /* ---------- goals ---------- */
@@ -141,10 +139,27 @@ function wireQuests(el) {
 }
 
 /* ---------- streaks, rank and curriculum progress on the Progress page ---------- */
+// Every path the child walks, and how much of it has turned gold.
+function goldBlock() {
+  const rows = [];
+  for (const app of Object.keys(S.learn || {})) for (const x of (S.learn[app].subjects || [])) {
+    let total = 0, done = 0, gold = 0, some = 0;
+    for (const c of x.chapters) for (const t of c.topics) {
+      const steps = [t.video, t.note, t.practice].filter(Boolean).map(p => ({done: !!(p.done || p.read), level: p.revised || 0}))
+        .concat((t.checks || []).map(k => ({done: k.state === "approved", level: 3})));
+      for (const s of steps) { total++; if (s.done) { done++; if (s.level >= 3) gold++; else if (s.level) some++; } }
+    }
+    if (done) rows.push('<div class="cell">' + mark(app) + '<span class="grow">' + esc(x.title) + '<small>' + APP_NAME[app] + ' · ' + done + ' of ' + total + ' steps done · ' +
+      gold + ' fully gold · ' + some + ' being revised</small><div class="goldbar" role="img" aria-label="' + gold + ' of ' + total + ' steps fully gold"><i class="full" style="width:' +
+      (gold / total * 100) + '%"></i><i class="some" style="width:' + (some / total * 100) + '%"></i><i class="plain" style="width:' + ((done - gold - some) / total * 100) + '%"></i></div></span></div>');
+  }
+  return head("Gold on the path") + (rows.length ? group(rows.join("")) : empty("Nothing finished yet.")) +
+    foot("A finished step turns fully gold after it is done again on three later days. Offline study you have approved is gold at once.");
+}
 function appProgressBlock() {
   const by = S.by_app || {}, league = S.league || {};
-  return head("Each app") + '<div class="tiles">' + Object.keys(APP_NAME).filter(a => by[a]).map(a => '<div class="card"><div class="ctitle"><span class="grow">' + APP_NAME[a] + '</span><span class="when">' + by[a].streak + ' day streak</span></div>' +
+  return head("Each app") + '<div class="tiles">' + Object.keys(APP_NAME).filter(a => by[a]).map(a => '<div class="card"><div class="ctitle">' + mark(a, "small") + '<span class="grow">' + APP_NAME[a] + '</span><span class="when">' + by[a].streak + ' day streak</span></div>' +
     gauge(by[a].into, by[a].need) + '<div class="muted">Level ' + by[a].level + ' · ' + by[a].week_xp + ' XP this week on ' + by[a].week_days + ' days</div></div>').join("") + '</div>' +
-    (league.name ? group(cell({icon:"chart", colour:"#6d4fd6", title:"Weekly rank: " + league.name, sub:league.xp + " of " + league.target + " XP this week to reach " + league.next})) : "") +
-    head("Curriculum") + ((S.curriculum || []).length ? group((S.curriculum || []).map(x => '<div class="cell"><span class="grow">' + esc(x.title) + '<small>' + APP_NAME[x.app] + ' · ' + x.done + " of " + x.total + ' done</small>' + pbar(x) + '</span></div>').join("")) : empty("Nothing yet."));
+    (league.name ? group(cell({icon:"chart", colour:"#4a6078", title:"Weekly league: " + league.name, sub:league.xp + " of " + league.target + " XP this week to reach " + league.next})) : "") +
+    head("Curriculum") + ((S.curriculum || []).length ? group((S.curriculum || []).map(x => '<div class="cell">' + mark(x.app) + '<span class="grow">' + esc(x.title) + '<small>' + APP_NAME[x.app] + ' · ' + x.done + " of " + x.total + ' done</small>' + pbar(x) + '</span></div>').join("")) : empty("Nothing yet."));
 }

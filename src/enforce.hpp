@@ -22,6 +22,7 @@ struct App {
     std::string id, name, program;  // program: the real file that runs, or "" when it is only an interpreter
     std::vector<std::string> exec;
     bool game = false;
+    std::string icon;     // the launcher's own picture, by name or path
 };
 
 struct Running {
@@ -43,7 +44,14 @@ static bool interpreter(const std::string &name) {
     return false;
 }
 
-struct Watch : Quests {
+// words in a launcher that only carry the real program: a terminal or a helper that picks one
+static bool skipWord(const std::string &name) {
+    for (const char *k : {"xterm", "uxterm", "roxterm", "lxterminal", "urxvt", "x-terminal-emulator", "desktop-defaults-run", "sudo", "gksu", "gksudo", "nice", "ionice", "setsid", "nohup"})
+        if (name == k) return true;
+    return false;
+}
+
+struct Watch : Journey {
     uid_t childUid = 0;
     std::string appDirs = "/usr/local/share/applications:/usr/share/applications";
     std::vector<App> apps;
@@ -52,6 +60,7 @@ struct Watch : Quests {
     std::unique_ptr<Running> game;
     std::set<pid_t> frozen, helpers;  // helpers: the warning windows this service opened itself
     std::map<pid_t, double> mapsChecked;
+    std::map<pid_t, bool> gui;  // has loaded the library that puts windows on the screen
     std::map<std::string, double> saidAt, launchedAt;
     bool thawedOnce = false;
 
@@ -116,10 +125,11 @@ struct Watch : Quests {
     bool installed(const Proc &p, double now, std::string &what) {
         std::string dir = "/proc/" + std::to_string(p.pid);
         bool gone = false;
-        if (!rootFile(dir + "/exe", gone) && !gone) { what = p.exe; return false; }
+        bool ok = true;  // every file is looked at, so a window library is seen even in a program that is not allowed
+        if (!rootFile(dir + "/exe", gone) && !gone) { what = p.exe; ok = false; }
         // the program loader run by hand would hide the real program from the check above
         double &looked = mapsChecked[p.pid];
-        if (looked && now - looked < 20) return true;
+        if (looked && now - looked < (interpreter(p.exe) ? 3 : 20)) return ok;
         looked = now;
         std::istringstream maps(fileText(dir + "/maps"));
         std::string line;
@@ -130,14 +140,15 @@ struct Watch : Quests {
             f >> range >> perms >> offset >> dev >> inode;
             std::getline(f >> std::ws, path);
             if (perms.size() < 3 || perms[2] != 'x' || inode == 0) continue;
+            if (path.find("/libX11.so") != std::string::npos || path.find("/libxcb.so") != std::string::npos) gui[p.pid] = true;
             // memory the program made for itself: Qt and the web engine build their machine code this way
             if (path.rfind("/memfd:", 0) == 0 || path.rfind("/dev/zero", 0) == 0 || path.rfind("/SYSV", 0) == 0) continue;
             if (!rootFile(dir + "/map_files/" + range, gone) && !gone) {
-                what = baseOf(path.substr(0, path.find(" (deleted)")));
-                return false;
+                if (ok) what = baseOf(path.substr(0, path.find(" (deleted)")));
+                ok = false;
             }
         }
-        return true;
+        return ok;
     }
 
     // ---------- what is installed ----------
@@ -178,6 +189,7 @@ struct Watch : Quests {
                     std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
                     if (k == "Name") a.name = v;
                     else if (k == "Exec") exec = v;
+                    else if (k == "Icon") a.icon = v;
                     else if (k == "Categories") categories = v;
                     else if ((k == "NoDisplay" || k == "Hidden") && v == "true") hidden = true;
                 }
@@ -199,7 +211,7 @@ struct Watch : Quests {
                     std::string full = w[0] == '/' ? w : which(w);
                     if (full.empty()) continue;
                     full = realOf(full);
-                    if (full.empty() || interpreter(baseOf(full))) continue;
+                    if (full.empty() || interpreter(baseOf(full)) || skipWord(baseOf(full))) continue;
                     a.program = full;
                     break;
                 }
@@ -217,7 +229,9 @@ struct Watch : Quests {
     static bool runs(const Proc &p, const std::string &program) {
         if (program.empty()) return false;
         if (p.path == program) return true;
-        for (size_t i = 0; i < p.argv.size() && i < 3; ++i)
+        // only an interpreter runs the file named after it: "cat that-script" is not running the script
+        const size_t words = interpreter(p.exe) ? 3 : 1;
+        for (size_t i = 0; i < p.argv.size() && i < words; ++i)
             if (!p.argv[i].empty() && p.argv[i][0] == '/' && (p.argv[i] == program || realOf(p.argv[i]) == program)) return true;
         return false;
     }
@@ -247,7 +261,9 @@ struct Watch : Quests {
         t["launches"].insert(t["launches"].begin(), json{{"at", (long)nowSec()}, {"app", name}});
         while (t["launches"].size() > 100) t["launches"].erase(t["launches"].size() - 1);
         dirty = true;
+        openedNote(name);
     }
+    virtual void openedNote(const std::string &) {}
     void say(const std::string &key, const std::string &logged, const std::string &told, double now) {
         double &last = saidAt[key];
         if (last && now - last < 60) return;

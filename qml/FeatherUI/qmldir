@@ -1,0 +1,25 @@
+module FeatherUI
+singleton Theme 1.0 ../Theme.qml
+singleton Reward 1.0 ../Reward.qml
+Label 1.0 ../Label.qml
+Muted 1.0 ../Muted.qml
+Gl 1.0 ../Gl.qml
+Art 1.0 ../Art.qml
+Tap 1.0 ../Tap.qml
+Cta 1.0 ../Cta.qml
+IconBtn 1.0 ../IconBtn.qml
+Field 1.0 ../Field.qml
+Scroll 1.0 ../Scroll.qml
+CodeBlock 1.0 ../CodeBlock.qml
+ClassDownload 1.0 ../ClassDownload.qml
+Exam 1.0 ../Exam.qml
+Bar 1.0 ../Bar.qml
+Pips 1.0 ../Pips.qml
+Enter 1.0 ../Enter.qml
+Menu 1.0 ../Menu.qml
+Section 1.0 ../Section.qml
+SettingRow 1.0 ../SettingRow.qml
+Editor 1.0 ../Editor.qml
+GameButton 1.0 ../GameButton.qml
+ChestArt 1.0 ../ChestArt.qml
+StreakFlame 1.0 ../StreakFlame.qml

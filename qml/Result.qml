@@ -51,8 +51,8 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
                 Cta { visible: !!r.result.retry; ghost: true; label: "Try again"; onClicked: r.again() }
-                Cta { visible: S.ready.length > 0; label: "Claim coins"; onClicked: Theme.claim() }
-                Cta { ghost: true; label: "Back"; onClicked: r.back() }
+                GameButton { id: take; visible: S.ready.length > 0; meaning: "coin"; icon: "coin"; label: "Claim coins"; implicitHeight: 48; onClicked: burst.claim(take, null) }
+                Cta { ghost: true; label: "Done"; onClicked: r.back() }
             }
         }
     }
@@ -60,4 +60,5 @@ Item {
     Enter { id: b; item: stars; delay: 570; rise: 22; from: 0.8 }
     Enter { id: c; item: words; delay: 690; rise: 22; from: 1 }
     Enter { id: d; item: buttons; delay: 810; rise: 22; from: 1 }
+    CoinBurst { id: burst }
 }

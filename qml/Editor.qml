@@ -7,6 +7,7 @@ Rectangle {
     property alias text: edit.text
     property bool mono: true
     function take() { edit.forceActiveFocus() }
+    signal typed()            // the person changed the text, not the program
     radius: 18
     color: mono ? "#05080b" : Theme.s1      // code stays on black; writing follows the theme
     border.color: edit.activeFocus ? Theme.accent : Theme.line
@@ -24,6 +25,7 @@ Rectangle {
         }
         TextEdit {
             id: edit
+            onTextChanged: if (activeFocus) e.typed()
             width: f.width
             height: Math.max(implicitHeight, f.height)
             wrapMode: TextEdit.Wrap

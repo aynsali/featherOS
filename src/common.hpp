@@ -124,6 +124,36 @@ inline bool spawnDetached(const std::vector<std::string> &args, const std::strin
     return true;
 }
 
+// The same, saying which process the program became, or -1.
+inline pid_t spawnFor(const std::vector<std::string> &args, const std::string &cwd = "") {
+    std::vector<char *> argv;
+    for (auto &a : args) argv.push_back(const_cast<char *>(a.c_str()));
+    argv.push_back(nullptr);
+    int back[2];
+    if (pipe2(back, O_CLOEXEC) != 0) return -1;
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        const pid_t program = fork();
+        if (program != 0) {
+            if (write(back[1], &program, sizeof program) != sizeof program) {}
+            _exit(0);
+        }
+        if (!cwd.empty() && chdir(cwd.c_str()) != 0) {}
+        int null = open("/dev/null", O_RDWR);
+        dup2(null, 0); dup2(null, 1); dup2(null, 2);
+        for (int f = 3; f < 1024; ++f) close(f);
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    close(back[1]);
+    pid_t program = -1;
+    if (pid < 0 || read(back[0], &program, sizeof program) != sizeof program) program = -1;
+    close(back[0]);
+    if (pid > 0) waitpid(pid, nullptr, 0);
+    return program;
+}
+
 inline bool sendAll(int fd, const std::string &s) {
     size_t done = 0;
     while (done < s.size()) {

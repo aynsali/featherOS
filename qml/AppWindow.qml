@@ -9,18 +9,23 @@ Item {
     property bool maxed: false
     function openArg(a) { if (page.item && page.item.openArg) page.item.openArg(a); else pending = a }
     function setMaxed(on) { maxed = on }
+    // empty, not a wrong file name, for the moment before the package's details have arrived
+    function own(a) {
+        var names = {arena: "Arena", rewards: "Rewards", quran: "Quran", code: "Code", notes: "Notes", parent: "ParentPage", settings: "Settings", screentime: "ScreenTime", games: "Games", files: "Files", audio: "Audio"}
+        return names[a] ? names[a] + ".qml" : ""
+    }
+    // apps drawn in the new design fill the window themselves, out to their own panel
+    readonly property bool framed: !!pack.type || ["academic", "ilm", "build", "settings", "files", "notes", "audio"].indexOf(app) >= 0
     readonly property bool study: ["academic", "ilm", "build"].indexOf(app) >= 0
     readonly property bool active: Window.active
     readonly property int corner: maxed ? 0 : 16
 
-    Rectangle { anchors.fill: parent; radius: win.corner; color: Theme.frame; antialiasing: true }
+    Rectangle { anchors.fill: parent; radius: win.corner; color: Theme.s1; antialiasing: true }
 
     Item {
         id: bar
         width: parent.width
         height: 44
-        Rectangle { anchors.fill: parent; radius: win.corner; color: Theme.s1; antialiasing: true }
-        Rectangle { y: win.corner; width: parent.width; height: parent.height - y; color: Theme.s1 }
         MouseArea {
             anchors.fill: parent
             property point down
@@ -53,7 +58,7 @@ Item {
     }
 
     readonly property var pack: app ? sh.package(app) : ({})
-    readonly property bool lesson: pack.type === "learning"
+    readonly property bool lesson: pack.type === "learning" || study   // shown by the learning screens package
     // what a game package is given: the theme, the day, game time, and a way to say a puzzle is solved
     QtObject {
         id: host
@@ -66,6 +71,10 @@ Item {
         readonly property string day: S.day || ""
         readonly property var solved: S.puzzles || ({})
         function done(puzzle, seconds) { Theme.act("puzzle_solved", {puzzle: puzzle, seconds: seconds}) }
+        // the app API, version 1 (docs/api.md)
+        readonly property int api: 1
+        readonly property string app: win.app
+        function finished(item) { Theme.act("app_done", {app: win.app, item: item}) }
     }
     Enter { item: body; rise: 8; time: 200 }
     Item {
@@ -76,9 +85,9 @@ Item {
         Loader {
             id: page
             anchors.fill: parent
-            anchors.margins: win.study || win.pack.type ? 0 : 16
+            anchors.margins: win.framed ? 0 : 16
             focus: true
-            source: !win.app ? "" : win.lesson ? "LangApp.qml" : win.pack.qml ? win.pack.qml : ({academic: "Academic", ilm: "Ilm", build: "Build", learn: "Learn", arena: "Arena", rewards: "Rewards", quran: "Quran", code: "Code", notes: "Notes", parent: "ParentPage", settings: "Settings", screentime: "ScreenTime", games: "Games", files: "Files", music: "Music"})[win.app] + ".qml"
+            source: !win.app ? "" : win.lesson ? (sh.package("learn").qml || "LangApp.qml") : win.pack.qml ? win.pack.qml : win.own(win.app)
             onLoaded: {
                 if (win.lesson) item.kind = win.app
                 else if (win.pack.qml) item.host = host

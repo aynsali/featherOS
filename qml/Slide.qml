@@ -1,4 +1,4 @@
-// Material's slider: a thick track with a thin handle standing in the gap. The mark for what it sets sits inside.
+// The slider: one thick rounded track, filled up to a white knob. The mark for what it sets sits inside the fill.
 import QtQuick
 import "."
 
@@ -10,17 +10,21 @@ Item {
     signal moved(int v)
     height: 40
     readonly property real at: Math.max(0, Math.min(1, (value - low) / (100 - low)))
-    readonly property real x0: 44 + at * (width - 50 - 44)      // the handle's middle
-    Rectangle { y: 4; height: 32; width: s.x0 - 6; radius: 10; color: Theme.accent }
-    Rectangle { y: 4; height: 32; x: s.x0 + 6; width: Math.max(0, s.width - x); radius: 10; color: Theme.s3 }
-    Rectangle { x: s.x0 - 2; width: 4; height: 40; radius: 2; color: Theme.accent }
-    Gl { visible: !!s.icon; x: 12; anchors.verticalCenter: parent.verticalCenter; size: 18; name: s.icon || "spark"; color: Theme.accentText }
-    Label { visible: area.pressed; x: s.at > 0.8 ? 12 + 26 : s.width - width - 12; anchors.verticalCenter: parent.verticalCenter; text: Math.round(s.value) + "%"; size: 12; font.weight: Font.Medium; color: s.at > 0.8 ? Theme.accentText : Theme.text2 }
+    readonly property real x0: 58 + at * (width - 58 - 20)      // the knob's middle
+    Rectangle { y: 3; width: s.width; height: 34; radius: 17; color: Theme.s3; border.width: 1; border.color: Theme.line }
+    Rectangle {
+        y: 3; height: 34; radius: 17; width: s.x0 + 17
+        color: Theme.ok(Theme.light ? 0.52 : 0.62, 0.17, Theme.primary)
+    }
+    Gl { visible: !!s.icon; x: 13; anchors.verticalCenter: parent.verticalCenter; size: 18; name: s.icon || "spark"; color: "#ffffff" }
+    Label { visible: area.pressed; x: s.at > 0.7 ? 40 : s.width - width - 14; anchors.verticalCenter: parent.verticalCenter; text: Math.round(s.value) + "%"; size: 12; font.weight: Font.DemiBold; color: s.at > 0.7 ? "#ffffff" : Theme.text }
+    Rectangle { x: s.x0 - width / 2; y: 8; width: area.pressed ? 28 : 26; height: width; radius: width / 2; color: "#40000000" }
+    Rectangle { x: s.x0 - width / 2; y: 20 - height / 2; width: area.pressed ? 28 : 26; height: width; radius: width / 2; color: "#ffffff" }
     MouseArea {
         id: area
         anchors.fill: parent
         preventStealing: true
-        function set(x) { var v = Math.round(s.low + Math.max(0, Math.min(1, (x - 44) / (width - 94))) * (100 - s.low)); if (v !== Math.round(s.value)) { s.value = v; s.moved(v) } }
+        function set(x) { var v = Math.round(s.low + Math.max(0, Math.min(1, (x - 58) / (width - 78))) * (100 - s.low)); if (v !== Math.round(s.value)) { s.value = v; s.moved(v) } }
         onPressed: function (m) { set(m.x) }
         onPositionChanged: function (m) { if (pressed) set(m.x) }
     }

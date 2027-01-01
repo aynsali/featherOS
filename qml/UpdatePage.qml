@@ -11,7 +11,10 @@ Column {
         : u.state === "installing" ? "Updating now. This takes a minute, and the screen will blink when it is done."
         : u.state === "downloading" ? "Getting the new version…"
         : u.state === "checking" ? "Looking for a new version…"
+        : u.state === "building" ? "Getting the new version ready" + (u.progress >= 0 ? ", " + u.progress + "% done" : "") + ". You can keep using Feather."
+        : u.state === "waiting" ? (u.waiting || "Waiting") + "."
         : u.state === "failed" || u.state === "rolled_back" ? u.error
+        : u.waiting ? u.waiting
         : fresh ? "" : u.checked_at ? "Feather is up to date." : "Feather has not looked for a new version yet."
 
     function ask(op) { Theme.act(op, {}, function () {}) }
@@ -36,14 +39,18 @@ Column {
             x: 16; y: 14
             width: parent.width - 32
             spacing: 8
-            Label { text: "Version " + (page.u.available || "") + " is ready"; size: 17; font.weight: Font.DemiBold }
+            Label {
+                text: (page.u.parts || []).some(p => p.id === "feather") ? "Version " + page.u.available + " is here"
+                    : "New: " + (page.u.parts || []).map(p => p.name).join(", ")
+                width: parent.width; wrapMode: Text.WordWrap; size: 17; font.weight: Font.DemiBold
+            }
             Muted { width: parent.width; visible: !!page.u.notes; text: page.u.notes || ""; textFormat: Text.PlainText; maximumLineCount: 8; elide: Text.ElideRight }
             Muted { width: parent.width; visible: !page.u.child_may; text: "Your parent installs this one." }
             Cta {
                 visible: !!page.u.child_may
                 small: true
                 enabled: !page.u.busy
-                label: page.u.state === "installing" ? "Updating…" : "Update now"
+                label: page.u.busy ? "Working…" : "Update now"
                 onClicked: page.ask("update_now")
             }
         }

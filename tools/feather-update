@@ -1,17 +1,18 @@
 #!/usr/bin/python3 -I
 """Feather's updater. Runs as root; featherd starts it, and so can a parent with sudo.
 
-  sudo feather-update setup      say which private GitHub repository to read, give it a read-only token
-                                 and the public key your releases are signed with
-  sudo feather-update check      look for a newer release, and fetch and verify it
-  sudo feather-update install    install the fetched release
+  sudo feather-update setup      say which private GitHub repository to follow and give it a read-only token
+  sudo feather-update check      look for a newer version and download its code
+  sudo feather-update install    compile what changed, test it and switch to it
   sudo feather-update rollback   switch back to the version that was there before
   sudo feather-update status     show what it knows
 
-Nothing is installed unless its signature matches your key. The new version is tested before and
-after it takes over, and the old one comes back if it does not start.
+You push code to your repository and raise a version number: VERSION for Feather itself, or "version" in
+apps/<name>/app.json for one app. The programs are compiled here, as an account that can do nothing else,
+while the old version keeps running. The new one takes over only after it has built and passed its test,
+at a moment when no lesson, game or window is open, and the old one comes back if it does not start.
 """
-import ctypes, fcntl, getpass, json, os, pwd, re, shutil, signal, socket, subprocess, sys, tarfile, time
+import ctypes, filecmp, fcntl, getpass, glob, hashlib, json, os, pwd, re, shutil, signal, socket, subprocess, sys, tarfile, time
 import urllib.error, urllib.parse, urllib.request
 
 TEST = os.environ.get("FEATHER_TEST") == "1"
@@ -39,12 +40,18 @@ XSESSION = place("FEATHER_XSESSION", "/etc/X11/Xsession.d")
 API = place("FEATHER_UPDATE_API", "https://api.github.com")
 PORT = int(place("FEATHER_PORT", "8787"))
 WORK = VAR + "/update"
-ASSET = "feather-os-cpp.tar.gz"
+CACHE = place("FEATHER_CACHE", "/var/cache/feather-build")   # where the compiler works, as BUILDER
+BUILDER = "feather-build"
+APPDIRS = place("FEATHER_APPDIRS", "/usr/share/feather-apps")
 BIGGEST = 300 * 1024 * 1024
 PROGRAMS = ["featherd", "feather-web", "feather-shell", "feather-ctl", "feather-browser"]
 
 
 class Stop(Exception):
+    pass
+
+
+class Later(Exception):
     pass
 
 
@@ -70,7 +77,8 @@ def write(path, text, mode=0o600):
 def status():
     s = read_json(WORK + "/status.json", {})
     for k, v in (("state", "idle"), ("available", ""), ("notes", ""), ("published", ""), ("checked_at", 0),
-                 ("ready", False), ("error", ""), ("previous", ""), ("bad", [])):
+                 ("ready", False), ("error", ""), ("previous", ""), ("bad", []), ("sha", ""), ("core", False),
+                 ("parts", []), ("progress", -1), ("waiting", "")):
         s.setdefault(k, v)
     return s
 
@@ -143,81 +151,376 @@ def ask_github(url, accept):
         raise Stop("Could not reach GitHub. Is the computer online?")
 
 
-def fetch(url, path):
-    with ask_github(url, "application/octet-stream") as r, open(path, "wb") as f:
-        total = 0
-        while True:
-            part = r.read(1 << 16)
-            if not part:
-                break
-            total += len(part)
-            if total > BIGGEST:
-                raise Stop("The release file is far too large.")
-            f.write(part)
+def fetch(url, path, accept="application/vnd.github+json"):
+    """To a .part file first, so a lost connection or a power cut never leaves half a download in its place."""
+    try:
+        with ask_github(url, accept) as r, open(path + ".part", "wb") as f:
+            total = 0
+            while True:
+                part = r.read(1 << 16)
+                if not part:
+                    break
+                total += len(part)
+                if total > BIGGEST:
+                    raise Stop("The download is far too large.")
+                f.write(part)
+    except (urllib.error.URLError, OSError):
+        raise Stop("The download stopped half way. It is tried again later.")
+    os.replace(path + ".part", path)
 
 
-def signed(path, sig):
-    with open(path, "rb") as f:
-        return subprocess.run(["ssh-keygen", "-Y", "verify", "-f", ETC + "/release.signers", "-I", "feather-release",
-                               "-n", "feather-os", "-s", sig], stdin=f, capture_output=True, timeout=300).returncode == 0
+def settings():
+    c = read_json(ETC + "/update.json", {})
+    repo, branch = str(c.get("repo", "")), str(c.get("branch", "") or "HEAD")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", branch):
+        raise Stop("Updates are not set up. Run: sudo feather-update setup")
+    return repo, branch, c.get("signed") is True
 
 
-def unpack(archive):
-    stage = WORK + "/stage"
+def newest_commit():
+    repo, branch, signed_only = settings()
+    with ask_github(API + "/repos/" + repo + "/commits/" + branch, "application/vnd.github+json") as r:
+        try:
+            commit = json.loads(r.read(4 << 20))
+            sha = str(commit["sha"])
+            verified = commit.get("commit", {}).get("verification", {}).get("verified") is True
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise Stop("GitHub's answer could not be read.")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise Stop("GitHub's answer could not be read.")
+    if signed_only and not verified:
+        raise Stop("The newest commit is not marked Verified on GitHub, so it was left alone.")
+    return sha
+
+
+def download(sha):
+    """The code of one commit, in WORK/source."""
+    repo = settings()[0]
+    if shutil.disk_usage(WORK).free < BIGGEST * 2:
+        raise Stop("The disk is too full to download the update.")
+    archive, stage, source = WORK + "/code.tar.gz", WORK + "/stage", WORK + "/source"
+    fetch(API + "/repos/" + repo + "/tarball/" + sha, archive)
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage, 0o700)
     try:
         with tarfile.open(archive) as t:
             t.extractall(stage, filter="data")
     except (tarfile.TarError, OSError):
-        raise Stop("The release file could not be unpacked.")
-    tree = stage + "/feather-os-cpp"
-    if not os.path.isdir(tree):
-        raise Stop("The release does not hold a feather-os-cpp folder.")
-    return tree
+        raise Stop("The download could not be unpacked.")
+    top = [stage + "/" + n for n in os.listdir(stage)]
+    for root in (top[:1] + [d + "/feather-os-cpp" for d in top[:1]]):
+        if os.path.isfile(root + "/VERSION") and os.path.isdir(root + "/src"):
+            break
+    else:
+        raise Stop("The repository does not hold Feather: there is no VERSION file beside a src folder.")
+    shutil.rmtree(source, ignore_errors=True)
+    os.rename(root, source)
+    shutil.rmtree(stage, ignore_errors=True)
+    os.remove(archive)
+
+
+def apps_in(folder):
+    """{id: (version, name, needs)} for the apps and games under a folder."""
+    found = {}
+    for base in (folder, folder + "/games"):
+        try:
+            names = os.listdir(base)
+        except OSError:
+            continue
+        for name in names:
+            a = read_json(base + "/" + name + "/app.json", {})
+            if isinstance(a.get("id"), str) and re.fullmatch(r"[a-z][a-z0-9-]{1,30}", a["id"]):
+                found[a["id"]] = (str(a.get("version", "0")), str(a.get("name", a["id"]))[:40], str(a.get("needs", "0")))
+    return found
+
+
+def installed_apps():
+    have = apps_in(SHARE + "/apps")
+    have.update(apps_in(APPDIRS))
+    return have
+
+
+def newer(a, b):
+    return (number(a) or (0,)) > (number(b) or (0, 0, 0, 0))
+
+
+def changes(tree):
+    """What the person who pushed says is new: the first section of CHANGES.md."""
+    try:
+        with open(tree + "/CHANGES.md", encoding="utf-8", errors="replace") as f:
+            text = f.read(20000)
+    except OSError:
+        return ""
+    parts = re.split(r"(?m)^## +", text)
+    return (parts[1] if len(parts) > 1 else text).strip()[:2000]
+
+
+def compare():
+    """What in WORK/source is newer than what runs here. Only a higher version number counts."""
+    source = WORK + "/source"
+    core = newer(version_of(source), version_of(SHARE))
+    have, parts = installed_apps(), []
+    if core:
+        parts.append({"id": "feather", "name": "Feather", "from": version_of(SHARE), "to": version_of(source)})
+    reach = version_of(source) if core else version_of(SHARE)
+    for app, (version, name, needs) in sorted(apps_in(source + "/apps").items()):
+        old = have.get(app, ("", "", ""))[0]
+        if newer(version, old or "0") and not newer(needs, reach):
+            parts.append({"id": app, "name": name, "from": old, "to": version})
+    return core, parts
 
 
 def check():
-    repo = read_json(ETC + "/update.json", {}).get("repo", "")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-        raise Stop("Updates are not set up. Run: sudo feather-update setup")
-    put(state="checking", error="")
-    with ask_github(API + "/repos/" + repo + "/releases/latest", "application/vnd.github+json") as r:
-        try:
-            release = json.loads(r.read(1 << 20))
-        except ValueError:
-            raise Stop("GitHub's answer could not be read.")
-    tag = str(release.get("tag_name", ""))
-    new, have = number(tag), number(version_of(SHARE)) or (0, 0, 0, 0)
-    if new is None:
-        raise Stop("The newest release is named '%s'. Name releases like v2.2.0." % tag[:40])
-    version = tag.lstrip("v")
-    if new <= have:
-        put(state="idle", available="", ready=False, notes="", published="", checked_at=int(time.time()))
-        return
-    assets = {a.get("name"): a.get("url", "") for a in release.get("assets", [])}
-    if ASSET not in assets or ASSET + ".sig" not in assets:
-        raise Stop("Release %s lacks %s or its .sig file." % (version, ASSET))
-    notes, published = str(release.get("body") or "")[:2000], str(release.get("published_at") or "")[:10]
     s = status()
-    ready = WORK + "/ready.tar.gz"
-    if not (s["available"] == version and s["ready"] and os.path.exists(ready) and signed(ready, ready + ".sig")):
-        put(state="downloading", available=version, ready=False, notes=notes, published=published)
-        fetch(assets[ASSET], ready)
-        fetch(assets[ASSET + ".sig"], ready + ".sig")
-        if not signed(ready, ready + ".sig"):
-            os.remove(ready)
-            put(available="", ready=False)
-            raise Stop("Release %s is not signed with your key, so it was thrown away." % version)
-        tree = unpack(ready)
-        inside = version_of(tree)
-        shutil.rmtree(WORK + "/stage", ignore_errors=True)
-        if number(inside) != new:
-            os.remove(ready)
-            put(available="", ready=False)
-            raise Stop("Release %s holds version '%s' inside, so it was thrown away." % (version, inside[:20]))
-        log("Version %s is downloaded and ready" % version)
-    put(state="idle", available=version, ready=True, notes=notes, published=published, checked_at=int(time.time()))
+    put(state="checking", error="")
+    sha = newest_commit()
+    if sha != s["sha"] or not os.path.isdir(WORK + "/source"):
+        put(state="downloading", ready=False)
+        download(sha)
+    core, parts = compare()
+    if not parts:
+        put(state="idle", available="", ready=False, notes="", parts=[], core=False, sha=sha, progress=-1, checked_at=int(time.time()))
+        return
+    label = parts[0]["to"] if core else ", ".join(p["name"] for p in parts)
+    if label != s["available"] or sha != s["sha"]:
+        log("A new version is ready to install: %s" % (label if core else "apps " + label))
+    put(state="idle", available=label, ready=True, core=core, parts=parts, sha=sha, notes=changes(WORK + "/source"), progress=-1,
+        checked_at=int(time.time()))
+
+
+# ---------- when the computer is free ----------
+def ask_daemon():
+    """{"busy": a lesson, test, game or class is on, "idle": nobody is logged in or nothing is open}"""
+    try:
+        with socket.socket(socket.AF_UNIX) as c:
+            c.settimeout(5)
+            c.connect(RUN + "/featherd.sock")
+            c.sendall(b'{"op":"health"}\n')
+            return json.loads(c.makefile().readline()).get("data") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def on_mains():
+    base = place("FEATHER_POWER", "/sys/class/power_supply")
+    seen = False
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return True
+    for name in names:
+        try:
+            with open(base + "/" + name + "/type") as f:
+                if f.read().strip() != "Mains":
+                    continue
+            seen = True
+            with open(base + "/" + name + "/online") as f:
+                if f.read().strip() == "1":
+                    return True
+        except OSError:
+            continue
+    return not seen
+
+
+def why_not_build():
+    if not on_mains():
+        return "Waiting for the charger"
+    if ask_daemon().get("busy"):
+        return "Waiting until the lesson or game is over"
+    return ""
+
+
+def wait_quiet(state):
+    """Switching over restarts the desktop, so it waits until nothing is open. Six hours, then another day."""
+    deadline = time.time() + float(place("FEATHER_QUIET_LIMIT", "21600"))
+    while True:
+        beat = ask_daemon()
+        if not beat.get("busy") and beat.get("idle", True):
+            put(state=state, waiting="")
+            return
+        if time.time() > deadline:
+            raise Later("The new version is built. It takes over when the desktop has nothing open.")
+        put(state="waiting", waiting="Waiting for a quiet moment to switch over")
+        time.sleep(float(place("FEATHER_QUIET_STEP", "20")))
+
+
+# ---------- building ----------
+def stamp(tree):
+    """One number for everything the programs are made from."""
+    h = hashlib.sha256()
+    names = ["CMakeLists.txt"]
+    for folder, dirs, files in os.walk(tree + "/src"):
+        dirs.sort()
+        names += [os.path.relpath(folder + "/" + n, tree) for n in sorted(files)]
+    for name in sorted(names):
+        h.update(name.encode() + b"\0")
+        with open(tree + "/" + name, "rb") as f:
+            h.update(f.read())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def ready_made(source):
+    """The repository's own programs, only if they were built from exactly this source."""
+    try:
+        with open(source + "/bin/SOURCES.sha256", encoding="ascii") as f:
+            said = f.read().split()[0]
+    except (OSError, ValueError, IndexError):
+        return ""
+    if os.uname().machine != "x86_64" or said != stamp(source) or not all(os.path.isfile(source + "/bin/" + p) for p in PROGRAMS):
+        return ""
+    for p in PROGRAMS:
+        os.chmod(source + "/bin/" + p, 0o755)
+        found = subprocess.run(["ldd", source + "/bin/" + p], capture_output=True, text=True, timeout=120)
+        if found.returncode != 0 or "not found" in found.stdout + found.stderr:
+            return ""
+    return source + "/bin"
+
+
+def mirror(source, target):
+    """Copy over only the files that differ, so the compiler sees as changed only what changed."""
+    # the build account owns the target: never write through a link it could have left there
+    for folder, dirs, files in os.walk(target):
+        for name in dirs + files:
+            if os.path.islink(os.path.join(folder, name)):
+                os.remove(os.path.join(folder, name))
+    if os.path.islink(target):
+        os.remove(target)
+    wanted = set()
+    for folder, dirs, files in os.walk(source):
+        rel = os.path.relpath(folder, source)
+        dirs[:] = [d for d in dirs if not (rel == "." and d in ("bin", "build", "docs", ".git", ".github"))]
+        os.makedirs(os.path.join(target, rel), exist_ok=True)
+        for name in files:
+            a, b = os.path.join(folder, name), os.path.join(target, rel, name)
+            wanted.add(os.path.normpath(os.path.join(rel, name)))
+            if os.path.islink(a):
+                raise Stop("The code holds a link where a file should be.")
+            if not os.path.isfile(b) or not filecmp.cmp(a, b, shallow=False):
+                shutil.copyfile(a, b)
+                shutil.copymode(a, b)
+    for folder, dirs, files in os.walk(target):
+        rel = os.path.relpath(folder, target)
+        dirs[:] = [d for d in dirs if not (rel == "." and d == "bin")]
+        for name in files:
+            if os.path.normpath(os.path.join(rel, name)) not in wanted:
+                os.remove(os.path.join(folder, name))
+
+
+def as_builder(command):
+    """Run as the build account, at the lowest priority there is."""
+    low = ["nice", "-n", "19"] + (["ionice", "-c", "3"] if shutil.which("ionice") else [])
+    if os.geteuid() == 0 and not TEST:
+        # setpriv changes the account without starting a new process group, so pausing reaches the compiler
+        return ["setpriv", "--reuid=" + BUILDER, "--regid=" + BUILDER, "--init-groups", "--inh-caps=-all", "env", "-i",
+                "PATH=/usr/bin:/bin", "HOME=" + CACHE] + low + command
+    return low + command
+
+
+def run_paced(command):
+    """Run a long build: progress goes into the status, and it sleeps while the child needs the computer."""
+    out = open(WORK + "/build.log", "ab")
+    out.write(("\n$ %s\n" % " ".join(command)).encode())
+    out.flush()
+    start = out.tell()
+    p = subprocess.Popen(as_builder(command), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    paused = ""
+    try:
+        while p.poll() is None:
+            why = why_not_build()
+            if bool(why) != bool(paused):
+                os.killpg(p.pid, signal.SIGSTOP if why else signal.SIGCONT)
+            paused = why
+            try:
+                with open(WORK + "/build.log", "rb") as f:
+                    f.seek(max(start, os.path.getsize(WORK + "/build.log") - 4000))
+                    seen = re.findall(rb"\[\s*(\d+)%\]", f.read())
+            except OSError:
+                seen = []
+            put(state="waiting" if why else "building", waiting=why, **({"progress": int(seen[-1])} if seen else {}))
+            try:
+                p.wait(float(place("FEATHER_BUILD_STEP", "5")))
+            except subprocess.TimeoutExpired:
+                pass
+    finally:
+        if p.poll() is None:
+            os.killpg(p.pid, signal.SIGKILL)
+    out.close()
+    return p.returncode == 0
+
+
+def build_error():
+    try:
+        with open(WORK + "/build.log", "rb") as f:
+            f.seek(max(0, os.path.getsize(WORK + "/build.log") - 20000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    bad = [x for x in lines if "error" in x.lower()]
+    return (bad[0] if bad else lines[-1] if lines else "")[-300:]
+
+
+def lock_compiler():
+    """Only root and the build account may run the compiler, so the child cannot make programs of their own."""
+    base = place("FEATHER_TOOLROOT", "")
+    found = set()
+    for pattern in ("/usr/bin/gcc", "/usr/bin/gcc-[0-9]*", "/usr/bin/g++*", "/usr/bin/cc", "/usr/bin/c++", "/usr/bin/cpp", "/usr/bin/cpp-[0-9]*",
+                    "/usr/bin/*-linux-gnu-gcc", "/usr/bin/*-linux-gnu-gcc-[0-9]*", "/usr/bin/*-linux-gnu-g++*", "/usr/bin/*-linux-gnu-cpp*",
+                    "/usr/libexec/gcc/*/*/cc1*", "/usr/lib/gcc/*/*/cc1*", "/usr/bin/clang*", "/usr/lib/llvm*/bin/clang*",
+                    "/usr/bin/tcc", "/usr/bin/cmake"):
+        for path in glob.glob(base + pattern):
+            real = os.path.realpath(path)
+            if os.path.isfile(real):
+                found.add(real[len(base):] if base else real)
+    listed = ETC + "/blocked-tools"
+    try:
+        with open(listed, encoding="utf-8") as f:
+            done = set(f.read().split())
+    except OSError:
+        done = set()
+    tool = [place("FEATHER_STATOVERRIDE", "/usr/bin/dpkg-statoverride")]
+    for path in sorted(found):
+        if subprocess.run(tool + ["--list", path], capture_output=True, timeout=60).returncode == 0:
+            continue  # already set, by us or by the owner of the computer
+        if subprocess.run(tool + ["--update", "--add", "root", BUILDER, "0750", path], capture_output=True, timeout=60).returncode == 0:
+            done.add(path)
+    write(listed, "".join(p + "\n" for p in sorted(done)), 0o644)
+
+
+def build(source):
+    """Compile the source in the build account's own folder. Returns the folder that holds the programs."""
+    mine, out = CACHE + "/source", CACHE + "/build"
+    os.makedirs(CACHE, 0o700, exist_ok=True)
+    if shutil.disk_usage(CACHE).free < int(place("FEATHER_BUILD_ROOM", str(3 << 29))):
+        raise Stop("The disk has too little free room to compile the update. It needs 1.5 GB.")
+    put(state="building", progress=0, waiting="")
+    if os.geteuid() == 0 and not TEST:
+        lock_compiler()  # an upgrade may have brought a new compiler since install.sh
+    mirror(source, mine)
+    os.makedirs(out, exist_ok=True)
+    if os.geteuid() == 0 and not TEST:
+        subprocess.run(["chown", "-R", BUILDER + ":" + BUILDER, CACHE], check=True, timeout=600)
+    custom = os.environ.get("FEATHER_BUILD") if TEST else None
+    for attempt in (1, 2):
+        if os.path.exists(WORK + "/build.log") and os.path.getsize(WORK + "/build.log") > 1 << 20:
+            os.remove(WORK + "/build.log")
+        if custom:
+            ok = run_paced([custom, mine, out])
+        else:
+            ok = run_paced(["cmake", "-S", mine, "-B", out]) and run_paced(["cmake", "--build", out, "-j1"])
+        if ok:
+            break
+        if attempt == 2:
+            raise Stop("Building the new version failed: %s" % build_error())
+        # a power cut can leave a half-written piece behind, so once more from nothing
+        for name in os.listdir(out):
+            path = out + "/" + name
+            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+    for p in PROGRAMS:
+        path = mine + "/bin/" + p
+        if os.path.islink(path) or not os.path.isfile(path):
+            raise Stop("The build finished without %s." % p)
+    return mine + "/bin"
 
 
 # ---------- changing over ----------
@@ -345,7 +648,7 @@ def install_apps(tree):
     """The learning apps and games are packages of their own, built from the release."""
     build = tree + "/apps/build.sh"
     if not os.path.isfile(build) or (TEST and "FEATHER_DPKG" not in os.environ):
-        return  # an earlier version has none
+        return True  # an earlier version has none
     out = WORK + "/debs"
     shutil.rmtree(out, ignore_errors=True)
     try:
@@ -354,8 +657,10 @@ def install_apps(tree):
         subprocess.run([place("FEATHER_DPKG", "/usr/bin/dpkg"), "-i", *debs], check=True, capture_output=True, timeout=600)
     except (OSError, subprocess.SubprocessError):
         log("The learning apps could not be updated. The ones already here stay")
+        return False
     finally:
         shutil.rmtree(out, ignore_errors=True)
+    return True
 
 
 def take_over(tree_to_use):
@@ -384,58 +689,90 @@ def backup(label):
         os.remove(folder + "/" + old)
 
 
+def copy_tree(source, programs, new):
+    """A tree ready to run, from the code and the programs made for it."""
+    shutil.rmtree(new, ignore_errors=True)
+    os.makedirs(new, 0o755)
+    for part in ("qml", "data", "ui", "web", "config", "tools"):
+        shutil.copytree(source + "/" + part, new + "/" + part)
+    if os.path.isdir(source + "/apps"):
+        shutil.copytree(source + "/apps", new + "/apps", ignore=shutil.ignore_patterns("dist"))
+    os.makedirs(new + "/bin")
+    for p in PROGRAMS:
+        shutil.copyfile(programs + "/" + p, new + "/bin/" + p)
+    shutil.copyfile(source + "/VERSION", new + "/VERSION")
+
+
+def permissions(new):
+    for folder, dirs, files in os.walk(new):
+        os.chmod(folder, 0o755)
+        for name in files:
+            path = folder + "/" + name
+            run = os.stat(path).st_mode & 0o100 or folder == new + "/bin"
+            answers = name == "lessons.json" and "/data/paths/" in path   # only the service reads the answers
+            os.chmod(path, 0o755 if run else 0o600 if answers else 0o644)
+
+
 def install():
     s = status()
-    ready, have = WORK + "/ready.tar.gz", version_of(SHARE)
-    version = s["available"]
-    if not (s["ready"] and version and os.path.exists(ready)):
-        raise Stop("There is nothing fetched to install. Run a check first.")
-    if (number(version) or (0,)) <= (number(have) or (0, 0, 0, 0)):
-        put(state="idle", available="", ready=False)
+    source, have = WORK + "/source", version_of(SHARE)
+    if not (s["ready"] and os.path.isdir(source)):
+        raise Stop("There is nothing downloaded to install. Run a check first.")
+    core, parts = compare()
+    if not parts:
+        put(state="idle", available="", ready=False, parts=[])
         return
-    put(state="installing", error="")
-    if not signed(ready, ready + ".sig"):
-        raise Stop("The fetched file no longer matches its signature.")
+    version, sha = s["available"], s["sha"]
+    put(state="installing", error="", waiting="", progress=-1)
     new = SHARE + ".new"
     try:
-        tree = unpack(ready)
-        shutil.rmtree(new, ignore_errors=True)
-        os.makedirs(new, 0o755)
-        for part in ("bin", "qml", "data", "ui", "web", "config", "tools"):
-            shutil.copytree(tree + "/" + part, new + "/" + part)
-        if os.path.isdir(tree + "/apps"):
-            shutil.copytree(tree + "/apps", new + "/apps", ignore=shutil.ignore_patterns("dist"))
-        shutil.copyfile(tree + "/VERSION", new + "/VERSION")
-        for folder, dirs, files in os.walk(new):
-            os.chmod(folder, 0o755)
-            for name in files:
-                path = folder + "/" + name
-                run = os.stat(path).st_mode & 0o100 or folder == new + "/bin"
-                os.chmod(path, 0o755 if run else 0o644)
+        if core:
+            programs = ready_made(source) or build(source)
+            put(state="installing", waiting="")
+            copy_tree(source, programs, new)
+        else:  # only apps changed: the same Feather with the new app folders, nothing to compile
+            shutil.rmtree(new, ignore_errors=True)
+            shutil.copytree(SHARE, new, symlinks=True)
+            for part in parts:
+                for base in ("apps", "apps/games"):
+                    for name in os.listdir(source + "/" + base) if os.path.isdir(source + "/" + base) else []:
+                        if read_json(source + "/" + base + "/" + name + "/app.json", {}).get("id") == part["id"]:
+                            shutil.rmtree(new + "/" + base + "/" + name, ignore_errors=True)
+                            shutil.copytree(source + "/" + base + "/" + name, new + "/" + base + "/" + name)
+        permissions(new)
         test(new)
-    except (Stop, OSError, shutil.Error) as e:
+    except (Stop, OSError, shutil.Error, subprocess.SubprocessError) as e:
         shutil.rmtree(new, ignore_errors=True)
-        put(bad=sorted(set(s["bad"] + [version])))
-        raise Stop(str(e) if isinstance(e, Stop) else "The release is not complete.")
-    finally:
-        shutil.rmtree(WORK + "/stage", ignore_errors=True)
+        put(bad=sorted(set(s["bad"] + [sha]))[-20:])
+        raise Stop(str(e) if isinstance(e, Stop) else "The new version is not complete.")
+    if core:
+        wait_quiet("installing")
     backup(have or "unknown")
-    log("Installing version %s over %s" % (version, have))
-    had = take_over(new)  # SHARE.new now holds the old version
-    if not healthy(had):
-        log("Version %s did not start properly. Putting %s back" % (version, have))
-        take_over(new)
-        back = healthy(had)
+    log("Installing %s" % ("version %s over %s" % (version, have) if core else "new apps: " + version))
+    if core:
+        had = take_over(new)  # SHARE.new now holds the old version
+        good = healthy(had)
+    else:
+        exchange(new, SHARE)
+        good = install_apps(SHARE)
+    if not good:
+        log("The new version did not start properly. Putting the old one back")
+        if core:
+            take_over(new)
+            back = healthy(had)
+        else:
+            exchange(new, SHARE)
+            back = install_apps(SHARE)
         shutil.rmtree(new, ignore_errors=True)
-        put(state="rolled_back", bad=sorted(set(s["bad"] + [version])),
-            error="Version %s did not start, so %s is back%s." % (version, have, "" if back else ". Restart the computer"))
+        put(state="rolled_back", bad=sorted(set(s["bad"] + [sha]))[-20:],
+            error="%s did not start, so the old one is back%s." % (version, "" if back else ". Restart the computer"))
         return
     shutil.rmtree(SHARE + ".previous", ignore_errors=True)
     os.rename(new, SHARE + ".previous")
     put_file(SHARE + "/tools/feather-update", SBIN, 0o755)
-    os.remove(ready)
-    log("Version %s is installed" % version)
-    put(state="done", available="", ready=False, notes="", previous=have, error="", bad=[v for v in s["bad"] if v != version])
+    log("Installed: %s" % ", ".join("%s %s" % (p["name"], p["to"]) for p in parts))
+    put(state="done", available="", ready=False, notes="", parts=[], previous=have, error="", progress=-1,
+        bad=[v for v in s["bad"] if v != sha])
 
 
 def classes_for_older(target):
@@ -484,32 +821,31 @@ def rollback():
         raise Stop("Version %s did not start, so %s stays." % (target, have))
     classes_for_older(target)  # after the change, so the newer service cannot move them away again
     log("Went back from version %s to %s" % (have, target))
-    bad = status()["bad"]
-    if (number(have) or (0,)) > (number(target) or (0,)):
-        bad = sorted(set(bad + [have]))  # automatic updates leave it alone; a tap can still install it
-    put(state="done", previous=have, available="", ready=False, checked_at=0, bad=bad)
+    s = status()
+    bad = sorted(set(s["bad"] + ([s["sha"]] if s["sha"] else [])))[-20:]  # automatic updates leave it alone; a tap can still install it
+    put(state="done", previous=have, available="", ready=False, checked_at=0, bad=bad, parts=[])
 
 
 def setup():
-    print("Updates come from releases in one private GitHub repository of yours.")
+    print("Updates come from one private GitHub repository of yours. You push code to it and raise the version number.")
     repo = input("Repository, as owner/name: ").strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise Stop("That is not owner/name.")
+    branch = input("Branch to follow (press Enter for the main one): ").strip()
+    if branch and not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", branch):
+        raise Stop("That is not a branch name.")
     print("\nA fine-grained token: GitHub > Settings > Developer settings > Fine-grained tokens.")
     print("Give it only that repository, with 'Contents: Read-only'. It is not shown while you paste it.")
     token = getpass.getpass("Token: ").strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{20,300}", token):
         raise Stop("That does not look like a token.")
-    print("\nThe public half of your release key: the one line in feather_release.pub.")
-    key = input("Public key line: ").strip().split()
-    if len(key) < 2 or not key[0].startswith(("ssh-", "ecdsa-")) or not re.fullmatch(r"[A-Za-z0-9+/=]+", key[1]):
-        raise Stop("That is not a public key line. It starts with ssh-ed25519.")
+    print("\nIf you sign your commits, this computer can refuse any that GitHub does not mark Verified.")
+    signed_only = input("Accept only Verified commits? [y/N] ").strip().lower().startswith("y")
     os.makedirs(ETC, 0o755, exist_ok=True)
     write(ETC + "/update-token", token + "\n", 0o600)
-    write(ETC + "/release.signers", "feather-release %s %s\n" % (key[0], key[1]), 0o644)
-    write(ETC + "/update.json", json.dumps({"repo": repo}), 0o644)
-    print("\nSaved. Looking for a release now...")
-    put(available="", ready=False, bad=[], checked_at=0)
+    write(ETC + "/update.json", json.dumps({"repo": repo, "branch": branch, "signed": signed_only}), 0o644)
+    print("\nSaved. Looking for a newer version now...")
+    put(available="", ready=False, bad=[], sha="", checked_at=0)
 
 
 def show():
@@ -522,8 +858,11 @@ def show():
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "stamp":  # for tools/build-debian.sh: needs no root
+        print(stamp(sys.argv[2]))
+        return 0
     what = sys.argv[1] if len(sys.argv) == 2 else ""
-    if what not in ("setup", "check", "install", "rollback", "status"):
+    if what not in ("setup", "check", "install", "rollback", "status", "lock-compiler"):
         print(__doc__)
         return 2
     if os.geteuid() != 0 and not TEST:
@@ -531,6 +870,9 @@ def main():
         return 1
     if what == "status":
         show()
+        return 0
+    if what == "lock-compiler":
+        lock_compiler()
         return 0
     os.umask(0o022)
     os.makedirs(WORK, 0o700, exist_ok=True)
@@ -547,9 +889,13 @@ def main():
             show()
         else:
             {"check": check, "install": install, "rollback": rollback}[what]()
+    except Later as e:  # built, but the computer is in use: try again another time
+        log(str(e))
+        put(state="idle", waiting=str(e), progress=-1)
+        return 0
     except Stop as e:
         log(str(e))
-        put(state="failed", error=str(e))
+        put(state="failed", error=str(e), waiting="", progress=-1)
         return 1
     except Exception as e:  # never leave the status saying "installing"
         log("The updater stopped unexpectedly: %s" % type(e).__name__)

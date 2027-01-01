@@ -3,6 +3,10 @@
 #include "apps_art.hpp"
 #include "packages.hpp"
 #include "art_json.hpp"
+#include "covers.hpp"
+#include "line_icons.hpp"
+#include "badge_art.hpp"
+#include "profile_art.hpp"
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -121,6 +125,156 @@ static QImage medal(const QString &metal, const QString &label, int size) {
     return img;
 }
 
+// Folder and file-type pictures for Files: our own drawings, on a 100-unit square.
+static QImage fileIcon(const QString &kind, const QString &tint, int size) {
+    if (kind == "folder") {
+        const QColor c(tint.isEmpty() ? "#8ab4f8" : "#" + tint);
+        return render("0 0 100 100", QString("<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>"
+            "<path d=\"M8 24a9 9 0 0 1 9-9h19c4 0 6 1 9 4l6 6h32a9 9 0 0 1 9 9v10H8Z\" fill=\"%3\"/><rect x=\"8\" y=\"32\" width=\"84\" height=\"53\" rx=\"11\" fill=\"url(#f)\"/>"
+            "<path d=\"M14 39c2-3 5-4 9-4h54c4 0 7 1 9 4\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".35\" stroke-width=\"2.5\" stroke-linecap=\"round\"/>")
+            .arg(c.lighter(108).name(), c.darker(122).name(), c.darker(150).name()), size, size);
+    }
+    static const QHash<QString, QPair<QString, QString>> looks = {
+        {"image", {"#b06bf0", R"(<circle cx="40" cy="46" r="6" fill="#fff"/><path d="m27 74 16-19 11 12 7-7 13 14Z" fill="#fff"/>)"}},
+        {"video", {"#ff8a3d", R"(<path d="M41 46v28l24-14Z" fill="#fff" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>)"}},
+        {"audio", {"#f0568c", R"(<path d="M43 72V46l22-5v26" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="37" cy="72" r="7" fill="#fff"/><circle cx="59" cy="67" r="7" fill="#fff"/>)"}},
+        {"pdf", {"#ea4f45", R"(<text x="50" y="68" font-family="Roboto" font-weight="bold" font-size="21" text-anchor="middle" fill="#fff">PDF</text>)"}},
+        {"text", {"#4f8ef7", R"(<path d="M34 47h32M34 58h32M34 69h20" stroke="#fff" stroke-width="5.500" stroke-linecap="round"/>)"}},
+        {"code", {"#6b5bd6", R"(<path d="m42 48-12 12 12 12M58 48l12 12-12 12" fill="none" stroke="#fff" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/>)"}},
+        {"doc", {"#3a7ae0", R"(<text x="50" y="70" font-family="Roboto" font-weight="bold" font-size="30" text-anchor="middle" fill="#fff">W</text>)"}},
+        {"sheet", {"#2f9e5b", R"(<path d="M32 46h36v30H32ZM32 56h36M32 66h36M46 46v30" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>)"}},
+        {"slides", {"#eda52b", R"(<rect x="31" y="48" width="38" height="25" rx="4" fill="none" stroke="#fff" stroke-width="5"/>)"}},
+        {"archive", {"#9b7a5a", R"(<path d="M50 30v8m0 8v8m0 8v4" stroke="#fff" stroke-width="7" stroke-dasharray="6 5"/><rect x="42" y="66" width="16" height="13" rx="4" fill="#fff"/>)"}},
+        {"file", {"#8a90a2", R"(<circle cx="38" cy="62" r="4.500" fill="#fff"/><circle cx="50" cy="62" r="4.500" fill="#fff"/><circle cx="62" cy="62" r="4.500" fill="#fff"/>)"}}};
+    const auto look = looks.value(kind, looks.value("file"));
+    const QColor c(look.first);
+    return render("0 0 100 100", QString("<defs><linearGradient id=\"p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>"
+        "<path d=\"M18 17a9 9 0 0 1 9-9h33l22 22v53a9 9 0 0 1-9 9H27a9 9 0 0 1-9-9Z\" fill=\"url(#p)\"/><path d=\"M60 8v14a8 8 0 0 0 8 8h14Z\" fill=\"#fff\" fill-opacity=\".45\"/>")
+        .arg(c.lighter(112).name(), c.darker(112).name()) + look.second, size, size);
+}
+
+// A cover for a curriculum or a unit: the drawing for its subject on a backdrop in the colour it is given, cut
+// with rounded corners. "fade" melts the left side away, for a picture that runs to a card's edge.
+static QImage cover(int hue, const QString &topic, const QString &kind, const QString &seed, int w, int h, int radius, bool fade) {
+    quint32 n = 2166136261u;
+    for (QChar ch : seed) n = (n ^ ch.unicode()) * 16777619u;
+    const bool unit = seed != topic;
+    const int shift = unit ? int(n % 5) * 14 - 28 : 0;
+    const QColor top = QColor::fromHsl((hue + shift + 360) % 360, 150, 112), low = QColor::fromHsl((hue + shift + 390) % 360, 130, 70);
+    // the drawing is 320 by 180; the backdrop grows to whatever shape the frame is
+    double vw = 320, vh = 180;
+    if (double(w) / h > vw / vh) vw = vh * w / h;
+    else vh = vw * h / w;
+    const double vx = fade ? 160 - vw * 0.58 : (320 - vw) / 2, vy = (180 - vh) / 2;
+    QString body = QString("<defs><linearGradient id=\"c\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>")
+                       .arg(top.name(), low.name());
+    body += covers::box(vx - 1, vy - 1, vw + 2, vh + 2, 0, "url(#c)");
+    body += covers::dot(52 + int(n % 40), 4, 86, "#ffffff", .08) + covers::dot(286 - int(n % 50), 184, 108, "#000000", .12);
+    body += covers::scene(topic, kind, unit ? n >> 3 : 0);
+    const QImage flat = render(QString("%1 %2 %3 %4").arg(vx).arg(vy).arg(vw).arg(vh), body, w, h);
+
+    QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QBrush(flat));
+    p.drawRoundedRect(QRectF(fade ? -radius : 0, 0, fade ? w + radius : w, h), radius, radius);
+    if (fade) {
+        QLinearGradient g(0, 0, w * 0.45, 0);
+        g.setColorAt(0, QColor(0, 0, 0, 0));
+        g.setColorAt(1, QColor(0, 0, 0, 255));
+        p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        p.fillRect(QRectF(0, 0, std::ceil(w * 0.45), h), g);
+    }
+    return img;
+}
+
+// The same drawing as a round badge, with no rectangle anywhere: for a curriculum or a unit on its path.
+static QImage badge(int hue, const QString &topic, const QString &kind, const QString &seed, int size) {
+    quint32 n = 2166136261u;
+    for (QChar ch : seed) n = (n ^ ch.unicode()) * 16777619u;
+    const bool unit = seed != topic;
+    const int shift = unit ? int(n % 5) * 14 - 28 : 0;
+    const QColor top = QColor::fromHsl((hue + shift + 360) % 360, 160, 128), low = QColor::fromHsl((hue + shift + 390) % 360, 135, 68);
+    QString body = QString("<defs><linearGradient id=\"b\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>")
+                       .arg(top.name(), low.name());
+    body += covers::dot(120, 126, 112, low.darker(160).name(), .55) + "<circle cx=\"120\" cy=\"118\" r=\"112\" fill=\"url(#b)\"/>";
+    body += "<circle cx=\"120\" cy=\"118\" r=\"103\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".22\" stroke-width=\"4\"/>";
+    body += "<g transform=\"translate(120 120) scale(.8) translate(-160 -92)\">" + covers::scene(topic, kind, unit ? n >> 3 : 0) + "</g>";
+    return render("0 0 240 240", body, size, size);
+}
+
+// A unit's own medal: a coloured disc with a pattern of its own; the screen writes the unit's number on it.
+static QImage medal(int hue, int number, int size) {
+    const int shade = (hue + number * 37) % 360;
+    const QColor top = QColor::fromHsl(shade, 165, 138), low = QColor::fromHsl((shade + 30) % 360, 140, 72);
+    QString body = QString("<defs><linearGradient id=\"m\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>")
+                       .arg(top.name(), low.name());
+    body += covers::dot(120, 126, 112, low.darker(160).name(), .55) + "<circle cx=\"120\" cy=\"118\" r=\"112\" fill=\"url(#m)\"/>";
+    if (number % 4 == 1)
+        for (int r : {86, 60}) body += QString("<circle cx=\"120\" cy=\"118\" r=\"%1\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".22\" stroke-width=\"9\"/>").arg(r);
+    else if (number % 4 == 2)
+        for (int i = 0; i < 12; ++i) body += covers::at(120, 118, i * 30, covers::fill("M-9 -100H9L0 -72Z", "#ffffff", .3));
+    else if (number % 4 == 3)
+        body += covers::fill("M120 28L198 72V164L120 208 42 164V72Z", "#ffffff", .18);
+    else
+        for (int i = 0; i < 8; ++i) body += covers::at(120, 118, i * 45, covers::dot(0, -86, 13, "#ffffff", .3));
+    return render("0 0 240 240", body, size, size);
+}
+
+// A step on a lesson path: each kind of step has its own shape, standing on a darker edge so it reads as a button.
+// Polished gold, lit from the top left: the same on every wallpaper, and unlike the flat coin yellow or the orange streak.
+static const char *const METAL = "<stop offset=\"0\" stop-color=\"#fff6c9\"/><stop offset=\".22\" stop-color=\"#e8bc45\"/><stop offset=\".42\" stop-color=\"#fbe9a0\"/>"
+                                 "<stop offset=\".62\" stop-color=\"#c2911f\"/><stop offset=\".82\" stop-color=\"#eecb62\"/><stop offset=\"1\" stop-color=\"#9c7010\"/>";
+
+// "gold" is -1 for a plain step, else the times a finished one was revised, 0 to 3.
+static QImage stepShape(const QString &shape, const QColor &face, const QColor &edge, int gold, int w, int h) {
+    QString d;
+    if (shape == "video") d = "M30 10H70Q96 10 96 36V58Q96 84 70 84H30Q4 84 4 58V36Q4 10 30 10Z";                      // a screen
+    else if (shape == "note") d = "M24 4H62L90 32V78Q90 92 76 92H24Q10 92 10 78V18Q10 4 24 4Z";                          // a page
+    else if (shape == "check") d = "M36 10Q38 2 50 2T64 10H74Q90 10 90 26V76Q90 92 74 92H26Q10 92 10 76V26Q10 10 26 10Z"; // a clipboard
+    else if (shape == "exam") d = "M50 3L90 16V48Q90 78 50 95Q10 78 10 48V16Z";                                           // a shield
+    else if (shape == "audio") d = "M50 4C76 4 94 24 94 50S76 96 50 96 6 76 6 50 24 4 50 4Z";                             // a disc
+    else if (shape == "trophy") d = "M50 2L62 11 77 8 83 22 96 30 91 45 97 60 84 69 80 84 65 83 50 94 35 83 20 84 16 69 3 60 9 45 4 30 17 22 23 8 38 11Z";
+    else d = "M43 4Q50 0 57 4L87 21Q94 25 94 33V63Q94 71 87 75L57 92Q50 96 43 92L13 75Q6 71 6 63V33Q6 25 13 21Z";      // practice: a gem
+    QString body = QString("<defs><linearGradient id=\"f\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"%1\"/><stop offset=\"1\" stop-color=\"%2\"/></linearGradient></defs>")
+                       .arg(face.lighter(112).name(), face.name());
+    body += covers::dot(50, 101, 0, "#000000") + "<ellipse cx=\"50\" cy=\"102\" rx=\"40\" ry=\"6\" fill=\"#000000\" fill-opacity=\".22\"/>";
+    body += "<g transform=\"translate(0 9)\">" + covers::fill(d, gold >= 0 ? QString("#80590a") : edge.name()) + "</g>";
+    body += "<path d=\"" + d + "\" fill=\"url(#f)\"/>";
+    if (gold >= 0) {
+        body += QString("<defs><linearGradient id=\"m\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">%1</linearGradient></defs>").arg(METAL);
+        if (gold >= 3)
+            body += "<path d=\"" + d + "\" fill=\"url(#m)\"/>";
+        else if (gold > 0) {   // each revision pours in another third, from the bottom
+            const double top = 1 - gold / 3.0;
+            body += QString("<defs><linearGradient id=\"p\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"%1\" stop-color=\"#f4d46a\" stop-opacity=\"0\"/>"
+                            "<stop offset=\"%2\" stop-color=\"#f4d46a\"/><stop offset=\"1\" stop-color=\"#b98a17\"/></linearGradient></defs>")
+                        .arg(top, 0, 'f', 3).arg(top + .004, 0, 'f', 3);
+            body += "<path d=\"" + d + "\" fill=\"url(#p)\"/>";
+        }
+        // the gold rim every finished step wears
+        body += "<g transform=\"translate(50 47) scale(.9) translate(-50 -47)\"><path d=\"" + d + "\" fill=\"none\" stroke=\"url(#m)\" stroke-width=\"9\" stroke-linejoin=\"round\"/></g>";
+    }
+    if (gold >= 3)   // a band of light across it
+        body += "<path d=\"M22 46L48 17L60 17L27 55Z\" fill=\"#ffffff\" fill-opacity=\".34\"/><path d=\"M36 62L70 24L75 24L41 66Z\" fill=\"#ffffff\" fill-opacity=\".22\"/>";
+    body += "<g transform=\"translate(50 47) scale(.78) translate(-50 -47)\"><path d=\"" + d + "\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".2\" stroke-width=\"5\" stroke-linejoin=\"round\"/></g>";
+    return render("0 0 100 108", body, w, h);
+}
+
+// One bend of the winding road, from the middle of one step down to the next, "dx" to the side.
+static QImage road(int dx, const QColor &face, const QColor &edge, bool walked, bool gold, int w, int h) {
+    const int wide = std::abs(dx) + 40, from = dx > 0 ? 20 : 20 - dx, to = dx > 0 ? 20 + dx : 20;
+    const QString d = QString("M%1 12C%1 %3 %2 %3 %2 %4").arg(from).arg(to).arg(h / 2).arg(h - 12);
+    QString body = "<g transform=\"translate(0 5)\">" + covers::line(d, gold ? QString("#80590a") : edge.name(), 20) + "</g>" + covers::line(d, face.name(), 18);
+    if (gold)   // a bright thread down the middle of a gold stretch
+        body += "<path d=\"" + d + "\" fill=\"none\" stroke=\"#fff6c9\" stroke-width=\"6\" stroke-opacity=\".8\" stroke-linecap=\"round\"/>";
+    if (walked)
+        body += "<path d=\"" + d + "\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\".55\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-dasharray=\"1 4\"/>";
+    return render(QString("0 0 %1 %2").arg(wide).arg(h), body, w, h);
+}
+
 // A wallpaper cropped to cover the frame, with its shade and rounded corners baked in.
 static QImage wall(const QString &dir, const QString &name, int w, int h, int radius, const QString &shade) {
     QImage src(dir + "/walls/" + name + ".jpg"), out(w, h, QImage::Format_ARGB32_Premultiplied);
@@ -151,11 +305,23 @@ QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested)
     const QString kind = p.value(0), name = p.value(1);
     int w = requested.width() > 0 ? requested.width() : 64, h = requested.height() > 0 ? requested.height() : w;
     QImage img;
-    if (kind == "gl") {
+    if (kind == "gl" && name.endsWith("-fill") && lineIcons().contains(name.chopped(5))) {   // the same shape, solid
+        const QString colour = "#" + p.value(2, "ffffff");
+        QString shape = QString::fromUtf8(lineIcons().value(name.chopped(5)));
+        shape.replace("currentColor", colour);
+        img = render("0 0 24 24", "<g fill=\"" + colour + "\" stroke=\"" + colour + "\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" + shape + "</g>", w, w);
+    } else if (kind == "gl" && lineIcons().contains(name)) {   // the rounded line set
+        const QString colour = "#" + p.value(2, "ffffff");
+        QString shape = QString::fromUtf8(lineIcons().value(name));
+        shape.replace("currentColor", colour);
+        img = render("0 0 24 24", "<g fill=\"none\" stroke=\"" + colour + "\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\">" + shape + "</g>", w, w);
+    } else if (kind == "gl") {
         QString shape = data()["G"].toObject()[name].toString(data()["G"].toObject()["spark"].toString()), colour = "#" + p.value(2, "ffffff");
         shape.replace("currentColor", colour).replace("\"#fff\"", "\"#ffffff\"");
         img = render("0 0 24 24", "<g fill=\"" + colour + "\">" + shape + "</g>", w, w);
-    } else if (kind == "app")
+    } else if (kind == "ftype")
+        img = fileIcon(name, p.value(2), w);
+    else if (kind == "app")
         img = appIcon(name, w);
     else if (kind == "emblem")
         img = render("0 0 100 100", emblem(name), w, w);
@@ -169,6 +335,51 @@ QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested)
                 for (int x = 0; x < img.width(); ++x) { int g = qGray(line[x]); line[x] = qRgba(g, g, g, qAlpha(line[x])); }
             }
     }
+    else if (kind == "cover") {
+        const QStringList who = p.value(2).split('|');   // subject, app, this unit's own name
+        img = cover(name.toInt(), who.value(0), who.value(1), who.value(2, who.value(0)), w, h, p.value(3, "0").toInt(), p.value(4) == "fade");
+    }
+    else if (kind == "badge") {
+        const QStringList who = p.value(2).split('|');
+        img = badge(name.toInt(), who.value(0), who.value(1), who.value(2, who.value(0)), w);
+    } else if (kind == "unit")
+        img = medal(name.toInt(), p.value(2).toInt(), w);
+    else if (kind == "step")
+        img = stepShape(name, QColor("#" + p.value(2)), QColor("#" + p.value(3)), p.value(4).startsWith("gold") ? p.value(4).mid(4).toInt() : -1, w, h);
+    else if (kind == "card") {   // drawn wide, then cut to the frame asked for, corners rounded
+        const QStringList &extra = p;
+        const QImage wide = render("0 0 320 140", profileart::card(name), std::max(w, h * 320 / 140), std::max(h, w * 140 / 320));
+        img = QImage(w, h, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        p.setRenderHint(QPainter::Antialiasing);
+        QPainterPath round;
+        const int corner = extra.value(2, "24").toInt();
+        round.addRoundedRect(QRectF(0, 0, w, h), corner, corner);
+        p.fillPath(round, QBrush(wide.copy((wide.width() - w) / 2, (wide.height() - h) / 2, w, h)));
+    } else if (kind == "avatar") {   // avatar/<bird>/<frame>: the portrait with its frame round it
+        const QString frame = p.value(2, "plain");
+        img = render("0 0 100 100", "<g transform=\"translate(10 10) scale(.8)\">" + profileart::avatar(name) + "</g>" + profileart::frame(frame), w, w);
+    } else if (kind == "tier") {   // tier/<material>/<small|full|locked|locked-small>/<steps>
+        const QString how = p.value(2, "full");
+        img = render("-6 -8 112 112", badgeart::badge(badgeart::tierOf(name), how.endsWith("small"), how.startsWith("locked"), p.value(3, "0").toInt()), w, w);
+    } else if (kind == "gchest") {   // gchest/<wood|silver|gold|gem>/<closed|open|back|hoard|base|lid>
+        img = render("0 0 200 200", badgeart::gameChest(badgeart::chestTier(name), p.value(2)), w, w);
+    } else if (kind == "prize") {   // prize/<cup|book|gift>/<league>
+        img = render("0 0 100 100", name == "book" ? badgeart::book() : name == "gift" ? badgeart::giftBox() : badgeart::cup(p.value(2).toInt()), w, w);
+    } else if (kind == "rays") {
+        img = render("0 0 200 200", badgeart::rays("#" + name), w, w);
+    } else if (kind == "flame") {    // flame/<step>/<all|outer|inner>
+        const QString part = p.value(2);
+        const int step = name.toInt();
+        img = render("-8 -6 116 126", step <= 0 ? badgeart::flame(0, "") : part == "inner" ? badgeart::flame(step, "inner") : part == "outer" ? badgeart::flame(step, "outer")
+                     : badgeart::flame(step, "outer") + badgeart::flame(step, "inner"), w, h);
+    } else if (kind == "chest")
+        img = render("0 0 48 48", badgeart::chest(name), w, w);
+    else if (kind == "rankmedal")
+        img = render("0 0 100 100", profileart::medal(name.toInt()), w, w);
+    else if (kind == "road")
+        img = road(name.toInt(), QColor("#" + p.value(2)), QColor("#" + p.value(3)), p.value(4) == "walked", p.value(4) == "gold", w, h);
     else if (kind == "wall")
         img = wall(dir, name, w, h, p.value(2).toInt(), p.value(3));
     if (size) *size = img.size();

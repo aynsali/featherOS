@@ -4,8 +4,9 @@
 // Nothing is random in what a child gets, nothing is taken away, and no text blames them.
 #pragma once
 #include "apps.hpp"
+#include "academic.hpp"
 
-struct Quests : Apps {
+struct Quests : Academic {
     static constexpr int MONTH_GOAL = 40, FREEZES = 2;
     bool settling = false;
 
@@ -111,6 +112,10 @@ struct Quests : Apps {
     int weekXp(int back) const { return sum("xp", "any", datesOf("weekly", back)); }
     // what it takes to move up in a week: a little more than the average of the four weeks before it
     int weekTarget(int back) const {
+        if (s.contains("journey") && s["journey"].is_object()) {   // the parent may fix it
+            const int set = s["journey"].value("week_target", 0);
+            if (set > 0) return set;
+        }
         int total = 0, n = 0;
         for (int i = back + 1; i <= back + 4; ++i)
             if (int xp = weekXp(i)) total += xp, ++n;
@@ -249,6 +254,7 @@ struct Quests : Apps {
         if (!m["got"].get<bool>() && m["points"].get<int>() >= MONTH_GOAL) {
             m["got"] = true;
             chest("Medal of the month", {{"g", 1}}, false);
+            moment("badge", "Medal of the month", "It stays on your shelf in Feather.", 2, 7);
             message("You earned this month's medal.", "info");
         }
     }
@@ -265,26 +271,38 @@ struct Quests : Apps {
         if (int xp = q.value("xp", 0)) award(xp, "Quest: " + title);
     }
 
-    // ---------- the weekly rank: only ever against the child's own past weeks ----------
+    // ---------- the weekly league: only ever against the child's own past weeks ----------
+    // Thirty leagues named after birds, and it goes on after the last. A strong week moves up one, a very quiet
+    // one (under two fifths of the target) moves down one, anything between stays.
+    static constexpr int DROP_UNDER = 40;   // percent of the target
     static std::string rankName(int tier) {
-        static const char *NAMES[] = {"Wren", "Finch", "Robin", "Swift", "Kingfisher", "Kite", "Falcon", "Hawk", "Eagle", "Phoenix"};
-        return tier < 10 ? NAMES[std::max(0, tier)] : "Phoenix " + std::to_string(tier - 8);
+        static const char *NAMES[] = {"Wren", "Finch", "Robin", "Bluebird", "Swallow", "Swift", "Magpie", "Kingfisher", "Oriole", "Heron",
+                                      "Crane", "Swan", "Kestrel", "Kite", "Osprey", "Goshawk", "Harrier", "Falcon", "Peregrine", "Owl",
+                                      "Snowy Owl", "Hawk", "Condor", "Albatross", "Golden Eagle", "Eagle", "Firebird", "Phoenix",
+                                      "Dawn Phoenix", "Star Phoenix"};
+        constexpr int n = sizeof NAMES / sizeof *NAMES;
+        return tier < n ? NAMES[std::max(0, tier)] : "Star Phoenix " + std::to_string(tier - n + 2);
     }
+    bool leagueOn() const { return !s.contains("journey") || !s["journey"].is_object() || s["journey"].value("league", true); }
     void rankRoll() {
         json &rank = s["rank"];
         const std::string key = periodKey("weekly");
         if (!rank.is_object()) rank = {{"week", key}, {"tier", 0}, {"last", nullptr}};
-        if (rank["week"] == key) return;
+        if (rank["week"] == key || !leagueOn()) return;
         for (int back = 1; back <= 16; ++back) {
             if (rank["week"] != "W:" + dayString(sinceMonday() + 7 * back)) continue;
             const int xp = weekXp(back), need = weekTarget(back);
-            const bool up = xp >= need;
+            const bool up = xp >= need, down = !up && xp * 100 < need * DROP_UNDER && rank["tier"].get<int>() > 0;
             if (up) {
                 rank["tier"] = rank["tier"].get<int>() + 1;
-                chest("Moved up to " + rankName(rank["tier"]), {{"s", 3}}, false);
-                message("You moved up to " + rankName(rank["tier"]) + ".", "info");
+                tierChest("gold", "Moved up to the " + rankName(rank["tier"]) + " league");
+                moment("league", rankName(rank["tier"]) + " league!", "You moved up. A gold chest is waiting for you in Feather.", 3, rank["tier"]);
+                message("You moved up to the " + rankName(rank["tier"]) + " league.", "info");
+            } else if (down) {
+                rank["tier"] = rank["tier"].get<int>() - 1;
+                message("A quiet week. You are in the " + rankName(rank["tier"]) + " league now.", "info");
             }
-            rank["last"] = {{"xp", xp}, {"target", need}, {"up", up}};
+            rank["last"] = {{"xp", xp}, {"target", need}, {"up", up}, {"down", down}};
         }
         rank["week"] = key;
         dirty = true;
@@ -340,6 +358,7 @@ struct Quests : Apps {
                 json coins = l % 5 == 0 ? json{{"g", 1}} : json{{"s", 2}};
                 chest(t.title + " badge, level " + std::to_string(l), coins, false);
             }
+            if (level > had) moment("badge", t.title + " badge", "Now level " + std::to_string(level) + ".", 2, level);
             if (level > had) {
                 s["tiers"][t.id] = level;
                 message(t.title + " badge is now level " + std::to_string(level) + ".", "info");
@@ -437,7 +456,8 @@ struct Quests : Apps {
         std::string out;
         for (auto &[k, name] : {std::pair<const char *, const char *>{"g", "gold"}, {"s", "silver"}, {"b", "bronze"}})
             if (int n = r.value(k, 0)) out += (out.empty() ? "" : ", ") + std::to_string(n) + " " + name;
-        return out + " coins";
+        const int all = r.value("g", 0) + r.value("s", 0) + r.value("b", 0);
+        return out + (all == 1 ? " coin" : " coins");
     }
     void grantGoal(json &g) {
         g["status"] = "done";
@@ -662,9 +682,10 @@ struct Quests : Apps {
                 if (!hit && measure(q["metric"], q["app"], dates) >= targetOf(q)) payQuest(period, q), ++done;
                 else done += hit;
             }
-            if (std::string(period) == "daily" && total >= 3 && done == total && !paid(key + "/all")) {
+            if (std::string(period) != "monthly" && total >= 3 && done == total && !paid(key + "/all")) {
                 markPaid(key + "/all");
-                chest("All of today's quests", {{"g", 1}}, false);
+                const bool day = std::string(period) == "daily";
+                tierChest(day ? "wood" : "silver", day ? "All of today's quests" : "All of this week's quests");
             }
         }
         const std::string week = periodKey("weekly");

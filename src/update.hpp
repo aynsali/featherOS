@@ -1,6 +1,8 @@
 // Updates, progress backups and the computer's health, as featherd sees them.
 // The work of updating is done by the separate feather-update program; this only starts it and reads what it wrote.
 #pragma once
+#include <fcntl.h>
+#include <sys/file.h>
 #include "common.hpp"
 #include <algorithm>
 #include <csignal>
@@ -18,12 +20,20 @@ inline std::string text(const json &o, const char *k) { return o.contains(k) && 
 inline long number(const json &o, const char *k) { return o.contains(k) && o[k].is_number() ? o[k].get<long>() : 0; }
 
 // what the updater last said, made safe to read even if it died half way
+// the updater holds this lock while it works; after a restart its old process number may belong to anything
+inline bool running(const std::string &var) {
+    const int fd = open((var + "/update/lock").c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool held = flock(fd, LOCK_SH | LOCK_NB) != 0;
+    close(fd);
+    return held;
+}
 inline json status(const std::string &var) {
     json s = readObject(var + "/update/status.json", json::object());
     std::string state = text(s, "state");
-    bool working = state == "checking" || state == "downloading" || state == "installing";
+    bool working = state == "checking" || state == "downloading" || state == "installing" || state == "building" || state == "waiting";
     pid_t pid = (pid_t)number(s, "pid");
-    if (working && (pid <= 0 || kill(pid, 0) != 0)) {
+    if (working && (pid <= 0 || kill(pid, 0) != 0 || !running(var))) {
         s["state"] = "failed";
         s["error"] = "The last update did not finish.";
         working = false;

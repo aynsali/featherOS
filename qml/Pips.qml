@@ -11,6 +11,6 @@ Row {
     spacing: 2
     Repeater {
         model: Math.max(pips.count, pips.max)
-        Gl { name: pips.shape; size: pips.size; color: index < pips.count ? pips.lit : Theme.light ? "#c6d0cb" : "#3a4440" }
+        Gl { name: pips.shape + "-fill"; size: pips.size; color: index < pips.count ? pips.lit : Theme.light ? "#c6d0cb" : "#3a4440" }
     }
 }

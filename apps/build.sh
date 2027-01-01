@@ -10,17 +10,19 @@ WORK=$(mktemp -d)
 trap 'rm -rf -- "${WORK:?}"' EXIT
 for dir in "$HERE"/*/ "$HERE"/games/*/; do
     [ -f "$dir/app.json" ] || continue
-    read -r ID KIND < <(python3 -I -c 'import json,re,sys
+    read -r ID KIND OWN < <(python3 -I -c 'import json,re,sys
 a = json.load(open(sys.argv[1], encoding="utf-8"))
 i = a["id"]
 assert re.fullmatch(r"[a-z][a-z0-9-]{1,30}", i), "bad id"
-print(i, "games" if a["type"] == "game" else "education")' "$dir/app.json")
+v = str(a.get("version", ""))
+assert re.fullmatch(r"(\d{1,6}(\.\d{1,6}){0,3})?", v), "bad version"
+print(i, "games" if a["type"] == "game" else "education", v)' "$dir/app.json")
     ROOT=$WORK/$ID
     mkdir -p "$ROOT/DEBIAN" "$ROOT/usr/share/feather-apps/$ID"
     cp -r "$dir". "$ROOT/usr/share/feather-apps/$ID/"
     printf 'Package: feather-app-%s\nVersion: %s\nArchitecture: all\nSection: %s\nPriority: optional\nMaintainer: Feather OS <feather@localhost>\nDescription: Feather app: %s\n' \
-        "$ID" "$VERSION" "$KIND" "$ID" > "$ROOT/DEBIAN/control"
+        "$ID" "${OWN:-$VERSION}" "$KIND" "$ID" > "$ROOT/DEBIAN/control"
     chmod -R u=rwX,go=rX "$ROOT"
-    dpkg-deb --root-owner-group --build "$ROOT" "$OUT/feather-app-${ID}_${VERSION}_all.deb" >/dev/null
-    echo "  built feather-app-${ID}_${VERSION}_all.deb"
+    dpkg-deb --root-owner-group --build "$ROOT" "$OUT/feather-app-${ID}_${OWN:-$VERSION}_all.deb" >/dev/null
+    echo "  built feather-app-${ID}_${OWN:-$VERSION}_all.deb"
 done

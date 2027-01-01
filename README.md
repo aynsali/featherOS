@@ -1,12 +1,19 @@
-# Feather OS 3.0.1, for antiX 26
+# Feather OS 3.1.0, for antiX 26
 
-A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures.
+A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures. How it all works is in [docs/](docs/README.md).
 
-## Fixed in 3.0.1
+To move from 3.0.x to 3.1.0, run `install.sh` as below once. It also installs ffmpeg for screen recording and puts the compiler on the laptop, so later updates need no `sudo` (see [docs/updates.md](docs/updates.md)). It was built and checked on a test computer, not on antiX.
 
-- **Plain green screen after a game, or at login:** quitting an action game, or logging in during bedtime, with no screen time left or while locked by you, left a bare screen instead of the desktop or the lock screen. It happened in version 2 as well. The desktop now stays up in all of these, and if it ever cannot start, a message says so.
+## New in 3.1.0
 
-To move from 3.0.0, run `install.sh` as below, or publish 3.0.1 to your repository and press **Settings > Update** if you set that up. Log out and in (or restart) afterwards.
+- **Updates** come from the code in your repository and are compiled on the laptop. Apps update on their own.
+- **Game chests, full screen celebrations**, coins that fly to their counters, new badges and colours.
+- **Class 9-10 science curriculum**, tutorials and test files; full **Python and Linux** paths with practice.
+- **Levels, leagues, seasons, boosts, tokens** and a growth graph for the child and for you.
+- **Notes, Code, Arena** and the parent page redone; title bars on every window; right click menu on the shelf.
+- **Screenshot and screen recording** with drawing and cutting. You can switch it off under Screen time.
+- A new **mouse pointer** and **login screen**.
+- **Fixed in 3.0.1:** the plain green screen after a game or at login.
 
 ## New in 3.0.0
 
@@ -28,16 +35,18 @@ Log in with **your own** account, not the child's. Copy `feather-os-cpp.tar.gz` 
 
 ```
 cd ~/Downloads
-tar -xzf feather-os-cpp.tar.gz -C ~
-cd ~/feather-os-cpp
+mkdir -p ~/feather-3.1.0
+tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.1.0
+cd ~/feather-3.1.0/feather-os-cpp
 sudo bash install.sh --check
 sudo bash install.sh
 sudo reboot
 ```
 
 - `cd ~/Downloads` moves into your Downloads folder. `~` means your home folder.
-- `tar` unpacks archives. `-x` extracts, `-z` says it is gzip-compressed, `-f` names the file that follows, and `-C ~` unpacks into your home folder.
-- `cd ~/feather-os-cpp` moves into the Feather folder.
+- `mkdir` makes a new folder, and `-p` means no complaint if it is already there. A fresh folder keeps files of older versions out.
+- `tar` unpacks archives. `-x` extracts, `-z` says it is gzip-compressed, `-f` names the file that follows, and `-C` names the folder to unpack into.
+- `cd ~/feather-3.1.0/feather-os-cpp` moves into the Feather folder.
 - `sudo` runs a command as administrator. `bash` runs the script that follows.
 - `--check` only looks: it refreshes apt's package list, then says whether this computer can take Feather. It installs nothing.
 - Without `--check` it installs, including the four app packages.
@@ -45,7 +54,7 @@ sudo reboot
 
 If the check prints **Error** or **WARNING**, stop there and keep the text.
 
-If you already have an earlier version, use the same child name. The installer puts this version in its place. **Use the installer for 3.0.0, not Settings > Update:** the updater in older versions does not install the app packages or the YouTube downloader.
+If you already have an earlier version, use the same child name. The installer puts this version in its place. **Use the installer for 3.1.0, not Settings > Update:** the updater in older versions does not set up the new updater or the screen recorder.
 
 The installer may ask:
 
@@ -165,9 +174,9 @@ YouTube changes often, so before a download Feather renews yt-dlp if it is more 
 
 ## The desktop
 
-The shelf holds the launcher, the apps, the desks and the status area. Press the status area for quick settings: Wi-Fi, Bluetooth, sound, brightness, full screen and power. Press the date for the calendar. Windows have minimize, maximize and close at the top right. **Settings** has the rest. Screen time, bedtime, stopped apps and the other rules stay on your dashboard.
+There is one home screen. The shelf holds the launcher, the apps and the status area. Press the status area for quick settings: Wi-Fi, Bluetooth, sound, brightness, full screen and power. Press the date for the calendar. Windows have minimize, maximize and close at the top right. **Settings** has the rest. Screen time, bedtime, stopped apps and the other rules stay on your dashboard.
 
-**Screenshots:** press Print Screen or `Super+Shift+S`. Pictures are saved in Pictures, Screenshots, which Files shows.
+**Screenshots and recording:** press Print Screen or `Super+Shift+S`. Choose photo or video, and the screen, a window or an area. Pictures are saved in Pictures, Screenshots and videos in Videos, Screen recordings; Files shows both. The microphone is off unless switched on, and a recording stops after ten minutes.
 
 ## Wi-Fi
 
@@ -321,37 +330,7 @@ Install and allow games under **Home > Games**, or install them yourself with `s
 
 ## Updates from your private GitHub repository
 
-The computer looks once a day, downloads a newer release and waits. Your child installs it with **Settings > Update**; you can do it, stop the child from doing it, turn on installing by itself, or go back a version, under **Home > Software Update**. A release is installed only if it is signed with your key, and if the new version does not start, the old one comes back.
-
-**Once, on your own computer:**
-
-```
-ssh-keygen -t ed25519 -f ~/.ssh/feather_release -C feather-release
-cat ~/.ssh/feather_release.pub
-```
-
-- `ssh-keygen` makes a key pair. `-t ed25519` picks the key type, `-f` names the file, `-C` adds a label. Give it a passphrase when asked.
-- `cat` prints the public half: one line starting `ssh-ed25519`. The other file is the private half; keep it to yourself.
-
-Then on github.com make a **fine-grained token** (Settings > Developer settings): only this repository, permission **Contents: Read-only**.
-
-**Once, on the child's computer:**
-
-```
-sudo feather-update setup
-```
-
-It asks for the repository as `owner/name`, the token (hidden while you paste) and the public key line. They stay in `/etc/feather`, readable by the administrator only for the token.
-
-**For each new version, on your own computer**, inside your copy of the repository (needs `gh`, signed in with `gh auth login`):
-
-```
-bash tools/publish.sh 3.0.1 "What changed"
-```
-
-It builds the programs (this needs Linux with the same Qt development files as `--build`), packs the folder, signs it and makes the GitHub release `v3.0.1`. If you changed nothing under `src/`, or are on a Mac or Windows, put `AS_IS=1` in front to publish the programs already in `bin/`. Without `gh`, it prints which two files to attach on github.com.
-
-Other commands on the child's computer: `sudo feather-update check`, `install`, `rollback` or `status`. An update changes Feather only. One that needs new system packages or services is refused, and you run `sudo bash install.sh` for it.
+You push code to your repository and raise a version number. The laptop looks once a day, downloads the code, compiles what changed in the background and switches over when nothing is open. If the new version does not build, fails its test or does not start, the old one stays. Setting it up, compiling on your Arch computer and every command are in [docs/updates.md](docs/updates.md).
 
 ## Backups
 
@@ -359,7 +338,7 @@ Progress, coins, curriculum, exams and rules are saved every day and before each
 
 ## Keys
 
-`Super+Space` launcher, `Super+L` lock, `Super+F` full screen, `Super+Enter` terminal, `Super+1` to `Super+4` desks, Print Screen or `Super+Shift+S` screenshot, `Super+Shift+E` log out. `Super` is the Windows key.
+`Super+Space` launcher, `Super+L` lock, `Super+F` full screen, `Super+Enter` terminal, Print Screen or `Super+Shift+S` screenshot, `Super+Shift+E` log out. `Super` is the Windows key.
 
 To remove Feather: `sudo bash uninstall.sh`. It also removes the app packages and the YouTube downloader. Add `--purge` to also delete XP, coins, the monitor history and the parent password. Lesson files in `/featherOS` stay.
 

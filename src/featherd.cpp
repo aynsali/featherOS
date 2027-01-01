@@ -7,6 +7,7 @@
 #include "update.hpp"
 #include "monitor.hpp"
 #include "monitor_read.hpp"
+#include <filesystem>
 #include <cstdio>
 #include <dirent.h>
 #include <memory>
@@ -42,15 +43,18 @@ static json newDay() {
 static json newState() {
     json o = json::object();
     return {{"settings", {{"daily_minutes", 120}, {"weekend_minutes", 180}, {"bed_enabled", true}, {"bed_on", "21:30"}, {"bed_off", "06:00"},
-                          {"allowed_sites", SITES}, {"blocked", BROWSERS}, {"games", GAMES}, {"only_installed", true}, {"game_minutes", 0}}},
-            {"lock", {{"manual", false}, {"note", ""}}}, {"today", newDay()}, {"days", o}, {"xp", 0}, {"wallet", {{"g", 0}, {"s", 0}, {"b", 0}}},
-            {"ready", json::array()}, {"owned", o}, {"skin", "gold"}, {"accent", ""}, {"wall", "forest"}, {"mode", "dark"}, {"done", o}, {"step", o},
+                          {"allowed_sites", SITES}, {"blocked", BROWSERS}, {"games", GAMES}, {"only_installed", true}, {"game_minutes", 0},
+                          {"apps", o}, {"file_types", json::array()}, {"review_files", true}, {"capture", true}}},
+            {"study", {{"on", false}, {"from", 0.0}, {"paused_until", 0.0}, {"plan", json::array()}, {"apps", {"academic", "ilm", "build", "english", "arabic", "typing", "quran", "notes"}}}},
+            {"held", json::array()}, {"approved", o}, {"audio", json::array()}, {"system_apps", nullptr},
+            {"lock", {{"manual", false}, {"note", ""}}}, {"blocks", json::array()}, {"today", newDay()}, {"days", o}, {"xp", 0}, {"wallet", {{"g", 0}, {"s", 0}, {"b", 0}}},
+            {"ready", json::array()}, {"chests", json::array()}, {"moments", json::array()}, {"calm", false}, {"owned", o}, {"skin", "gold"}, {"accent", ""}, {"wall", "dusk"}, {"mode", "dark"}, {"play_theme", "ink"}, {"done", o}, {"step", o},
             {"streak", {{"count", 0}, {"last", ""}}}, {"streaks", o}, {"quests", json::array()}, {"requests", json::array()}, {"items", json::array()},
             {"messages", json::array()}, {"events", json::array()}, {"override_until", 0.0}, {"game_until", 0.0}, {"stars", o}, {"run", o},
             {"combo", 0}, {"stats", {{"correct", 0}, {"flawless", 0}, {"daily_wins", 0}}}, {"bosses", o}, {"trials", o}, {"badges", o}, {"battle", nullptr},
-            {"subjects", json::array()}, {"exams", json::array()}, {"results", json::array()}, {"watch", o}, {"taken", o}, {"sitting", nullptr}, {"checks", o}, {"notes_read", o}, {"credit", o},
-            {"update_auto", false}, {"update_child", true}, {"update_told", ""},
-            {"game_left", 0.0}, {"game_tags", o}};
+            {"subjects", json::array()}, {"exams", json::array()}, {"results", json::array()}, {"watch", o}, {"taken", o}, {"sitting", nullptr}, {"checks", o}, {"notes_read", o}, {"credit", o}, {"revised", o},
+            {"update_by_itself", true}, {"update_child", true}, {"update_told", ""},
+            {"game_left", 0.0}, {"game_tags", o}, {"game_stats", o}, {"puzzles_solved", 0}};
 }
 
 static json hashPassword(const std::string &password, std::string saltHex = "") {
@@ -64,6 +68,19 @@ static json hashPassword(const std::string &password, std::string saltHex = "") 
     std::string hex;
     for (unsigned char c : key) { hex += H[c >> 4]; hex += H[c & 15]; }
     return {{"salt", saltHex}, {"key", hex}};
+}
+
+static std::string sniffText(const std::string &data) {
+    auto starts = [&](const char *m) { return data.rfind(m, 0) == 0; };
+    if (starts("%PDF-")) return "application/pdf";
+    if (starts("\x89PNG")) return "image/png";
+    if (starts("\xff\xd8\xff")) return "image/jpeg";
+    if (starts("GIF8")) return "image/gif";
+    if (starts("RIFF") && data.size() > 12 && data.compare(8, 4, "WEBP") == 0) return "image/webp";
+    if (starts("ID3")) return "audio/mpeg";
+    if (starts("OggS")) return "audio/ogg";
+    if (data.size() > 8 && data.compare(4, 4, "ftyp") == 0) return "video/mp4";
+    return data.find('\0') == std::string::npos ? "text/plain" : "";
 }
 
 static void writePrivate(const std::string &path, const json &data) {
@@ -109,10 +126,13 @@ static void prepend(json &list, const json &item, size_t keep) {
 
 #include "study.hpp"
 #include "apps.hpp"
-#include "quests.hpp"
+#include "journey.hpp"
 #include "enforce.hpp"
+#include "rules.hpp"
+#include "review.hpp"
+#include "screens.hpp"
 
-struct Feather : Watch {
+struct Feather : Review {
     uid_t webUid;
     gid_t webGid = 0;
     double storageAt = -1e9;
@@ -122,15 +142,16 @@ struct Feather : Watch {
     std::map<std::string, double> tokens, blockedUntil, blockedSeen;
     std::map<std::string, int> fails;
     double beatAt = 0, webSeen = 0, lastTick = mono(), savedAt = 0, readingAt = 0, lastBeatOk = -100;
-    bool beatBreak = false;
+    bool beatBreak = false, beatBusy = false, beatOpen = false;
     std::string beatApp;
     double updateLooked = 0, updateStarted = -1000, updateTried = 0, updateAutoTried = 0;
 
-    double noDeskSince = 0, lastLeft = 0;
+    double noDeskSince = 0, lastLeft = 0, refusedAt = -100;
     std::string installState, installName, installError;
 
     Feather(uid_t child, uid_t web) : webUid(web) {
         childUid = child;
+        if (const passwd *p = getpwuid(child)) childName = p->pw_name;
         appDirs = envOr("FEATHER_APPDIRS", appDirs.c_str());
         s = newState();
         std::string text;
@@ -141,12 +162,22 @@ struct Feather : Watch {
                 if (saved.contains("settings")) settings.update(saved["settings"]);
                 s.update(saved);
                 s["settings"] = settings;
+                // 3.1: the purple wallpaper is the new starting one; a child who had never picked another gets it
+                if (!saved.contains("study") && s["wall"] == "forest") s["wall"] = "dusk";
             } catch (const std::exception &) {
                 rename((VAR + "/state.json").c_str(), (VAR + "/state.json.broken").c_str());
                 s = newState();
             }
         }
         rebuild();
+        const std::string shipped = testMode() ? "" : SHARE + "/data/curriculum/class-9-10-science.json";
+        startCurriculum(envOr("FEATHER_CURRICULUM", shipped.c_str()));
+        activityDir = VAR + "/monitor";
+        mkdir(activityDir.c_str(), 0700);
+        if (const passwd *p = getpwuid(childUid)) {
+            kidHome = p->pw_dir;
+            childGid = p->pw_gid;
+        }
     }
 
     // ---------- backups and updates ----------
@@ -181,8 +212,10 @@ struct Feather : Watch {
         if (saved.contains("settings")) settings.update(saved["settings"]);
         fresh.update(saved);
         fresh["settings"] = settings;
-        for (const char *k : {"today", "lock", "override_until", "game_until", "game_left", "game_tags", "update_auto", "update_child", "update_told"}) fresh[k] = s[k];
-        for (const char *k : {"plan", "plan_rev", "goals", "screen_owed", "locks"})   // what the parent set stays
+        for (const char *k : {"today", "lock", "override_until", "game_until", "game_left", "game_tags", "update_by_itself", "update_child", "update_told"}) fresh[k] = s[k];
+        for (const char *k : {"journey", "market"})   // the parent's rules for ranks and tokens
+            if (s.contains(k)) fresh[k] = s[k];
+        for (const char *k : {"plan", "plan_rev", "goals", "screen_owed", "locks", "study", "held", "approved", "audio", "system_apps", "audit_ack", "screens", "blocks"})   // what the parent set stays
             if (s.contains(k)) fresh[k] = s[k];
         fresh["battle"] = nullptr;
         fresh["sitting"] = nullptr;
@@ -204,8 +237,12 @@ struct Feather : Watch {
         json out = {{"configured", updatesSetUp()}, {"current", currentVersion()}, {"available", upd::text(u, "available")},
                     {"ready", truth(u, "ready")}, {"notes", upd::text(u, "notes")}, {"published", upd::text(u, "published")},
                     {"state", upd::text(u, "state")}, {"error", upd::text(u, "error")}, {"checked_at", upd::number(u, "checked_at")},
-                    {"busy", truth(u, "busy")}, {"child_may", s["update_child"]}, {"auto", s["update_auto"]}};
+                    {"busy", truth(u, "busy")}, {"child_may", s["update_child"]}, {"auto", s["update_by_itself"]},
+                    {"waiting", upd::text(u, "waiting")}, {"progress", u.contains("progress") && u["progress"].is_number() ? u["progress"] : json(-1)}};
+        out["parts"] = u.contains("parts") && u["parts"].is_array() ? u["parts"] : json::array();
         if (!parent) return out;
+        out["apps"] = json::array();
+        for (auto &p : scanPackages(appsRoot())) out["apps"].push_back({{"name", p.name}, {"version", p.version}});
         out["previous"] = trim(fileText(SHARE + ".previous/VERSION"));
         out["log"] = upd::readObject(VAR + "/update/log.json", json::array());
         return out;
@@ -218,7 +255,7 @@ struct Feather : Watch {
         if (truth(u, "busy")) return;
         std::string next = upd::text(u, "available");
         bool ready = truth(u, "ready") && !next.empty();
-        if (ready && s["update_told"] != next && s["update_child"].get<bool>()) {
+        if (ready && s["update_told"] != next && s["update_child"].get<bool>() && !s["update_by_itself"].get<bool>()) {
             s["update_told"] = next;
             message("Version " + next + " is ready. Open Settings, then Update.", "info");
             dirty = true;
@@ -228,8 +265,10 @@ struct Feather : Watch {
             if (nowSec() - upd::number(u, "checked_at") > 86400 && (updateTried == 0 || m - updateTried > 3600)) {
                 updateTried = m;
                 runUpdater("check");
-            } else if (ready && s["update_auto"].get<bool>() && !loggedIn && (updateAutoTried == 0 || m - updateAutoTried > 3600)) {
-                bool failedBefore = u.contains("bad") && u["bad"].is_array() && std::find(u["bad"].begin(), u["bad"].end(), json(next)) != u["bad"].end();
+            } else if (ready && s["update_by_itself"].get<bool>() && (updateAutoTried == 0 || m - updateAutoTried > 3600)) {
+                // builds beside the child's work; the updater itself waits for a quiet moment to switch over
+                const json sha = upd::text(u, "sha");
+                bool failedBefore = u.contains("bad") && u["bad"].is_array() && std::find(u["bad"].begin(), u["bad"].end(), sha) != u["bad"].end();
                 if (failedBefore) return;
                 updateAutoTried = m;
                 runUpdater("install");
@@ -247,7 +286,105 @@ struct Feather : Watch {
             savedAt = mono();
         }
     }
-    void log(const std::string &text) override { prepend(s["events"], {{"at", (long)nowSec()}, {"text", text}}, 150); }
+    // ---------- every use of the parent password, and what was done with it ----------
+    // Kept in its own file, apart from the state: restoring a backup cannot wind it back, and no dashboard
+    // action removes anything from it.
+    std::string actor;                    // the device doing something with the parent password right now
+    std::vector<std::string> actorLines;  // what was done, as the rules service says it
+    std::map<std::string, std::string> deviceNames;
+    void audit(const std::string &device, const std::string &text, bool local) {
+        const std::string file = VAR + "/parent-log.jsonl";
+        struct stat st;
+        if (stat(file.c_str(), &st) == 0 && st.st_size > (4L << 20)) rename(file.c_str(), (VAR + "/parent-log.1.jsonl").c_str());
+        const std::string line = json{{"at", (long)nowSec()}, {"device", device}, {"text", cut(text, 600)}, {"local", local}}.dump(-1, ' ', false, json::error_handler_t::replace) + "\n";
+        int fd = ::open(file.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+        if (fd < 0) return;
+        if (::write(fd, line.data(), line.size()) < 0) {}
+        ::close(fd);
+    }
+    std::vector<json> auditRows() {
+        std::vector<json> rows;
+        for (const char *name : {"/parent-log.1.jsonl", "/parent-log.jsonl"}) {
+            std::ifstream in(VAR + name);
+            for (std::string l; std::getline(in, l);) {
+                json row = json::parse(l, nullptr, false);
+                if (row.is_object()) rows.push_back(row);
+            }
+        }
+        std::reverse(rows.begin(), rows.end());
+        return rows;
+    }
+    // Named from what the service can check itself: Tailscale says which of the parent's devices an address is.
+    std::string deviceName(const std::string &ip) {
+        if (ip.empty()) return "an unknown device";
+        auto it = deviceNames.find(ip);
+        if (it != deviceNames.end()) return it->second;
+        std::string name;
+        if (!testMode() && ip.find_first_not_of("0123456789.") == std::string::npos) {
+            json who = json::parse(runCmd({"tailscale", "whois", "--json", ip}, 5).out, nullptr, false);
+            if (who.is_object() && who.contains("Node") && who["Node"].is_object()) {
+                const json &node = who["Node"];
+                name = node.value("ComputedName", node.value("Name", std::string()));
+            }
+        }
+        if (deviceNames.size() > 64) deviceNames.clear();
+        return deviceNames[ip] = name.empty() ? "the device at " + cut(ip, 45) : cut(name, 60) + " (" + ip + ")";
+    }
+    // the things a parent can change, in words, so that each change is written down with its old and new value
+    std::map<std::string, std::string> parentSettings() {
+        std::map<std::string, std::string> out;
+        const json &st = s["settings"];
+        auto text = [](const json &v) { return v.is_string() ? v.get<std::string>() : v.dump(); };
+        out["Screen time today"] = S(limitSeconds() / 60) + " min";
+        out["Game time saved"] = S((int)(s["game_left"].get<double>() / 60)) + " min";
+        out["Gold coins"] = S(num(s["wallet"], "g"));
+        out["Silver coins"] = S(num(s["wallet"], "s"));
+        out["Bronze coins"] = S(num(s["wallet"], "b"));
+        out["Locked by parent"] = s["lock"].value("manual", false) ? "yes" : "no";
+        out["Study mode"] = s["study"].value("on", false) ? "on" : "off";
+        static const std::pair<const char *, const char *> NAMES[] = {{"daily_minutes", "School day limit (min)"}, {"weekend_minutes", "Weekend limit (min)"},
+            {"bed_enabled", "Bedtime"}, {"bed_on", "Bedtime starts"}, {"bed_off", "Bedtime ends"}, {"weekend", "Weekend days"}, {"only_installed", "Only installed programs"},
+            {"game_minutes", "Free game minutes"}, {"allowed_sites", "Allowed sites"}, {"blocked", "Blocked programs"}, {"games", "Programs counted as games"},
+            {"file_types", "File types opened without asking"}, {"review_files", "Downloads wait for approval"}, {"capture", "Screenshots and recording by the child"}};
+        for (auto &[key, name] : NAMES)
+            if (st.contains(key)) out[name] = cut(text(st[key]), 200);
+        if (st.contains("apps") && st["apps"].is_object())
+            for (auto &[id, on] : st["apps"].items()) out["App " + nameOfApp(id)] = on.is_boolean() && on.get<bool>() ? "on" : "off";
+        out["Study times"] = cut(s["study"]["plan"].dump(), 200);
+        out["Study apps"] = cut(s["study"]["apps"].dump(), 200);
+        return out;
+    }
+    // runs something that used the parent password, and writes down who did what
+    template <class F> json audited(const std::string &device, bool local, const std::string &op, F run) {
+        const auto before = parentSettings();
+        actor = device;
+        actorLines.clear();
+        json result;
+        try {
+            result = run();
+        } catch (...) {
+            actor.clear();
+            throw;
+        }
+        std::string did;
+        for (auto &line : actorLines) did += (did.empty() ? "" : ". ") + line;
+        std::string changes;
+        const auto after = parentSettings();
+        for (auto &[name, value] : after) {
+            auto was = before.find(name);
+            if (was != before.end() && was->second != value) changes += (changes.empty() ? "" : "; ") + name + ": " + was->second + " \u2192 " + value;
+            else if (was == before.end()) changes += (changes.empty() ? "" : "; ") + name + ": " + value;
+        }
+        if (did.empty()) did = "Parent used " + op;
+        audit(device, changes.empty() ? did : did + " (" + changes + ")", local);
+        actor.clear();
+        return result;
+    }
+    void log(const std::string &text) override {
+        if (!actor.empty()) actorLines.push_back(text);
+        prepend(s["events"], {{"at", (long)nowSec()}, {"text", text}}, 150);
+        if (text.rfind("Stopped ", 0) != 0) activity("event", text);  // blocked tries are written by themselves
+    }
     void message(const std::string &text, const std::string &kind = "parent") override {
         prepend(s["messages"], {{"id", randomHex(4)}, {"at", (long)nowSec()}, {"text", text}, {"kind", kind}, {"read", false}}, 30);
     }
@@ -369,6 +506,11 @@ struct Feather : Watch {
     // ---------- rewards ----------
     json items() {
         json all = CONTENT["items"];
+        // screen and game time are sold as tokens now; the comparison with the earlier version keeps the old pair
+        if (!(testMode() && envOr("FEATHER_BOARD", "1") == "0"))
+            for (size_t i = 0; i < all.size();)
+                if (all[i]["kind"] == "game" || all[i]["kind"] == "time") all.erase(i);
+                else ++i;
         for (auto &i : s["items"]) all.push_back(i);
         return all;
     }
@@ -390,6 +532,8 @@ struct Feather : Watch {
             json row = {{"id", id}, {"track", track}, {"title", les["title"]}, {"xp", les["xp"]}, {"mins", les["mins"]},
                         {"done", done}, {"locked", locked}, {"stars", num(s["stars"], id)}};
             if (shut) row["closed"] = true;
+            if (les.contains("module"))
+                for (const char *k : {"module", "chapter", "step"}) row[k] = les[k];
             if (les.contains("subject"))
                 for (const char *k : {"subject", "kind", "chapter", "video"}) row[k] = les[k];
             if (les.contains("app")) row["app"] = les["app"];
@@ -403,25 +547,28 @@ struct Feather : Watch {
             badges.push_back({{"id", b[0]}, {"title", b[1]}, {"how", b[2]}, {"medal", b[3]}, {"coins", b[4]}, {"got", s["badges"].contains(b[0].get<std::string>())}});
         json &t = today();
         json v = {{"xp", xp}, {"level", lv}, {"rank", CONTENT["ranks"][rank]}, {"rank_i", rank}, {"xp_from", xpAt(lv)},
-                  {"xp_to", xpAt(std::min(MAXLV, lv + 1))}, {"wallet", s["wallet"]}, {"ready", s["ready"]}, {"owned", s["owned"]},
-                  {"skin", s["skin"]}, {"accent", s["accent"]}, {"wall", s["wall"]}, {"mode", s["mode"]}, {"streak", s["streak"]["count"]}, {"streak_today", s["streak"]["last"] == t["date"]},
+                  {"xp_to", xpAt(std::min(MAXLV, lv + 1))}, {"wallet", s["wallet"]}, {"ready", s["ready"]}, {"chests", s["chests"].is_array() ? s["chests"] : json::array()}, {"chest_inside", chestInside()}, {"moments", s["moments"].is_array() ? s["moments"] : json::array()}, {"calm", s.value("calm", false)}, {"owned", s["owned"]},
+                  {"skin", s["skin"]}, {"accent", s["accent"]}, {"wall", s["wall"]}, {"mode", s["mode"]}, {"play_theme", s["play_theme"]}, {"streak", s["streak"]["count"]}, {"streak_today", s["streak"]["last"] == t["date"]},
                   {"lessons", list},
                   {"quests", s["quests"]}, {"requests", requests}, {"items", items()}, {"messages", s["messages"]}, {"events", events},
                   {"settings", s["settings"]}, {"used", (int)t["used"].get<double>()}, {"limit", limitSeconds()}, {"today_xp", t["xp"]},
                   {"today_lessons", t["lessons"]}, {"read", t["read"]}, {"goal_xp", GOAL_XP}, {"apps", t["apps"]}, {"hours", t.value("hours", json::object())}, {"days", s["days"]},
                   {"lock", lockReason()}, {"lock_note", s["lock"]["note"]}, {"parent_online", nowSec() - webSeen < 30},
                   {"game_left", (int)gameLeft()}, {"game_running", game ? game->name : ""},
+                  {"game_stats", s["game_stats"]}, {"puzzles_solved", s.value("puzzles_solved", 0)},
                   {"mult", multiplier()}, {"day", t["date"]}, {"puzzles", t.value("puzzles", json::object())}, {"arena", arena()}, {"badges", badges}};
         studyView(v, parent);
         v["learn"] = studyApps();
         for (auto &app : appIds()) v["streaks"][app] = streakOf(app);
         boardView(v, parent);
+        journeyView(v, parent);
         v["update"] = updateView(parent);
         v["launches"] = t.value("launches", json::array());
         json shelf = json::array();
         for (auto &a : apps)
-            if (a.game && (parent || !tagOf(a.id).empty())) shelf.push_back({{"id", a.id}, {"name", a.name}, {"tag", tagOf(a.id)}});
+            if (a.game && (parent || (!tagOf(a.id).empty() && appAllowed(a.id)))) shelf.push_back({{"id", a.id}, {"name", a.name}, {"tag", tagOf(a.id)}});
         v["games"] = shelf;
+        controlView(v, parent);
         if (parent) v["install"] = {{"state", installState}, {"name", installName}, {"error", installError}};
         if (parent) {
             json kept = json::array();
@@ -438,6 +585,91 @@ struct Feather : Watch {
         return v;
     }
 
+    bool isGamePackage(const std::string &id) {
+        for (auto &pk : catalog().packages)
+            if (pk.id == id) return pk.type == "game";
+        return false;
+    }
+    // every app there is, in the three groups the dashboard shows
+    std::vector<std::pair<std::string, std::string>> everyApp() {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (auto &b : BUILT_IN) out.push_back({b.first, "feather"});
+        for (auto &pk : catalog().packages) {
+            bool seen = false;
+            for (auto &x : out) seen = seen || x.first == pk.id;
+            if (!seen && (pk.type == "learning" || pk.type == "game")) out.push_back({pk.id, "feather"});
+        }
+        for (auto &a : apps)
+            if (a.id.rfind("feather", 0) != 0) out.push_back({a.id, cameWithSystem(a.id) ? "system" : "added"});
+        return out;
+    }
+    // sound files the parent allowed that are still there: their own uploads, then approved downloads
+    json audioList() {
+        json out = json::array();
+        const std::string dir = MEDIA + "/audio";
+        std::vector<std::string> names;
+        if (DIR *d = opendir(dir.c_str())) {
+            while (dirent *e = readdir(d))
+                if (e->d_name[0] != '.' && audioName(e->d_name)) names.push_back(e->d_name);
+            closedir(d);
+        }
+        std::sort(names.begin(), names.end());
+        for (auto &n : names) out.push_back({{"name", n}, {"path", dir + "/" + n}, {"from", "parent"}});
+        for (auto &x : s["audio"]) {
+            const std::string path = x.get<std::string>();
+            struct stat st;
+            if (lstat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == childUid)
+                out.push_back({{"name", path.substr(path.rfind('/') + 1)}, {"path", path}, {"from", "download"}});
+        }
+        return out;
+    }
+    void controlView(json &v, bool parent) {
+        readApps(mono());
+        json on = json::array();
+        for (auto &[id, group] : everyApp())
+            if (appAllowed(id)) on.push_back(id);
+        v["apps_on"] = on;
+        json blocks = json::array();   // what is blocked now, why, since when and until when
+        for (auto &b : s["blocks"])
+            if (b.value("until", 0.0) == 0 || nowSec() < b.value("until", 0.0)) {
+                json row = b;
+                const std::string what = b.value("what", "");
+                row["name"] = what.rfind("app:", 0) == 0 ? nameOfApp(what.substr(4)) : "All " + what.substr(what.find(':') + 1) + " apps";
+                row["apps"] = json::array();
+                for (auto &[id, group] : everyApp())
+                    if (!ALWAYS_ON.count(id) && (what == "app:" + id || what == "group:" + groupOf(id))) row["apps"].push_back(id);
+                blocks.push_back(row);
+            }
+        v["blocks"] = blocks;
+        v["study"] = {{"on", studyNow()}, {"starts", studyStarts()}, {"ends", studyEnds()}, {"apps", s["study"]["apps"]}};
+        json held = json::array();
+        for (auto &h : s["held"])
+            held.push_back({{"id", h["id"]}, {"name", h["name"]}, {"path", h["path"]}, {"size", h["size"]}, {"at", h["at"]}, {"from", h["from"]}});
+        v["held"] = held;
+        v["audio"] = audioList();
+        if (!parent) return;
+        json list = json::array();
+        for (auto &[id, group] : everyApp()) {
+            const App *a = findApp(id);
+            list.push_back({{"id", id}, {"name", nameOfApp(id)}, {"group", group}, {"on", appSwitch(id)}, {"fixed", ALWAYS_ON.count(id) > 0},
+                            {"study", inStudyList(id)}, {"game", (a && a->game) || isGamePackage(id)}});
+        }
+        v["apps_list"] = list;
+        json alerts = json::array();
+        const double seen = s.value("audit_ack", 0.0);
+        for (auto &row : auditRows()) {
+            if (row.value("at", 0L) <= seen || alerts.size() >= 20) break;
+            if (row.value("local", false)) alerts.push_back(row);
+        }
+        v["laptop_alerts"] = alerts;
+        pruneScreens();
+        v["screens"] = s["screens"];
+        v["study"]["plan"] = s["study"]["plan"];
+        v["study"]["manual"] = s["study"].value("on", false);
+        v["file_types"] = s["settings"]["file_types"];
+        v["review_files"] = s["settings"].value("review_files", true);
+    }
+
     // ---------- child operations ----------
     json childOp(const std::string &op, const json &a, pid_t pid) {
         if (op == "state") return view();
@@ -447,6 +679,9 @@ struct Feather : Watch {
             lastBeatOk = mono();
             beatBreak = truth(a, "break");
             beatApp = cut(str(a, "app"), 40);
+            beatBusy = truth(a, "busy"), beatOpen = truth(a, "open");
+            secretTyping = truth(a, "secret");
+            noteDisplay(pid);
             return view();
         }
         if (op == "update_check" || op == "update_now") {
@@ -489,13 +724,47 @@ struct Feather : Watch {
             return sys::brightness(std::max(10L, std::min(100L, now.get<long>() + step)));
         }
         if (op == "game_on") return game && game->action;  // the session script waits on this before it redraws the desktop
+        if (op == "api") {
+            json apps = json::array();
+            for (auto &[id, group] : everyApp()) apps.push_back({{"id", id}, {"group", groupOf(id)}, {"allowed", appAllowed(id)}});
+            return {{"api", APP_API}, {"core", currentVersion()}, {"apps", apps}};
+        }
+        if (op == "app_done") {   // an app says its user finished something: Feather decides what it is worth
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return appDone(str(a, "app"), str(a, "item"));
+        }
+        if (op == "launched" || op == "tried" || op == "usb_list" || op == "usb_take") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            if (op == "launched") {   // the desktop says which app it just started, so its helpers count as it
+                const pid_t started = (pid_t)integer(a, "pid", 0);
+                Proc p;
+                if (started > 1 && process(started, p) && appAllowed(str(a, "id"))) launched[p.sid] = str(a, "id");
+                return true;
+            }
+            if (op == "tried") {   // something the desktop itself turned away
+                const std::string name = cut(str(a, "name"), 60), why = cut(str(a, "why"), 80);
+                if (!name.empty()) stopped(name, why.empty() ? "it is not allowed" : why, mono());
+                return true;
+            }
+            if (op == "usb_list") return usbList(cut(str(a, "path"), 600));
+            return usbTake(cut(str(a, "path"), 600));
+        }
         if (op == "game_start" || op == "opened") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             if (op == "opened") { opened(cut(str(a, "name"), 40), mono()); return true; }
             return startGame(str(a, "id"));
         }
-        if (op == "note_read" || op == "check_tick" || op == "check_send") {
+        if (op == "chapter_open") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return chapterOpened(str(a, "chapter"));
+        }
+        if (op == "chapter_studied") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return chapterStudied(str(a, "chapter"));
+        }
+        if (op == "note_open" || op == "note_read" || op == "check_tick" || op == "check_send") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            if (op == "note_open") return noteOpen(str(a, "id"));
             if (op == "note_read") return noteRead(str(a, "id"));
             if (op == "check_tick") return checkTick(str(a, "id"), (int)integer(a, "step", -1), truth(a, "on"));
             return checkSend(str(a, "id"));
@@ -522,6 +791,12 @@ struct Feather : Watch {
             if (!s["sitting"].is_object() || s["sitting"]["id"] != str(a, "id")) throw Refused{"Open the exam again."};
             return finishExam();
         }
+        if (op == "code_start" || op == "code_example" || op == "term_start") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            if (op == "code_start") return codeStart(str(a, "id"), (int)integer(a, "step", -1), str(a, "source"));
+            if (op == "code_example") return codeExample(str(a, "id"), (int)integer(a, "step", -1));
+            return termStart(str(a, "id"), (int)integer(a, "step", -1));
+        }
         if (op == "answer") {
             json out = lessonAnswer(str(a, "id"), (int)integer(a, "step", -1), str(a, "value"));
             save(out.value("finished", false) || out.value("failed", false));
@@ -536,8 +811,9 @@ struct Feather : Watch {
             tally("build", "programs", 1, "day");
             if (!today()["code"].get<bool>()) {
                 today()["code"] = true;
-                award(10, "First working program today", "build");
-                return {{"gained", 10}};
+                const int xp = studyXp(10);
+                award(xp, "First working program today", "build");
+                return {{"gained", xp}};
             }
             return {{"gained", 0}};
         }
@@ -547,8 +823,14 @@ struct Feather : Watch {
             if (readingAt == 0 || nowSec() - readingAt < (testMode() ? 1 : 60)) throw Refused{"Take your time. Read for at least a minute."};
             today()["read"] = true;
             tally("ilm", "reading", 1, "day");
-            award(10, "Daily reading", "ilm");
-            return {{"gained", 10}};
+            active(std::min(nowSec() - readingAt, 600.0), "ilm");
+            const int xp = studyXp(10);
+            award(xp, "Daily reading", "ilm");
+            return {{"gained", xp}};
+        }
+        if (op == "chest_open") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            return openChest(str(a, "id"));
         }
         if (op == "claim") {
             json total = json::object();
@@ -558,6 +840,32 @@ struct Feather : Watch {
             pay(total, -1);
             save(true);
             return total;
+        }
+        if (op == "token_buy" || op == "token_use" || op == "profile_save" || op == "recap_seen" || op == "gift_open" || op == "moment_seen" || op == "calm") {
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            if (op == "token_buy") return tokenBuy(str(a, "item"));
+            if (op == "token_use") {
+                // a token may end a "time is up" lock, and nothing else
+                if (s["lock"]["manual"].get<bool>()) throw Refused{"Your parent has locked the computer."};
+                if (inBedtime()) throw Refused{"Tokens do not work at bedtime."};
+                if (studyNow()) throw Refused{"Tokens wait while study mode is on."};
+                return tokenUse(str(a, "id"));
+            }
+            if (op == "profile_save") return profileSave(a);
+            if (op == "recap_seen") season()["recap"] = nullptr;
+            if (op == "moment_seen" && s["moments"].is_array()) {
+                json &q = s["moments"];
+                if (truth(a, "all")) q = json::array();
+                else
+                    for (auto it = q.begin(); it != q.end();) it = (*it)["id"] == str(a, "id") ? q.erase(it) : it + 1;
+            }
+            if (op == "calm") s["calm"] = truth(a, "on");
+            if (op == "gift_open")
+                for (auto &g : s["gifts"])
+                    if (g["id"] == str(a, "id")) g["seen"] = true;
+            dirty = true;
+            save(true);
+            return true;
         }
         if (op == "exchange") {
             std::string k = str(a, "coin");
@@ -576,6 +884,7 @@ struct Feather : Watch {
             return true;
         }
         if (op == "buy") return buy(str(a, "item"));
+        if (op == "puzzle_solved" && !puzzlesAllowed()) throw Refused{"Puzzles are not open right now."};
         if (op == "puzzle_solved") {   // the puzzle screens are part of the desktop; each puzzle pays once a day
             if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             return puzzleSolved(str(a, "puzzle"), integer(a, "seconds", 0));
@@ -597,9 +906,16 @@ struct Feather : Watch {
             save(true);
             return view();
         }
+        if (op == "play_theme") {   // the colours of learning and games
+            std::string name = str(a, "theme");
+            if (name != "ink" && name != "teal" && name != "graphite") throw Refused{"No such theme."};
+            s["play_theme"] = name;
+            dirty = true;
+            return true;
+        }
         if (op == "wall") {
             std::string w = str(a, "wall");
-            if (w != "forest" && w != "alpine" && w != "meadow" && w != "dunes") throw Refused{"No such wallpaper."};
+            if (w != "dusk" && w != "forest" && w != "alpine" && w != "meadow" && w != "dunes") throw Refused{"No such wallpaper."};
             s["wall"] = w;
             dirty = true;
             return true;
@@ -642,9 +958,16 @@ struct Feather : Watch {
         if (op == "parent_here") {
             // only the lock screen asks, so no script can lock the parent out by guessing wrong on purpose
             if (!testMode() && !isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
-            checkPassword(str(a, "password"), "computer");
-            grant((int)std::max(5L, std::min(240L, integer(a, "minutes", 30))), "Parent at the computer");
-            return true;
+            try {
+                checkPassword(str(a, "password"), "computer");
+            } catch (const Refused &) {
+                audit("this laptop", "Wrong parent password at the lock screen", true);
+                throw;
+            }
+            return audited("this laptop", true, "the lock screen", [&] {
+                grant((int)std::max(5L, std::min(240L, integer(a, "minutes", 30))), "Parent at the computer");
+                return json(true);
+            });
         }
         if (op == "site_blocked") {
             std::string host = cut(str(a, "host"), 80);
@@ -698,6 +1021,11 @@ struct Feather : Watch {
         else
             prepend(s["requests"], {{"id", randomHex(4)}, {"item", id}, {"title", title}, {"cost", cost}, {"kind", kind}, {"status", "waiting"},
                                     {"at", (long)nowSec()}}, 60);
+        {
+            json spent = json::object();
+            for (auto &[k, v] : cost.items()) spent[k] = -v.get<int>();
+            ledgerAdd("Bought: " + title, 0, spent);
+        }
         log("Bought in the Fun Market: " + title);
         save(true);
         return true;
@@ -712,6 +1040,115 @@ struct Feather : Watch {
         s["lock"] = {{"manual", false}, {"note", ""}};
         log(who + " added " + S(minutes) + " minutes");
         save(true);
+    }
+
+    // ---------- the pictures of other programs, for the parent's page ----------
+    // Only files under the system's own folders are read: a launcher the child wrote cannot point at a private file.
+    static std::string base64Of(const std::string &data) {
+        static const char *A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        std::string out;
+        for (size_t i = 0; i < data.size(); i += 3) {
+            unsigned v = (unsigned char)data[i] << 16 | (i + 1 < data.size() ? (unsigned char)data[i + 1] << 8 : 0) | (i + 2 < data.size() ? (unsigned char)data[i + 2] : 0);
+            out += A[v >> 18];
+            out += A[(v >> 12) & 63];
+            out += i + 1 < data.size() ? A[(v >> 6) & 63] : '=';
+            out += i + 2 < data.size() ? A[v & 63] : '=';
+        }
+        return out;
+    }
+    static std::string iconFile(const std::string &icon) {
+        if (icon.empty() || icon.size() > 200) return "";
+        std::vector<std::string> tries;
+        if (icon[0] == '/') tries.push_back(icon);
+        else if (icon.find('/') == std::string::npos) {
+            const bool named = icon.size() > 4 && (icon.rfind(".png") == icon.size() - 4 || icon.rfind(".svg") == icon.size() - 4);
+            for (const char *dir : {"/usr/share/icons/hicolor/64x64/apps/", "/usr/share/icons/hicolor/48x48/apps/", "/usr/share/icons/hicolor/128x128/apps/",
+                                    "/usr/share/icons/hicolor/96x96/apps/", "/usr/share/icons/hicolor/scalable/apps/", "/usr/share/icons/hicolor/256x256/apps/",
+                                    "/usr/share/pixmaps/", "/usr/local/share/icons/hicolor/48x48/apps/"})
+                if (named) tries.push_back(dir + icon);
+                else
+                    for (const char *ext : {".png", ".svg"}) tries.push_back(dir + icon + ext);
+        }
+        for (auto &t : tries) {
+            const std::string real = realOf(t);
+            struct stat st;
+            if ((real.rfind("/usr/share/", 0) == 0 || real.rfind("/usr/local/share/", 0) == 0 || real.rfind("/opt/", 0) == 0)
+                && stat(real.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size < 64 * 1024)
+                return real;
+        }
+        return "";
+    }
+    json appIcons() {
+        readApps(mono());
+        json out = json::object();
+        size_t total = 0;
+        for (auto &app : apps) {
+            const std::string file = iconFile(app.icon);
+            if (file.empty()) continue;
+            const std::string data = fileText(file);
+            const char *kind = data.size() > 8 && (unsigned char)data[0] == 0x89 ? "image/png" : file.size() > 4 && file.rfind(".svg") == file.size() - 4 ? "image/svg+xml" : nullptr;
+            if (!kind || total + data.size() > 1500 * 1024) continue;
+            total += data.size();
+            out[app.id] = std::string("data:") + kind + ";base64," + base64Of(data);
+        }
+        return out;
+    }
+
+    // ---------- the login screen ----------
+    // slimski shows two pictures; they are drawn again when what the profile card shows has changed. The drawing is
+    // done by a separate program that is given only the card's words, never the records.
+    pid_t loginPid = 0;
+    double loginAt = -100;
+    std::string loginDrawn, loginDrawing;
+    static std::string loginTheme() { return envOr("FEATHER_LOGIN", testMode() ? "" : "/usr/share/slimski/themes/feather"); }
+    void keepLogin(double m) {
+        const std::string theme = loginTheme(), fresh = theme + "/.new";
+        if (theme.empty()) return;
+        if (loginPid > 0) {
+            int status = 0;
+            if (waitpid(loginPid, &status, WNOHANG) == 0) {
+                if (m - loginAt > 60) kill(loginPid, SIGKILL);
+                return;
+            }
+            loginPid = 0;
+            if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+                for (const char *name : {"/background.png", "/panel.png"}) {
+                    chmod((fresh + name).c_str(), 0644);
+                    rename((fresh + name).c_str(), (theme + name).c_str());
+                }
+                // where the boxes are goes with the pictures, so an update cannot leave the two apart
+                std::error_code copied;
+                std::filesystem::copy_file(envOr("FEATHER_SHARE", "/usr/share/feather") + "/config/login/slimski.theme", theme + "/slimski.theme",
+                                           std::filesystem::copy_options::overwrite_existing, copied);
+                loginDrawn = loginDrawing;
+            }
+        }
+        if (m - loginAt < 30) return;
+        loginAt = m;
+        const std::string card = publicCard().dump();
+        if (card == loginDrawn) return;
+        // the screen's size is read back from the picture the installer drew
+        unsigned char head[24] = {0};
+        if (FILE *f = fopen((theme + "/background.png").c_str(), "rb")) {
+            if (fread(head, 1, sizeof head, f) != sizeof head) head[0] = 0;
+            fclose(f);
+        }
+        if (head[0] != 0x89) return;
+        const auto at = [&](int i) { return (head[i] << 24) | (head[i + 1] << 16) | (head[i + 2] << 8) | head[i + 3]; };
+        const std::string size = std::to_string(at(16)) + "x" + std::to_string(at(20));
+        passwd *kid = getpwuid(childUid);
+        if (!kid) return;
+        std::string name = kid->pw_gecos ? std::string(kid->pw_gecos).substr(0, std::string(kid->pw_gecos).find(',')) : "";
+        if (name.empty()) name = kid->pw_name;
+        loginDrawing = card;
+        mkdir(fresh.c_str(), 0755);
+        const std::string shellPath = envOr("FEATHER_SHARE", "/usr/share/feather") + "/bin/feather-shell";
+        pid_t pid = fork();
+        if (pid == 0) {
+            execl(shellPath.c_str(), "feather-shell", "--render-login", fresh.c_str(), size.c_str(), name.c_str(), card.c_str(), (char *)nullptr);
+            _exit(127);
+        }
+        if (pid > 0) loginPid = pid;
     }
 
     // ---------- the monitor ----------
@@ -789,6 +1226,33 @@ struct Feather : Watch {
         }
         return out;
     }
+    // what happened on one day, newest first; the same thing tried again and again is one line with a count
+    json activityLog(const json &a) {
+        const std::string dir = VAR + "/monitor";
+        std::string day = str(a, "day");
+        if (!mon::validDay(day)) day = dayString();
+        const bool blockedOnly = truth(a, "blocked");
+        std::vector<json> rows;
+        std::ifstream in(dir + "/activity-" + day + ".tsv");
+        for (std::string l; std::getline(in, l);) {
+            const size_t one = l.find('\t'), two = one == std::string::npos ? one : l.find('\t', one + 1);
+            if (two == std::string::npos) continue;
+            const long at = std::atol(l.c_str());
+            const std::string kind = l.substr(one + 1, two - one - 1), text = l.substr(two + 1);
+            if (blockedOnly && kind != "blocked") continue;
+            if (!rows.empty() && rows.back()["text"] == text && at - rows.back()["at"].get<long>() < 600) {
+                rows.back()["at"] = at;
+                rows.back()["times"] = rows.back()["times"].get<int>() + 1;
+                continue;
+            }
+            rows.push_back({{"at", at}, {"kind", kind}, {"text", text}, {"times", 1}});
+        }
+        std::reverse(rows.begin(), rows.end());
+        const size_t offset = std::min<size_t>(rows.size(), std::max(0L, integer(a, "offset", 0)));
+        json page = json::array();
+        for (size_t i = offset; i < rows.size() && page.size() < 100; ++i) page.push_back(rows[i]);
+        return {{"day", day}, {"rows", page}, {"total", rows.size()}, {"offset", offset}, {"days", mon::days(dir)}, {"keep", mon::KEEP_DAYS}};
+    }
     json monitorState() {
         json alerts = mon::alertList(VAR + "/monitor", alertsSeen());
         json live = json::parse(fileText(RUN + "/monitor-live.json"), nullptr, false);
@@ -825,6 +1289,34 @@ struct Feather : Watch {
             return {{"app", app}};
         }
         if (op == "net" || op == "net_log" || op == "net_seen" || op == "procs" || op == "system" || op.rfind("files_", 0) == 0) return monitorOp(op, a);
+        if (op == "screenshot") return takeScreen();
+        if (op == "app_icons") return appIcons();
+        if (op == "screen_view" || op == "screen_keep" || op == "screen_delete") return screenOp(op, a);
+        if (op == "activity") return activityLog(a);
+        if (op == "parent_log") {
+            const std::vector<json> rows = auditRows();
+            const size_t offset = std::min<size_t>(rows.size(), std::max(0L, integer(a, "offset", 0)));
+            json page = json::array();
+            for (size_t i = offset; i < rows.size() && page.size() < 100; ++i) page.push_back(rows[i]);
+            return {{"rows", page}, {"total", rows.size()}, {"offset", offset}};
+        }
+        if (op == "file_preview") {
+            for (auto &h : s["held"])
+                if (h.value("id", "") == str(a, "id")) {
+                    int fd = openHeld(h);
+                    struct stat file;
+                    std::string data;
+                    if (fd >= 0 && fstat(fd, &file) == 0 && file.st_size <= mon::FILE_SHOWN) {
+                        std::vector<char> buf(1 << 16);
+                        for (ssize_t n; (n = read(fd, buf.data(), buf.size())) > 0 && (long)data.size() <= mon::FILE_SHOWN;) data.append(buf.data(), n);
+                        close(fd);
+                        return {{"name", h["name"]}, {"kind", sniffText(data)}, {"data", mon::base64(data)}};
+                    }
+                    if (fd >= 0) close(fd);
+                    throw Refused{"That file cannot be shown here. Files over 8 MB stay on the computer."};
+                }
+            throw Refused{"That file is gone."};
+        }
         if (op == "update_check" || op == "update_install" || op == "update_rollback") {
             if (!updatesSetUp() && op != "update_rollback") throw Refused{"Set updates up on the computer first: sudo feather-update setup"};
             runUpdater(op == "update_check" ? "check" : op == "update_install" ? "install" : "rollback");
@@ -832,8 +1324,12 @@ struct Feather : Watch {
             save(true);
             return view(true);
         }
+        {
+            json out;
+            if (parentFiles(op, a, out)) { save(true); return out; }
+        }
         made.clear();
-        if (parentStudy(op, a) || parentApps(op, a) || planOp(op, a) || goalOp(op, a) || lockOp(op, a)) {
+        if (parentStudy(op, a) || parentApps(op, a) || parentAcademic(op, a) || planOp(op, a) || goalOp(op, a) || lockOp(op, a) || journeyOp(op, a)) {
             save(true);
             json v = view(true);
             if (!made.empty()) v["made"] = made;
@@ -844,7 +1340,10 @@ struct Feather : Watch {
             std::string tag = str(a, "tag");
             if (!found || !found->game || (tag != "puzzle" && tag != "action" && tag != "off")) throw Refused{"That game is not on the computer."};
             if (tag == "off") s["game_tags"].erase(found->id);
-            else s["game_tags"][found->id] = tag;
+            else {   // choosing its type also switches it on
+                s["game_tags"][found->id] = tag;
+                st["apps"][found->id] = true;
+            }
             log("Parent set " + found->name + " to " + (tag == "off" ? "not allowed" : tag + " game"));
         } else if (op == "game_time") {
             long n = integer(a, "minutes", 0);
@@ -855,10 +1354,10 @@ struct Feather : Watch {
         } else if (op == "game_install") {
             installGame(str(a, "name"));
         } else if (op == "update_options") {
-            s["update_auto"] = truth(a, "auto");
+            s["update_by_itself"] = truth(a, "auto");
             s["update_child"] = truth(a, "child");
             log(std::string("Parent ") + (s["update_child"].get<bool>() ? "let" : "stopped") + " the child update from Settings, automatic updates " +
-                (s["update_auto"].get<bool>() ? "on" : "off"));
+                (s["update_by_itself"].get<bool>() ? "on" : "off"));
         } else if (op == "backup_now") {
             keepBackup("manual-" + stamp());
         } else if (op == "backup_restore") {
@@ -922,6 +1421,7 @@ struct Feather : Watch {
             std::string weekend = str(a, "weekend");
             if (weekend == "sat-sun" || weekend == "fri-sat") next["weekend"] = weekend;
             if (a.contains("only_installed")) st["only_installed"] = truth(a, "only_installed");
+            if (a.contains("capture")) st["capture"] = truth(a, "capture");
             if (a.contains("game_minutes")) st["game_minutes"] = (int)std::max(0L, std::min(600L, integer(a, "game_minutes", 0)));
             for (std::string key : {"allowed_sites", "blocked", "games"}) {
                 if (!a.contains(key)) continue;
@@ -951,6 +1451,11 @@ struct Feather : Watch {
                 if (r["id"] == str(a, "id") && r["status"] == "waiting") { found = &r; break; }
             if (!found) throw Refused{"That request is already answered."};
             bool ok = truth(a, "approve");
+            if ((*found)["kind"] == "token") {
+                const std::string id = (*found)["item"];
+                if (ok) tokenApply(id);   // if it cannot be used just now, the request stays open
+                else if (json *t = token(id)) (*t)["state"] = "held";
+            }
             (*found)["status"] = ok ? "approved" : "declined";
             json r = *found;
             std::string title = r["title"];
@@ -1009,6 +1514,118 @@ struct Feather : Watch {
             log(std::string("Parent asked the computer to ") + (action == "off" ? "shut down" : "restart"));
             save(true);
             std::thread([action] { sleep(3); sys::power(action); }).detach();
+        } else if (op == "block") {
+            const std::string what = str(a, "what"), reason = cut(str(a, "reason"), 120);
+            bool known = what == "group:study" || what == "group:build" || what == "group:play" || what == "group:tool";
+            for (auto &x : everyApp()) known = known || (what == "app:" + x.first && !ALWAYS_ON.count(x.first));
+            if (!known) throw Refused{"That cannot be blocked."};
+            const long minutes = std::max(0L, std::min(integer(a, "minutes", 0), 60L * 24 * 30));
+            json &blocks = s["blocks"];
+            for (auto it = blocks.begin(); it != blocks.end();)   // one block for each thing: the new one replaces the old
+                it = it->value("what", "") == what || (it->value("until", 0.0) > 0 && nowSec() >= it->value("until", 0.0)) ? blocks.erase(it) : it + 1;
+            if (blocks.size() >= 60) throw Refused{"There are too many blocks. Lift some first."};
+            blocks.push_back({{"id", randomHex(6)}, {"what", what}, {"reason", reason}, {"since", (long)nowSec()},
+                              {"until", minutes ? (long)nowSec() + minutes * 60 : 0L}, {"by", "parent"}});
+            log("Parent blocked " + what + (reason.empty() ? "" : ": " + reason));
+        } else if (op == "unblock") {
+            json &blocks = s["blocks"];
+            bool found = false;
+            for (auto it = blocks.begin(); it != blocks.end();)
+                if (it->value("id", "") == str(a, "id")) log("Parent lifted the block on " + it->value("what", "")), it = blocks.erase(it), found = true;
+                else ++it;
+            if (!found) throw Refused{"That block is already lifted."};
+        } else if (op == "app_switch") {
+            const std::string id = str(a, "id");
+            bool known = false;
+            for (auto &x : everyApp()) known = known || x.first == id;
+            if (!known || ALWAYS_ON.count(id)) throw Refused{"That app cannot be changed."};
+            st["apps"][id] = truth(a, "on");
+            log(std::string("Parent switched ") + (truth(a, "on") ? "on " : "off ") + nameOfApp(id));
+        } else if (op == "study") {
+            json &plan = s["study"];
+            const bool on = truth(a, "on");
+            if (on) {
+                const bool already = studyNow();   // asked before it is switched on, or the answer is always yes
+                plan["on"] = true;
+                plan["from"] = nowSec() + (already ? 0 : 60);  // a minute to save the work that is open
+                plan["paused_until"] = 0.0;
+                log("Parent started study mode");
+                if (plan["from"].get<double>() > nowSec()) warn("Study mode starts in a minute", "Save your work. Games and other apps will close.");
+            } else {
+                long ends = 0;
+                plan["on"] = false;
+                if (planned(0, &ends)) plan["paused_until"] = (double)ends;  // off means off for the rest of this stretch
+                log("Parent stopped study mode");
+            }
+        } else if (op == "study_plan") {
+            if (!a.contains("plan") || !a["plan"].is_array() || a["plan"].size() > 20) throw Refused{"That plan cannot be read."};
+            json rows = json::array();
+            for (auto &x : a["plan"]) {
+                const std::string from = str(x, "from"), to = str(x, "to");
+                if (!std::regex_match(from, std::regex("([01]\\d|2[0-3]):[0-5]\\d")) || !std::regex_match(to, std::regex("([01]\\d|2[0-3]):[0-5]\\d")))
+                    throw Refused{"Times look like 16:00."};
+                if (from == to) throw Refused{"The start and end are the same."};
+                json days = json::array();
+                for (auto &d : x.value("days", json::array()))
+                    if (d.is_number_integer() && d.get<int>() >= 0 && d.get<int>() <= 6 && !has(days, std::to_string(d.get<int>()))) days.push_back(d.get<int>());
+                if (days.empty()) throw Refused{"Pick at least one day."};
+                rows.push_back({{"days", days}, {"from", from}, {"to", to}});
+            }
+            s["study"]["plan"] = rows;
+            s["study"]["paused_until"] = 0.0;
+            log("Parent changed the study times");
+        } else if (op == "study_apps") {
+            if (!a.contains("apps") || !a["apps"].is_array()) throw Refused{"That list cannot be read."};
+            json rows = json::array();
+            for (auto &x : everyApp())
+                for (auto &want : a["apps"])
+                    if (want == x.first) { rows.push_back(x.first); break; }
+            s["study"]["apps"] = rows;
+            log("Parent changed the study apps");
+        } else if (op == "file_allow" || op == "file_delete" || op == "file_allow_all") {
+            std::vector<std::string> ids;
+            for (auto &h : s["held"])
+                if (op == "file_allow_all" || h.value("id", "") == str(a, "id")) ids.push_back(h.value("id", ""));
+            if (ids.empty()) throw Refused{"That file is gone."};
+            for (auto &id : ids)
+                for (size_t i = 0; i < s["held"].size(); ++i) {
+                    if (s["held"][i].value("id", "") != id) continue;
+                    json h = s["held"][i];
+                    int fd = openHeld(s["held"][i]);
+                    h = s["held"][i];
+                    if (op == "file_delete") {
+                        if (fd >= 0) unlink(h.value("path", "").c_str());
+                        s["held"].erase(i);
+                        log("Parent deleted the file " + h.value("name", ""));
+                    } else if (fd >= 0)
+                        release(fd, h);
+                    else
+                        s["held"].erase(i);
+                    if (fd >= 0) close(fd);
+                    break;
+                }
+        } else if (op == "file_types") {
+            static const std::set<std::string> OK = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub", ".txt", ".md", ".csv",
+                                                     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp3", ".ogg", ".wav", ".m4a", ".flac", ".mp4", ".mkv", ".webm", ".zip"};
+            json rows = json::array();
+            for (auto &x : a.value("types", json::array())) {
+                std::string e = lower(trim(x.is_string() ? x.get<std::string>() : ""));
+                if (!e.empty() && e[0] != '.') e = "." + e;
+                if (e.empty()) continue;
+                if (!OK.count(e)) throw Refused{"Files ending in " + e + " are always checked one by one."};
+                if (!has(rows, e)) rows.push_back(e);
+            }
+            st["file_types"] = rows;
+            for (auto &h : s["held"]) h["stamp"] = 0;  // look at the waiting ones again
+            log("Parent changed which kinds of file open without asking");
+        } else if (op == "audio_remove") {
+            const std::string path = str(a, "path");
+            json rows = json::array();
+            for (auto &x : s["audio"])
+                if (x != path) rows.push_back(x);
+            s["audio"] = rows;
+            if (path.rfind(MEDIA + "/audio/", 0) == 0 && path.find("/..") == std::string::npos) unlink(path.c_str());
+            log("Parent removed an audio file");
         } else if (op == "password") {
             checkPassword(str(a, "old"), "dashboard");
             std::string fresh = str(a, "new");
@@ -1022,9 +1639,73 @@ struct Feather : Watch {
         return view(true);
     }
 
+    // ---------- sticks: looked at for the child, and copied in to wait like a download ----------
+    // "NAME/folder/file" under a plugged-in drive
+    bool onDrive(const std::string &rel, std::string &top, std::string &rest) {
+        const size_t cut = rel.find('/');
+        const std::string name = rel.substr(0, cut);
+        for (auto &[at, usb] : mon::extraMounts())
+            if (usb && at.substr(at.rfind('/') + 1) == name) {
+                top = at;
+                rest = cut == std::string::npos ? "" : rel.substr(cut + 1);
+                return rest.empty() || (rest[0] != '.' && rest.find("/.") == std::string::npos);
+            }
+        return false;
+    }
+    json usbList(const std::string &rel) {
+        json rows = json::array();
+        std::string top, rest;
+        if (rel.empty()) {
+            for (auto &[at, usb] : mon::extraMounts())
+                if (usb) rows.push_back({{"name", at.substr(at.rfind('/') + 1)}, {"dir", true}, {"size", 0}});
+            return {{"path", ""}, {"rows", rows}};
+        }
+        if (!onDrive(rel, top, rest)) throw Refused{"That drive is not plugged in."};
+        int fd = openUnder(top, rest, O_RDONLY | O_DIRECTORY);
+        DIR *d = fd < 0 ? nullptr : fdopendir(fd);
+        if (!d) throw Refused{"That folder cannot be opened."};
+        while (dirent *e = rows.size() < 500 ? readdir(d) : nullptr) {
+            struct stat st;
+            if (e->d_name[0] == '.' || fstatat(fd, e->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0 || !(S_ISDIR(st.st_mode) || S_ISREG(st.st_mode))) continue;
+            rows.push_back({{"name", e->d_name}, {"dir", S_ISDIR(st.st_mode)}, {"size", (long long)st.st_size}});
+        }
+        closedir(d);
+        return {{"path", rel}, {"rows", rows}};
+    }
+    json usbTake(const std::string &rel) {
+        std::string top, rest;
+        if (!onDrive(rel, top, rest) || rest.empty()) throw Refused{"That drive is not plugged in."};
+        const int from = openUnder(top, rest, O_RDONLY);
+        struct stat st;
+        if (from < 0 || fstat(from, &st) != 0 || !S_ISREG(st.st_mode)) { if (from >= 0) close(from); throw Refused{"That file cannot be read."}; }
+        if (st.st_size > (2LL << 30)) { close(from); throw Refused{"That file is too large to copy in."}; }
+        const int dir = openUnder(kidHome, "Downloads", O_RDONLY | O_DIRECTORY);
+        if (dir < 0) { close(from); throw Refused{"There is no Downloads folder."}; }
+        std::string name = rest.substr(rest.rfind('/') + 1), use = name;
+        int to = -1;
+        for (int i = 2; i < 50 && (to = openat(dir, use.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)) < 0; ++i) {
+            const size_t dot = name.rfind('.');
+            use = dot == std::string::npos || dot == 0 ? name + " " + std::to_string(i) : name.substr(0, dot) + " " + std::to_string(i) + name.substr(dot);
+        }
+        close(dir);
+        if (to < 0) { close(from); throw Refused{"It could not be copied."}; }
+        std::vector<char> buf(1 << 20);
+        bool ok = true;
+        for (ssize_t n; ok && (n = read(from, buf.data(), buf.size())) != 0;) ok = n > 0 && write(to, buf.data(), n) == n;
+        ok = ok && fchown(to, childUid, childGid) == 0 && fchmod(to, 0644) == 0;
+        close(from);
+        close(to);
+        const std::string path = kidHome + "/Downloads/" + use;
+        if (!ok) { unlink(path.c_str()); throw Refused{"It could not be copied. Is there room on the disk?"}; }
+        consider(path, "from a USB drive");
+        save(true);
+        return view();
+    }
+
     // ---------- dispatch ----------
     json handle(uid_t uid, pid_t pid, const json &req) {
         std::string op = str(req, "op");
+        if (req.contains("v") && req["v"].is_number() && req["v"].get<double>() > APP_API) throw Refused{"This app needs a newer Feather."};
         json a = req.contains("args") && req["args"].is_object() ? req["args"] : json::object();
         if (uid == childUid) {
             if (op == "net_list" || op == "net_connect" || op == "bt_list" || op == "bt_power" || op == "bt_toggle" || op == "brightness" || op == "power")
@@ -1036,9 +1717,28 @@ struct Feather : Watch {
         if (uid == webUid || uid == 0) {
             std::lock_guard<std::recursive_mutex> g(lock);
             rollDay();
-            if (uid == 0 && op == "health") return {{"version", currentVersion()}};
+            if (uid == 0 && op == "health") {
+                const bool on = nowSec() - beatAt < 15;   // somebody is at the desktop
+                return {{"version", currentVersion()}, {"busy", on && beatBusy && !beatBreak}, {"idle", !on || !beatOpen}};
+            }
+            // only the dashboard server may say where a request came from
+            const std::string from = uid == webUid ? cut(str(req, "from"), 45) : "";
+            if (op == "web_refused") {
+                if (mono() - refusedAt > 60) {
+                    refusedAt = mono();
+                    audit("this laptop", "Tried to open the parent dashboard on the laptop itself (refused)", true);
+                }
+                return true;
+            }
+            const std::string device = uid == 0 ? "the laptop's administrator account" : deviceName(from);
             if (op == "login") {
-                checkPassword(str(a, "password"), "dashboard");
+                try {
+                    checkPassword(str(a, "password"), "dashboard " + from);
+                } catch (const Refused &e) {
+                    audit(device, "Wrong parent password at the dashboard", uid == 0);
+                    throw;
+                }
+                audit(device, "Signed in to the dashboard", uid == 0);
                 std::string token = randomHex(32);
                 for (auto it = tokens.begin(); it != tokens.end();) it = it->second <= nowSec() ? tokens.erase(it) : std::next(it);
                 tokens[token] = nowSec() + 12 * 3600;
@@ -1055,7 +1755,16 @@ struct Feather : Watch {
                 return true;
             }
             webSeen = nowSec();
-            return parentOp(op, a);
+            static const std::set<std::string> READS = {"overview", "ping", "net", "net_log", "net_seen", "procs", "system", "files_list", "files_get", "files_log",
+                                                        "activity", "file_preview", "parent_log", "update_check", "screen_view", "app_icons"};
+            if (READS.count(op)) return parentOp(op, a);
+            if (op == "audit_ack") {   // the alert can only be put away from here, and putting it away is written down too
+                s["audit_ack"] = nowSec();
+                audit(device, "Acknowledged the alert about the laptop", false);
+                save(true);
+                return view(true);
+            }
+            return audited(device, uid == 0, op, [&] { return parentOp(op, a); });
         }
         throw Refused{"This account may not use Feather."};
     }
@@ -1083,6 +1792,23 @@ struct Feather : Watch {
         return std::max(0.0, s["settings"]["game_minutes"].get<int>() * 60.0 - today().value("free_used", 0.0));
     }
     double gameLeft() { return freeLeft() + std::max(0.0, s["game_left"].get<double>()); }
+    // how long each game has been played, and on how many days; the Games app shows it
+    void played(const std::string &name, double gap) {
+        if (!s["game_stats"].is_object()) s["game_stats"] = json::object();
+        json &g = s["game_stats"][name];
+        if (!g.is_object()) g = {{"seconds", 0.0}, {"days", 0}, {"day", ""}, {"last", 0}};
+        g["seconds"] = g["seconds"].get<double>() + gap;
+        g["last"] = (long)nowSec();
+        if (g["day"] != today()["date"]) {
+            g["day"] = today()["date"];
+            g["days"] = g["days"].get<int>() + 1;
+        }
+    }
+    bool puzzlesAllowed() {
+        for (auto &p : catalog().packages)
+            if (p.type == "game") return appAllowed(p.id);
+        return false;
+    }
     bool puzzleOpen(const std::string &app) const {
         for (auto &p : catalog().packages)
             if (p.type == "game" && p.name == app) return true;
@@ -1096,11 +1822,29 @@ struct Feather : Watch {
         if (!done.is_object()) done = json::object();
         if (done.contains(puzzle)) return {{"gained", 0}};
         if (seconds < 3 || gameLeft() < 1) throw Refused{"That did not count."};
+        s["puzzles_solved"] = s.value("puzzles_solved", 0) + 1;
         done[puzzle] = seconds;
         chest("Puzzle solved", {{"b", 3}});
         award(5, "Puzzle solved");
         save(true);
         return {{"gained", 5}};
+    }
+    // One chest, once: the coins go in the wallet, XP counts like any other, a pass becomes a token.
+    json openChest(const std::string &id) {
+        json &list = s["chests"];
+        for (size_t i = 0; list.is_array() && i < list.size(); ++i) {
+            if (list[i]["id"] != id) continue;
+            const json c = list[i];
+            list.erase(i);
+            pay(c["c"], -1);
+            const std::string what = "Opened a chest: " + c["why"].get<std::string>();
+            ledgerAdd(what, 0, c["c"]);
+            if (c["xp"].get<int>() > 0) award(c["xp"], what);
+            if (c["pass"].get<int>() > 0) Journey::tokens().push_back(newToken("game", c["pass"], true));
+            save(true);
+            return c;
+        }
+        throw Refused{"That chest has already been opened."};
     }
     // screen time from a goal: only when it can be used, so bedtime and a parent's lock stay as they are
     bool screenReward(int minutes) override {
@@ -1123,10 +1867,14 @@ struct Feather : Watch {
         readApps(mono());
         const App *found = findApp(id);
         std::string tag = found && found->game ? tagOf(id) : "";
+        if (!tag.empty() && (!appAllowed("games") || !appAllowed(id))) {
+            stopped(found->name, whyNot(appSwitch("games") ? id : "games"), mono());
+            throw Refused{studyNow() ? "Games wait while study mode is on." : "That game is not allowed."};
+        }
         if (tag.empty()) throw Refused{"That game is not allowed."};
         if (game) throw Refused{game->name + " is already open."};
         if (!lockReason().empty()) throw Refused{"Not now."};
-        if (gameLeft() < 1) throw Refused{"No game time left. Get some in Rewards."};
+        if (gameLeft() < 1) throw Refused{"No game time left. Get a game pass in the Feather app."};
         auto g = std::make_unique<Running>();
         g->id = id;
         g->name = found->name;
@@ -1216,7 +1964,10 @@ struct Feather : Watch {
         installName = name;
         installError = "";
         log("Parent asked to install the game " + name);
-        std::thread([this, name, apt, cache] {
+        readApps(mono());
+        std::set<std::string> had;
+        for (auto &app : apps) had.insert(app.id);
+        std::thread([this, name, apt, cache, had] {
             std::string error;
             Ran shown = runCmd({cache, "show", "--no-all-versions", name}, 60);
             bool isGame = shown.code == 0 && std::regex_search(shown.out, std::regex("\nSection: (\\S+/)?games\n"));
@@ -1229,12 +1980,98 @@ struct Feather : Watch {
             installError = error;
             appsLooked = -100;
             appsAt = 0;
+            readApps(mono());
+            if (error.empty())
+                for (auto &app : apps)
+                    if (app.game && !had.count(app.id)) s["settings"]["apps"][app.id] = true;
             log(error.empty() ? "Installed the game " + name : "Could not install " + name + ": " + error);
             save(true);
         }).detach();
     }
 
     // ---------- enforcement ----------
+    // ---------- screenshots a parent asks for ----------
+    bool secretTyping = false;
+    std::string seenDisplay, seenXauth;   // of the child's desktop, from its own last report
+    void noteDisplay(pid_t pid) {
+        const std::string env = fileText("/proc/" + S(pid) + "/environ");
+        auto value = [&](const std::string &name) {
+            for (size_t at = 0; at < env.size();) {
+                const size_t stop = std::min(env.find('\0', at), env.size());
+                if (env.compare(at, name.size() + 1, name + "=") == 0) return env.substr(at + name.size() + 1, stop - at - name.size() - 1);
+                at = stop + 1;
+            }
+            return std::string();
+        };
+        const std::string display = value("DISPLAY");
+        if (!std::regex_match(display, std::regex(":[0-9]{1,3}(\\.[0-9])?"))) return;
+        struct stat st{};
+        const std::string socket = "/tmp/.X11-unix/X" + display.substr(1, display.find('.') - 1);
+        // only a display the computer itself started, never one the child could run to show a made-up picture
+        if (!testMode() && (stat(socket.c_str(), &st) != 0 || st.st_uid != 0)) return;
+        seenDisplay = display;
+        seenXauth = value("XAUTHORITY");
+        if (seenXauth.empty()) seenXauth = kidHome + "/.Xauthority";
+    }
+    void pruneScreens() {
+        if (!s["screens"].is_array()) s["screens"] = json::array();
+        json &all = s["screens"];
+        const double now = nowSec();
+        double bytes = 0;
+        for (auto &x : all) bytes += x.value("size", 0);
+        for (size_t i = 0; i < all.size();) {   // oldest first
+            const bool keep = all[i].value("keep", false);
+            if (!keep && (now - all[i].value("at", 0.0) > 7 * 86400 || bytes > 120e6 || all.size() > 150)) {
+                bytes -= all[i].value("size", 0);
+                unlink((VAR + "/screens/" + all[i].value("id", "") + ".jpg").c_str());
+                all.erase(i);
+            } else
+                ++i;
+        }
+    }
+    json takeScreen() {
+        const bool online = nowSec() - beatAt < 15 || game != nullptr;
+        if (!online || seenDisplay.empty()) throw Refused{"There is no screen to picture: no one is logged in to Feather."};
+        if (secretTyping) throw Refused{"A password is being typed there right now. Try again in a moment."};
+        pruneScreens();
+        if (s["screens"].size() >= 150) throw Refused{"There are too many kept screenshots. Delete some first."};
+        const std::string jpg = screens::take("/proc/self/exe", SHARE + "/bin/feather-shell", seenDisplay, seenXauth);
+        if (jpg.empty()) throw Refused{"The screen could not be pictured just now."};
+        const std::string id = std::to_string((long)nowSec()) + "-" + randomHex(4);
+        mkdir((VAR + "/screens").c_str(), 0700);
+        {
+            const int fd = open((VAR + "/screens/" + id + ".jpg").c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            const bool saved = fd >= 0 && write(fd, jpg.data(), jpg.size()) == (ssize_t)jpg.size();
+            if (fd >= 0) close(fd);
+            if (!saved) throw Refused{"The picture could not be saved."};
+        }
+        s["screens"].push_back({{"id", id}, {"at", (long)nowSec()}, {"size", jpg.size()}, {"keep", false}});
+        log("Parent took a screenshot");
+        warn("Screenshot taken", "A parent just took a picture of this screen.");
+        save(true);
+        return {{"id", id}};
+    }
+    json screenOp(const std::string &op, const json &a) {
+        json &all = s["screens"];
+        for (size_t i = 0; all.is_array() && i < all.size(); ++i) {
+            if (all[i].value("id", "") != str(a, "id")) continue;
+            const std::string path = VAR + "/screens/" + all[i].value("id", "") + ".jpg";
+            if (op == "screen_view") return {{"data", mon::base64(fileText(path))}};
+            if (op == "screen_keep") {
+                all[i]["keep"] = truth(a, "on");
+                log(truth(a, "on") ? "Parent kept a screenshot" : "Parent stopped keeping a screenshot");
+            }
+            else {
+                unlink(path.c_str());
+                all.erase(i);
+                log("Parent deleted a screenshot");
+            }
+            save(true);
+            return view(true);
+        }
+        throw Refused{"That screenshot is gone."};
+    }
+
     bool isShell(pid_t pid) {
         if (link("/proc/" + S(pid) + "/exe") != SHELL_PATH) return false;
         // a desktop told to load extra code from somewhere else is not believed
@@ -1245,15 +2082,16 @@ struct Feather : Watch {
     }
 
     // Looked at the moment a program starts, and again on every tick. True when it was closed.
-    bool judge(const Proc &p, double m, bool fresh) {
+    bool judge(const Proc &p, double m, bool fresh, const std::vector<Proc> *all = nullptr) {
         if (helpers.count(p.pid)) return false;
         bool mine = ofGame(p);
         std::string what;
         if (fresh) mapsChecked.erase(p.pid);
-        bool sound = !s["settings"]["only_installed"].get<bool>() || installed(p, m, what);
+        bool sound = installed(p, m, what) || !s["settings"]["only_installed"].get<bool>();
         if (fresh) mapsChecked.erase(p.pid);  // a program that has only just started has not loaded everything yet
         if (!sound) {
             kill(p.pid, SIGKILL);
+            stopped(what, "it was not installed on this computer", m);
             say("own:" + what, "Stopped a program that was not installed on this computer: " + what, what + " is not allowed. Only installed programs can run.", m);
             return true;
         }
@@ -1264,6 +2102,7 @@ struct Feather : Watch {
         }
         if (!hit.empty()) {
             kill(p.pid, SIGKILL);
+            stopped(hit, "it is on the blocked list", m);
             say("blocked:" + hit, "Stopped an app that is not allowed: " + hit, hit + " is not allowed.", m);
             return true;
         }
@@ -1277,10 +2116,11 @@ struct Feather : Watch {
         if (isGame) {  // games run only when this service started them, so their time is counted
             kill(p.pid, SIGKILL);
             std::string name = a ? a->name : p.exe;
+            stopped(name, "games open from Games, where their time is counted", m);
             say("game:" + name, "Stopped a game opened outside Games: " + name, "Open games from Games, so your game time is counted.", m);
             return true;
         }
-        return false;
+        return appRule(p, all, m);
     }
     void heardOf(pid_t pid, pid_t parent) {
         std::lock_guard<std::recursive_mutex> g(lock);
@@ -1304,6 +2144,58 @@ struct Feather : Watch {
         else if (p.exe == "xterm" || p.exe == "roxterm" || p.exe == "lxterminal" || p.exe == "urxvt") opened("Terminal", m);
     }
 
+    void forgetEnded(const std::vector<Proc> &procs) {
+        std::set<pid_t> alive, sessions;
+        for (auto &p : procs) alive.insert(p.pid), sessions.insert(p.sid);
+        for (auto it = closing.begin(); it != closing.end();) it = alive.count(it->first) ? std::next(it) : closing.erase(it);
+        for (auto it = gui.begin(); it != gui.end();) it = alive.count(it->first) ? std::next(it) : gui.erase(it);
+        for (auto it = launched.begin(); it != launched.end();) it = sessions.count(it->first) ? std::next(it) : launched.erase(it);
+    }
+    // 5 XP for each thing an app reports, once a day each, and no more than five a day from one app
+    json appDone(const std::string &app, const std::string &item) {
+        const Package *pack = nullptr;
+        for (auto &p : catalog().packages)
+            if (p.id == app) pack = &p;
+        if (!pack || pack->type == "screens") throw Refused{"That app is not installed."};
+        if (!appAllowed(app)) throw Refused{"That app is not open: " + whyNot(app) + "."};
+        static const std::regex plain("[A-Za-z0-9_.-]{1,60}");
+        if (!std::regex_match(item, plain)) throw Refused{"An item is named with letters, numbers, dots and dashes."};
+        json &seen = today()["app_done"][app];
+        if (!seen.is_array()) seen = json::array();
+        if (std::find(seen.begin(), seen.end(), json(item)) != seen.end() || seen.size() >= 5) return {{"gained", 0}};
+        seen.push_back(item);
+        const int xp = studyXp(5);
+        award(xp, "Finished something in " + pack->name, app);
+        tally(app, "lessons", 1, "day");
+        save(true);
+        return {{"gained", xp}};
+    }
+
+    // warns before study mode starts, notes when it begins and ends, and closes a game that is still open
+    void studyTick(const std::vector<Proc> &procs, double m) {
+        const bool on = studyNow();
+        const int soon = studyStarts();
+        if (soon > 0 && soon <= 90 && m - studyWarned > 300) {
+            studyWarned = m;
+            warn("Study mode starts soon", "Save your work. Games and other apps will close.");
+            message("Study mode starts in a minute or two. Save your work.", "info");
+        }
+        if (on && game && (!appAllowed("games") || !appAllowed(game->id))) endGame(procs, "Study mode is on, so the game was closed.", m);
+        if (on != studyWas) {
+            studyWas = on;
+            log(on ? "Study mode started" : "Study mode ended");
+            message(on ? "Study mode is on. Only your study apps open." : "Study mode is over.", "info");
+            dirty = true;
+        }
+        const std::string lock = lockReason();
+        if (lock != lockedFor) {
+            activity("lock", lock.empty() ? "The computer unlocked" : "The computer locked: " + lock);
+            lockedFor = lock;
+        }
+    }
+    double drivesAt = -100, studyWarned = -1000;
+    std::string lockedFor;
+
     void tick() {
         std::lock_guard<std::recursive_mutex> g(lock);
         rollDay();
@@ -1323,7 +2215,14 @@ struct Feather : Watch {
         double m = mono(), gap = std::max(0.0, std::min(60.0, m - lastTick));
         lastTick = m;
         readApps(m);
+        if (!s["system_apps"].is_array() && !apps.empty()) {  // what was on the computer when this started
+            s["system_apps"] = json::array();
+            for (auto &app : apps) s["system_apps"].push_back(app.id);
+            dirty = true;
+        }
         auto procs = processes();
+        keepNow = essentials(procs);
+        studyTick(procs, m);
         bool beating = nowSec() - beatAt < 15, loggedIn = beating || (game && !game->ending);
         for (auto &p : procs)
             if (!helpers.count(p.pid) && (p.tty || !(BACKGROUND.count(p.path) || p.path.rfind("/usr/libexec/", 0) == 0))) loggedIn = true;
@@ -1338,6 +2237,7 @@ struct Feather : Watch {
         if (loggedIn && reason.empty() && !paused) {
             json &t = today();
             t["used"] = t["used"].get<double>() + gap;
+            boostTick(gap);
             time_t at = (time_t)nowSec();
             std::tm local{};
             localtime_r(&at, &local);
@@ -1346,6 +2246,7 @@ struct Feather : Watch {
             std::string app = game ? game->name : beating ? beatApp : "";
             if (!game && puzzleOpen(app)) spendGame(gap);
             if (!app.empty()) t["apps"][app] = (t["apps"].contains(app) ? t["apps"][app].get<double>() : 0.0) + gap;
+            if (!app.empty() && (game || puzzleOpen(app))) played(app, gap);
             dirty = true;
             double left = secondsToStop();  // screen time or bedtime, whichever comes first
             for (int mark : {300, 60})
@@ -1356,7 +2257,13 @@ struct Feather : Watch {
         else thaw(procs);
         for (auto it = mapsChecked.begin(); it != mapsChecked.end();)
             it = it->first && kill(it->first, 0) != 0 ? mapsChecked.erase(it) : std::next(it);
-        for (auto &p : procs) judge(p, m, false);
+        for (auto &p : procs) judge(p, m, false, &procs);
+        forgetEnded(procs);
+        reviewTick(RUN + "/incoming", m);
+        if (m - drivesAt > 10) {
+            drivesAt = m;
+            closeDrives();
+        }
         gameTick(procs, reason, paused, loggedIn && reason.empty() && !paused ? gap : 0, m);
         // Game mode: the bars, the effects and every other program close; only the desktop's bones and the game stay.
         if (game && game->action) {
@@ -1386,6 +2293,7 @@ struct Feather : Watch {
             noDeskSince = 0;
         updateTick(loggedIn, m);
         keepMonitor(m);
+        keepLogin(m);
         save();
     }
 };
@@ -1451,6 +2359,7 @@ int main(int argc, char **argv) {
     SHARE = envOr("FEATHER_SHARE", "/usr/share/feather");
     UPDATER = envOr("FEATHER_UPDATER", "/usr/local/sbin/feather-update");
     mkdir(ETC.c_str(), 0755);
+    if (argc == 4 && std::string(argv[1]) == "--grab") return screens::grab(argv[2], argv[3]);
     if (argc > 1 && std::string(argv[1]) == "--monitor") {
         json config = json::parse(fileText(ETC + "/config.json"), nullptr, false);
         passwd *kid = config.is_object() ? getpwnam(config.value("child", "").c_str()) : nullptr;
@@ -1469,6 +2378,10 @@ int main(int argc, char **argv) {
             else if (a != getpass("Type it again: ")) std::puts("They did not match.");
             else {
                 writePrivate(ETC + "/parent.json", hashPassword(a));
+                VAR = envOr("FEATHER_VAR", "/var/lib/featherOS");
+                const std::string line = json{{"at", (long)nowSec()}, {"device", "this laptop"}, {"text", "The parent password was set from the laptop's administrator account"}, {"local", true}}.dump() + "\n";
+                int log = ::open((VAR + "/parent-log.jsonl").c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
+                if (log >= 0) { if (::write(log, line.data(), line.size()) < 0) {} ::close(log); }
                 std::puts("Parent password saved.");
                 return 0;
             }
