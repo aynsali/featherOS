@@ -264,7 +264,7 @@ Item {
                         [app.info.count + "", "things finished", (function () { var d = 0, t = 0; app.courses.forEach(function (c) { d += c.done; t += c.total }); return t ? d / t : 0 })(), "check"]]
                     Rectangle {
                         width: (progress.width - 42) / 3; height: 108; radius: 20; color: Theme.s3
-                        Ring { x: 16; anchors.verticalCenter: parent.verticalCenter; width: 62; height: 62; tint: index === 1 ? Theme.streak : app.tint; value: modelData[2] }
+                        StepRing { x: 16; anchors.verticalCenter: parent.verticalCenter; width: 62; height: 62; tint: index === 1 ? Theme.streak : app.tint; value: modelData[2] }
                         Gl { x: 36; anchors.verticalCenter: parent.verticalCenter; size: 22; name: modelData[3]; color: Theme.text }
                         Column { x: 92; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 100; spacing: 3
                             Label { text: modelData[0]; size: 18; font.weight: Font.Medium }
@@ -295,7 +295,7 @@ Item {
                     model: app.courses
                     SettingRow {
                         title: modelData.title; sub: modelData.done + " of " + modelData.total + " done"; last: index === app.courses.length - 1
-                        Ring { width: 40; height: 40; line: 5; tint: app.tint; value: modelData.total ? modelData.done / modelData.total : 0 }
+                        StepRing { width: 40; height: 40; line: 5; tint: app.tint; value: modelData.total ? modelData.done / modelData.total : 0 }
                     }
                 }
             }
@@ -348,7 +348,7 @@ Item {
                             enabled: !goal
                             onClicked: app.course = modelData.course
                             Rectangle { anchors.fill: parent; radius: 14; color: parent.hovered && parent.enabled ? Theme.sel : "transparent" }
-                            Ring { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 32; height: 32; line: 4; tint: app.tint; value: parent.part }
+                            StepRing { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 32; height: 32; line: 4; tint: app.tint; value: parent.part }
                             Column { x: 56; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 66; spacing: 3
                                 Label { width: parent.width; text: modelData.title; size: 13; elide: Text.ElideRight }
                                 Muted { width: parent.width; size: 11; elide: Text.ElideRight; maximumLineCount: 1
@@ -396,11 +396,12 @@ Item {
             readonly property var thing: app.next
             readonly property var c: app.courseOf(thing)
             readonly property int shade: c ? app.hueOf(app.courses.indexOf(c)) : app.hue
-            height: 146; radius: 24
+            height: Math.max(146, words.height + (thing ? 82 : 28)); radius: 24
             color: Qt.hsla(shade / 360, 0.59, 0.36, 1)
             Cover { anchors.right: parent.right; width: Math.round(parent.width * 0.56); height: parent.height; corner: 24; fade: true; group: app.kind
                 hue: parent.shade; topic: parent.thing ? parent.thing.subject : app.kind }
             Column {
+                id: words
                 x: 22; y: 14; width: parent.width * 0.55 - 30; spacing: 4
                 Label { text: thing ? "Up next" : app.greeting(); size: 12; font.weight: Font.DemiBold; color: "#ffffff"; opacity: 0.8 }
                 Label { width: parent.width; text: thing ? thing.title : app.courses.length ? "Everything is done for now" : "Waiting for your first lesson"; size: 22; elide: Text.ElideRight; color: "#ffffff" }

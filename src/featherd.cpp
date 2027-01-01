@@ -139,6 +139,7 @@ struct Feather : Review {
     bool netServiceUp = true;  // looked at every 20 seconds, for the dashboard
     int netRetries = 0;
     std::recursive_mutex lock;
+    std::atomic<bool> copying{false};
     std::map<std::string, double> tokens, blockedUntil, blockedSeen;
     std::map<std::string, int> fails;
     double beatAt = 0, webSeen = 0, lastTick = mono(), savedAt = 0, readingAt = 0, lastBeatOk = -100;
@@ -672,6 +673,11 @@ struct Feather : Review {
 
     // ---------- child operations ----------
     json childOp(const std::string &op, const json &a, pid_t pid) {
+        // Any program running as the child may ask these few. Everything else counts only from the desktop
+        // itself, so that a script cannot earn XP and coins, answer a test or collect a reward.
+        static const std::set<std::string> anyone = {"state", "api", "site_blocked", "game_on", "game_end", "brightness_key"};
+        if (!anyone.count(op) && !isShell(pid) && !(testMode() && !std::getenv("FEATHER_SHELL")))
+            throw Refused{"Only the Feather desktop may do this."};
         if (op == "state") return view();
         if (op == "heartbeat") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
@@ -733,7 +739,7 @@ struct Feather : Review {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             return appDone(str(a, "app"), str(a, "item"));
         }
-        if (op == "launched" || op == "tried" || op == "usb_list" || op == "usb_take") {
+        if (op == "launched" || op == "tried" || op == "usb_list") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
             if (op == "launched") {   // the desktop says which app it just started, so its helpers count as it
                 const pid_t started = (pid_t)integer(a, "pid", 0);
@@ -746,8 +752,17 @@ struct Feather : Review {
                 if (!name.empty()) stopped(name, why.empty() ? "it is not allowed" : why, mono());
                 return true;
             }
-            if (op == "usb_list") return usbList(cut(str(a, "path"), 600));
-            return usbTake(cut(str(a, "path"), 600));
+            return usbList(cut(str(a, "path"), 600));
+        }
+        if (op == "screen_failed") {   // an app's window could not be drawn: told to the parent once an hour
+            if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+            const std::string name = cut(str(a, "name"), 40);
+            if (!name.empty() && nowSec() - blockedSeen["screen:" + name] > 3600) {
+                blockedSeen["screen:" + name] = nowSec();
+                log("The " + name + " app could not open its screen. Please pass this on to whoever looks after Feather (version " + currentVersion() + ").");
+                dirty = true;
+            }
+            return true;
         }
         if (op == "game_start" || op == "opened") {
             if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
@@ -1641,10 +1656,17 @@ struct Feather : Review {
 
     // ---------- sticks: looked at for the child, and copied in to wait like a download ----------
     // "NAME/folder/file" under a plugged-in drive
+    // the plugged-in drives; the tests stand a folder in for a stick
+    static std::vector<std::pair<std::string, bool>> drives() {
+        auto out = mon::extraMounts();
+        const std::string stick = envOr("FEATHER_USB", "");
+        if (!stick.empty()) out.push_back({stick, true});
+        return out;
+    }
     bool onDrive(const std::string &rel, std::string &top, std::string &rest) {
         const size_t cut = rel.find('/');
         const std::string name = rel.substr(0, cut);
-        for (auto &[at, usb] : mon::extraMounts())
+        for (auto &[at, usb] : drives())
             if (usb && at.substr(at.rfind('/') + 1) == name) {
                 top = at;
                 rest = cut == std::string::npos ? "" : rel.substr(cut + 1);
@@ -1656,7 +1678,7 @@ struct Feather : Review {
         json rows = json::array();
         std::string top, rest;
         if (rel.empty()) {
-            for (auto &[at, usb] : mon::extraMounts())
+            for (auto &[at, usb] : drives())
                 if (usb) rows.push_back({{"name", at.substr(at.rfind('/') + 1)}, {"dir", true}, {"size", 0}});
             return {{"path", ""}, {"rows", rows}};
         }
@@ -1672,6 +1694,8 @@ struct Feather : Review {
         closedir(d);
         return {{"path", rel}, {"rows", rows}};
     }
+    // Copying can take minutes from a slow stick to a hard disk. It runs outside the lock, so that time limits,
+    // the dashboard and the desktop carry on; only the review of the finished file is done under it.
     json usbTake(const std::string &rel) {
         std::string top, rest;
         if (!onDrive(rel, top, rest) || rest.empty()) throw Refused{"That drive is not plugged in."};
@@ -1689,6 +1713,14 @@ struct Feather : Review {
         }
         close(dir);
         if (to < 0) { close(from); throw Refused{"It could not be copied."}; }
+        struct One {  // one copy at a time
+            std::atomic<bool> &flag; bool mine;
+            ~One() { if (mine) flag = false; }
+        } one{copying, !copying.exchange(true)};
+        if (!one.mine) {
+            close(from); close(to); unlink((kidHome + "/Downloads/" + use).c_str());
+            throw Refused{"Another file is still being copied. Wait for it to finish."};
+        }
         std::vector<char> buf(1 << 20);
         bool ok = true;
         for (ssize_t n; ok && (n = read(from, buf.data(), buf.size())) != 0;) ok = n > 0 && write(to, buf.data(), n) == n;
@@ -1697,6 +1729,8 @@ struct Feather : Review {
         close(to);
         const std::string path = kidHome + "/Downloads/" + use;
         if (!ok) { unlink(path.c_str()); throw Refused{"It could not be copied. Is there room on the disk?"}; }
+        std::lock_guard<std::recursive_mutex> g(lock);
+        rollDay();
         consider(path, "from a USB drive");
         save(true);
         return view();
@@ -1710,6 +1744,10 @@ struct Feather : Review {
         if (uid == childUid) {
             if (op == "net_list" || op == "net_connect" || op == "bt_list" || op == "bt_power" || op == "bt_toggle" || op == "brightness" || op == "power")
                 return hardware(op, a);  // slow calls stay outside the lock
+            if (op == "usb_take") {
+                if (!isShell(pid)) throw Refused{"Only the Feather desktop may do this."};
+                return usbTake(cut(str(a, "path"), 600));
+            }
             std::lock_guard<std::recursive_mutex> g(lock);
             rollDay();
             return childOp(op, a, pid);
@@ -2074,10 +2112,13 @@ struct Feather : Review {
 
     bool isShell(pid_t pid) {
         if (link("/proc/" + S(pid) + "/exe") != SHELL_PATH) return false;
+        // nor is one with a debugger attached, which could make it say anything
+        if (("\n" + fileText("/proc/" + S(pid) + "/status")).find("\nTracerPid:\t0\n") == std::string::npos) return false;
         // a desktop told to load extra code from somewhere else is not believed
         std::string env = "\n" + fileText("/proc/" + S(pid) + "/environ");
-        for (const char *bad : {"QML_IMPORT_PATH=", "QML2_IMPORT_PATH=", "QT_PLUGIN_PATH=", "QT_QPA_PLATFORM_PLUGIN_PATH=", "LD_PRELOAD="})
-            if (env.find(std::string("\n") + bad) != std::string::npos || env.find(std::string(1, '\0') + bad) != std::string::npos) return false;
+        for (const char *bad : {"QML_IMPORT_PATH=", "QML2_IMPORT_PATH=", "QT_PLUGIN_PATH=", "QT_QPA_PLATFORM_PLUGIN_PATH=", "LD_PRELOAD=", "LD_LIBRARY_PATH=", "LD_AUDIT="})
+            if (!(testMode() && bad == std::string("LD_LIBRARY_PATH=")) &&   // the tests run the desktop on another Qt
+                (env.find(std::string("\n") + bad) != std::string::npos || env.find(std::string(1, '\0') + bad) != std::string::npos)) return false;
         return true;
     }
 

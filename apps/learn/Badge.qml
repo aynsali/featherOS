@@ -15,7 +15,7 @@ Item {
     property int number: 0          // a unit shows its number on a medal of its own instead of the subject's picture
     width: size; height: size
     function plain(s) { return (s || "").replace(/[\/|]/g, " ") || "x" }
-    Ring { anchors.fill: parent; line: 5; tint: badge.tint; value: badge.value }
+    StepRing { anchors.fill: parent; line: 5; tint: badge.tint; value: badge.value }
     Image {
         anchors.centerIn: parent; width: badge.size - 16; height: width
         sourceSize: Qt.size(width, height)

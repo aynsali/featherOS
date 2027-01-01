@@ -3,8 +3,8 @@
  "name": "Puzzles",
  "note": "Three logic puzzles a day",
  "type": "game",
- "qml": "Main.qml",
- "version": "1.0.0",
+ "qml": "PuzzlesMain.qml",
+ "version": "1.0.1",
  "api": 1,
  "group": "play"
 }

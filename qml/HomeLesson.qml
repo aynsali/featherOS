@@ -13,12 +13,16 @@ HomePiece {
     says: next ? "Start " + next.title : "Lessons"
     onClicked: next ? sh.open("learn", next.id) : sh.open("learn")
     Image {
-        x: 14; y: 14; width: parent.width - 28; height: parent.height - 150
+        x: 14; y: 14; width: parent.width - 28; height: words.y - 24
         sourceSize: Qt.size(width, height)
         source: width > 0 && height > 0 ? Theme.img("cover", "" + hl.hue, hl.plain(hl.subject) + "|" + hl.group + "|" + hl.plain(hl.subject)) + "/22" : ""
     }
-    Label { x: 22; y: parent.height - 122; width: parent.width - 44; text: hl.next ? hl.next.title : "All finished"; size: 22; font.weight: Font.Bold; color: Reward.surface.text; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-    Label { x: 22; y: parent.height - 92; width: parent.width - 44; text: hl.subject || "Well done"; size: 13; color: Reward.surface.text2; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+    Column {   // sits on the button, however tall the two names are
+        id: words
+        x: 22; y: parent.height - 72 - height; width: parent.width - 44; spacing: 2
+        Label { width: parent.width; text: hl.next ? hl.next.title : "All finished"; size: 22; font.weight: Font.Bold; color: Reward.surface.text; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+        Label { width: parent.width; text: hl.subject || "Well done"; size: 13; color: Reward.surface.text2; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+    }
     GameButton {
         x: 18; y: parent.height - 64; width: parent.width - 36; implicitHeight: 52; meaning: "xp"; icon: "play"
         label: !hl.next ? "Lessons" : hl.next.link ? "Get the class" : hl.next.video && !hl.next.class_done ? "Watch" : "Start"

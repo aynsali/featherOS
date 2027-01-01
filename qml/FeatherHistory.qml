@@ -14,21 +14,21 @@ Column {
             radius: 6
             color: Theme.s1
             Column {
-                x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - right.width - 30
+                x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - gains.width - 30
                 Label { width: parent.width; text: modelData.what; size: 13; font.weight: Font.Medium; elide: Text.ElideRight }
                 Muted { size: 11; text: Qt.formatDateTime(new Date(modelData.at * 1000), "d MMM, h:mm ap") }
             }
             Row {
-                id: right
+                id: gains
                 anchors.right: parent.right; anchors.rightMargin: 16; anchors.verticalCenter: parent.verticalCenter; spacing: 10
                 readonly property var coins: modelData.coins || ({})
                 Label { visible: !!modelData.xp; anchors.verticalCenter: parent.verticalCenter; text: "+" + modelData.xp + " XP"; size: 13; font.weight: Font.DemiBold; color: Theme.accent }
                 Repeater {
                     model: ["g", "s", "b"]
                     Row {
-                        visible: !!right.coins[modelData]
+                        visible: !!gains.coins[modelData]
                         spacing: 4
-                        Label { anchors.verticalCenter: parent.verticalCenter; size: 13; text: (right.coins[modelData] > 0 ? "+" : "") + (right.coins[modelData] || 0) }
+                        Label { anchors.verticalCenter: parent.verticalCenter; size: 13; text: (gains.coins[modelData] > 0 ? "+" : "") + (gains.coins[modelData] || 0) }
                         Coin { kind: modelData; size: 18 }
                     }
                 }

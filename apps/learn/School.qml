@@ -84,7 +84,8 @@ Item {
         visible: school.depth === 0
         spacing: 14
         Item {
-            width: shelf.width - 14; height: 156
+            // as tall as the card on the right needs: Bangla titles are taller than English ones
+            width: shelf.width - 14; height: Math.max(156, carry.height + 28)
             Rectangle {   // the whole year at a glance
                 width: parent.width * 0.38 - 7; height: parent.height; radius: 24; color: Theme.s3
                 Label { x: 22; y: 18; text: "Class 9-10 Science"; size: 20; font.weight: Font.DemiBold }
@@ -103,18 +104,20 @@ Item {
                 Rectangle { anchors.fill: parent; radius: 24; color: cont.hovered ? Theme.sel : Theme.s3 }
                 Cover { x: parent.width - width - 8; y: 8; width: Math.round(parent.width * 0.36); height: parent.height - 16; corner: 18; group: "academic"
                     hue: school.hue(school.resume ? school.resume.subject : null); topic: school.resume ? school.resume.subject.title : "" }
-                Column {
-                    x: 22; y: 18; width: parent.width * 0.64 - 40; spacing: 4
+                Column {   // the words, then the button under them, so that neither can cover the other
+                    id: carry
+                    x: 22; y: 16; width: parent.width * 0.64 - 40; spacing: 4
                     Label { text: school.resume && school.resume.started ? "Carry on" : "Start here"; size: 12; font.weight: Font.DemiBold; color: school.resume ? school.tintOf(school.resume.subject) : Theme.accent }
                     Label { width: parent.width; text: school.resume ? school.resume.chapter.title : ""; size: 19; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Label { width: parent.width; text: school.resume ? school.resume.chapter.title_bn : ""; size: 14; color: Theme.text2; elide: Text.ElideRight }
                     Muted { width: parent.width; size: 12; elide: Text.ElideRight; maximumLineCount: 1
                         text: school.resume ? school.shortName(school.resume.subject) + " · " + school.number(school.resume.chapter) + " · " + school.state(school.resume.chapter) : "" }
-                }
-                GameButton {
-                    x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 10; meaning: "xp"; icon: "play"; implicitHeight: 46
-                    label: school.resume && school.resume.started ? "Continue" : "Start"
-                    onClicked: cont.clicked()
+                    Item { width: 1; height: 4 }
+                    GameButton {
+                        meaning: "xp"; icon: "play"; implicitHeight: 46
+                        label: school.resume && school.resume.started ? "Continue" : "Start"
+                        onClicked: cont.clicked()
+                    }
                 }
             }
         }

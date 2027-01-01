@@ -1,3 +1,15 @@
+## 3.1.1
+
+- The Feather app no longer stays black after a learning app has been opened.
+- Every mouse pointer shape is now Feather's own, not only the arrow.
+- The notification panel shrinks when notifications are cleared.
+- The Continue button on the "Carry on" card no longer covers the words.
+- History shows the coins again.
+- Files can open a USB stick and copy from it. Large copies no longer stop the clock and the dashboard.
+- The dashboard's "New goal" opens the goal sheet again.
+- A script the child runs can no longer earn XP or coins.
+- If a screen ever fails to load, it says so and offers to try again, and the parent is told.
+
 ## 3.1.0
 
 - Updates now come from the code in your repository and are compiled on the laptop. Apps update on their own.

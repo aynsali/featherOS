@@ -3,8 +3,8 @@
  "name": "Learning screens",
  "note": "Lessons, paths, exams and progress",
  "type": "screens",
- "qml": "Main.qml",
- "version": "1.0.0",
+ "qml": "LearnMain.qml",
+ "version": "1.0.1",
  "needs": "3.1.0",
  "api": 1,
  "group": "tool"

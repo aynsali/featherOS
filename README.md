@@ -1,8 +1,10 @@
-# Feather OS 3.1.0, for antiX 26
+# Feather OS 3.1.1, for antiX 26
 
 A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures. How it all works is in [docs/](docs/README.md).
 
-To move from 3.0.x to 3.1.0, run `install.sh` as below once. It also installs ffmpeg for screen recording and puts the compiler on the laptop, so later updates need no `sudo` (see [docs/updates.md](docs/updates.md)). It was built and checked on a test computer, not on antiX.
+To move from 3.1.0 or 3.0.x to 3.1.1, run `install.sh` as below once. Progress and settings stay. Log the child out first, and after it finishes log in again, so that the new pointer is used. What changed is in [CHANGES.md](CHANGES.md).
+
+From 3.0.x it also installs ffmpeg for screen recording and puts the compiler on the laptop, so later updates need no `sudo` (see [docs/updates.md](docs/updates.md)). It was built and checked on a test computer, not on antiX.
 
 ## New in 3.1.0
 
@@ -35,9 +37,9 @@ Log in with **your own** account, not the child's. Copy `feather-os-cpp.tar.gz` 
 
 ```
 cd ~/Downloads
-mkdir -p ~/feather-3.1.0
-tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.1.0
-cd ~/feather-3.1.0/feather-os-cpp
+mkdir -p ~/feather-3.1.1
+tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.1.1
+cd ~/feather-3.1.1/feather-os-cpp
 sudo bash install.sh --check
 sudo bash install.sh
 sudo reboot
@@ -46,7 +48,7 @@ sudo reboot
 - `cd ~/Downloads` moves into your Downloads folder. `~` means your home folder.
 - `mkdir` makes a new folder, and `-p` means no complaint if it is already there. A fresh folder keeps files of older versions out.
 - `tar` unpacks archives. `-x` extracts, `-z` says it is gzip-compressed, `-f` names the file that follows, and `-C` names the folder to unpack into.
-- `cd ~/feather-3.1.0/feather-os-cpp` moves into the Feather folder.
+- `cd ~/feather-3.1.1/feather-os-cpp` moves into the Feather folder.
 - `sudo` runs a command as administrator. `bash` runs the script that follows.
 - `--check` only looks: it refreshes apt's package list, then says whether this computer can take Feather. It installs nothing.
 - Without `--check` it installs, including the four app packages.
@@ -54,7 +56,7 @@ sudo reboot
 
 If the check prints **Error** or **WARNING**, stop there and keep the text.
 
-If you already have an earlier version, use the same child name. The installer puts this version in its place. **Use the installer for 3.1.0, not Settings > Update:** the updater in older versions does not set up the new updater or the screen recorder.
+If you already have an earlier version, use the same child name. The installer puts this version in its place. **Use the installer, not Settings > Update, when coming from 3.0.x:** the updater in older versions does not set up the new updater or the screen recorder.
 
 The installer may ask:
 

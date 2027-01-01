@@ -10,10 +10,10 @@ done, and Feather decides what that is worth. That way a new app cannot mint coi
 apps/<id>/            a learning app, a game or a set of screens
   app.json            what it is
   lessons.json        for a learning app
-  Main.qml            for a game with its own screen
+  <Name>.qml          for a game or a set of screens
 ```
 
-`apps/build.sh` makes each folder a Debian package that installs to `/usr/share/feather-apps/<id>`, owned by
+**Every `.qml` file needs a name of its own**, different from all of Feather's screens and all other packages'.\nTwo files called the same can be mixed up by Qt, and one of the two screens then stays black. `apps/build.sh`\nand the installer's self-test refuse such a package.\n\n`apps/build.sh` makes each folder a Debian package that installs to `/usr/share/feather-apps/<id>`, owned by
 root. The child cannot change it.
 
 ### app.json

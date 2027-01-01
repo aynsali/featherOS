@@ -19,42 +19,78 @@ Rectangle {
         }
         return out
     }
-    Component.onCompleted: { sh.panelSize("calendar", 560); sh.call("read_messages", {}, function () {}) }
+    // The panel is as tall as what is in it: it shrinks when notifications are cleared and grows when one arrives
+    // or a month needs six rows. Past this height the notifications scroll.
+    readonly property int most: 560
+    readonly property int listHeight: cal.list.length === 0 ? 24 : Math.ceil(rows.height)
+    readonly property int want: Math.min(cal.most, 12 + 40 + cal.listHeight + 10 + month_.height + 12)
+    readonly property int quick: S.calm ? 0 : 140
+    property var leaving: ({})      // ids fading out; "all" for every one
+    onWantChanged: sh.panelSize("calendar", cal.want)
+    Component.onCompleted: { sh.panelSize("calendar", cal.want); sh.call("read_messages", {}, function () {}) }
+
+    // the rows fade and close up first, then the messages are removed
+    function clear(id) {
+        var gone = {}
+        gone[id || "all"] = true
+        cal.leaving = gone
+        after.what = id ? {id: id} : {}
+        after.restart()
+    }
+    Timer { id: after; property var what; interval: cal.quick + 20; onTriggered: Theme.act("clear_messages", what, function () { cal.leaving = {} }, function () { cal.leaving = {} }) }
 
     Item {
         x: 12; y: 12
         width: parent.width - 24
         height: month_.y - 22
         Label { x: 8; y: 4; text: "Notifications"; size: 16; font.weight: Font.Medium }
-        Cta { visible: cal.list.length > 0; small: true; ghost: true; label: "Clear all"; anchors.right: parent.right; onClicked: Theme.act("clear_messages", {}) }
-        ListView {
-            y: 40; width: parent.width; height: parent.height - y
+        Cta { visible: cal.list.length > 0; small: true; ghost: true; label: "Clear all"; anchors.right: parent.right; onClicked: cal.clear("") }
+        Flickable {
+            id: scroll
+            y: 40; width: parent.width; height: Math.max(0, parent.height - y)
+            contentHeight: rows.height
             clip: true
-            spacing: 4
-            model: cal.list
             boundsBehavior: Flickable.StopAtBounds
-            delegate: Rectangle {
-                width: ListView.view.width
-                height: words.height + 20
-                radius: 16
-                color: Theme.s2
-                Column {
-                    id: words
-                    x: 14; y: 10; width: parent.width - 58
-                    spacing: 2
-                    Label { width: parent.width; text: modelData.text; size: 13; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight }
-                    Muted { text: (modelData.kind === "parent" ? "From your parent · " : "") + Theme.ago(modelData.at); size: 11 }
-                }
-                Tap {
-                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    width: 30; height: 30
-                    onClicked: Theme.act("clear_messages", {id: modelData.id})
-                    Rectangle { anchors.fill: parent; radius: 15; color: parent.hovered ? Theme.s3 : "transparent" }
-                    Gl { anchors.centerIn: parent; size: 14; name: "close"; color: Theme.text2 }
+            Column {
+                id: rows
+                width: scroll.width
+                Repeater {
+                    model: cal.list
+                    delegate: Item {
+                        id: row
+                        readonly property bool going: !!(cal.leaving.all || cal.leaving[modelData.id])
+                        width: rows.width
+                        height: going ? 0 : card.height + (index === cal.list.length - 1 ? 0 : 4)
+                        opacity: going ? 0 : 1
+                        clip: true
+                        Behavior on height { NumberAnimation { duration: cal.quick; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: cal.quick } }
+                        Rectangle {
+                            id: card
+                            width: parent.width
+                            height: words.height + 20
+                            radius: 16
+                            color: Theme.s2
+                            Column {
+                                id: words
+                                x: 14; y: 10; width: parent.width - 58
+                                spacing: 2
+                                Label { width: parent.width; text: modelData.text; size: 13; wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight }
+                                Muted { text: (modelData.kind === "parent" ? "From your parent · " : "") + Theme.ago(modelData.at); size: 11 }
+                            }
+                            Tap {
+                                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30
+                                onClicked: cal.clear(modelData.id)
+                                Rectangle { anchors.fill: parent; radius: 15; color: parent.hovered ? Theme.s3 : "transparent" }
+                                Gl { anchors.centerIn: parent; size: 14; name: "close"; color: Theme.text2 }
+                            }
+                        }
+                    }
                 }
             }
         }
-        Muted { visible: cal.list.length === 0; anchors.centerIn: parent; text: "No notifications" }
+        Muted { visible: cal.list.length === 0; x: 8; y: 40; text: "No notifications" }
     }
 
     Rectangle {

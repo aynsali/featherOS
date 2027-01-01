@@ -3,7 +3,7 @@ const J = () => S.journey || {season:{}, rules:{}, market:[], tokens:[], gifts:[
 const tokenTitle = t => t.kind === "game" ? t.minutes + " minute game pass" : t.minutes + " minutes of screen time";
 const coinText = c => [["g","gold"],["s","silver"],["b","bronze"]].filter(k => c[k[0]]).map(k => c[k[0]] + " " + k[1]).join(" and ");
 
-function goalSheet() {
+function seasonSheet() {
   const goal = J().season.goal || {}, kind = goal.kind === "percent" ? "percent" : "steps";
   formSheet("This season's goal", "Save",
     label("Finish") + seg("gk", [["steps","A number of steps"],["percent","Part of a curriculum"]], kind) +
@@ -93,7 +93,7 @@ function featherBlock() {
     head("Rules") + group(RULES.map((r, i) => cell({icon:["spark","history","chart","gift"][i], colour:"#4a6078", title:r[0], sub:ruleLine(i), attr:'data-rules="' + i + '"', chev:true})).join(""));
 }
 function wireFeather(el) {
-  on(el, "[data-goal]", goalSheet);
+  on(el, "[data-goal]", seasonSheet);
   on(el, "[data-gift]", giftSheet);
   on(el, "[data-price]", b => priceSheet(b.dataset.price));
   on(el, "[data-chest]", b => chestSheet(b.dataset.chest));

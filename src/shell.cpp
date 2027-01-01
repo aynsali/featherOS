@@ -1,5 +1,6 @@
 // The Feather desktop: Qt Quick windows run as the child inside an X11 session. No browser engine.
 // It can do nothing the child account could not do. Rules, XP and coins live in featherd.
+#include <sys/prctl.h>
 #include "files.hpp"
 #include "hwkeys.hpp"
 #include "art.h"
@@ -584,13 +585,14 @@ public:
         Done reply = [callback](bool ok, const QJsonValue &v) { answerTo(callback, ok, v); };
         static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "chest_open", "exchange", "buy", "quest_done",
                                               "wall", "mode", "play_theme", "puzzle_solved", "note_open", "chapter_studied", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
-                                              "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power"};
+                                              "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power",
+                                              "usb_list", "usb_take", "app_done"};
         if (daemonOps.contains(op)) {
-            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock"};
+            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock", "usb_list"};
             daemonAsk(this, op, a, [this, reply, op](bool ok, const QJsonValue &v) {
                 if (!quiet.contains(op)) refresh();
                 reply(ok, v);
-            });
+            }, op == "usb_take" ? 30 * 60 * 1000 : 45000);  // a large file from a slow stick takes minutes
             return;
         }
         if (op == "sys.class") {
@@ -894,6 +896,15 @@ public:
     }
 
     // a short notice above the shelf, for six seconds
+    // a screen would not load: the reason is in the log already (Qt prints it), and the parent should know
+    Q_INVOKABLE void screenFailed(const QString &app) {
+        fprintf(stderr, "the screen of %s did not load\n", qPrintable(app));
+        daemonAsk(this, "screen_failed", {{"name", appName(app)}}, [](bool, const QJsonValue &) {});
+    }
+    Q_INVOKABLE void forgetScreens() {
+        engine.trimComponentCache();
+        if (playEngine) playEngine->trimComponentCache();
+    }
     Q_INVOKABLE void note(const QString &text) {
         emit noted(text.left(160));
         if (locked || M.value("quiet").toBool()) return;
@@ -1700,6 +1711,45 @@ public:
         if (name == "FeatherBrowser") name = "Browser";
         active = name.left(40);
     }
+    // For the tests: every place, in the windows that are open, where words lie under or over a button.
+    static QRectF shownRect(QQuickItem *item) {   // what of it can be seen, after everything that clips it
+        QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        for (QQuickItem *p = item->parentItem(); p; p = p->parentItem())
+            if (p->clip()) r &= p->mapRectToScene(QRectF(0, 0, p->width(), p->height()));
+        return r;
+    }
+    static void gather(QQuickItem *item, QList<QQuickItem *> &words, QList<QQuickItem *> &buttons) {
+        if (!item->isVisible() || item->opacity() < 0.05) return;
+        if (item->inherits("QQuickText") && !item->property("text").toString().trimmed().isEmpty()) words << item;
+        if (item->property("ringRadius").isValid()) buttons << item;   // Tap, and all that is built on it
+        for (QQuickItem *child : item->childItems()) gather(child, words, buttons);
+    }
+    void overlaps() {
+        int found = 0;
+        for (auto it = apps.begin(); it != apps.end(); ++it) {
+            if (!it.value()->rootObject()) continue;
+            QList<QQuickItem *> words, buttons;
+            gather(it.value()->rootObject(), words, buttons);
+            for (QQuickItem *w : words)
+                for (QQuickItem *b : buttons) {
+                    bool inside = false;
+                    for (QQuickItem *p = w; p; p = p->parentItem()) inside = inside || p == b;
+                    if (inside) continue;
+                    // the drawn letters, not the empty rest of a wide line
+                    const double wide = std::min(w->width(), w->property("contentWidth").toDouble());
+                    const double left = w->property("effectiveHorizontalAlignment").toInt() == Qt::AlignHCenter ? (w->width() - wide) / 2
+                                        : w->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? w->width() - wide : 0;
+                    const QRectF text = w->mapRectToScene(QRectF(left, 0, wide, w->property("contentHeight").toDouble())) & shownRect(w).adjusted(0, -2, 0, 2);
+                    const QRectF hit = text & shownRect(b);
+                    if (hit.width() < 3 || hit.height() < 4 || shownRect(b).contains(shownRect(w))) continue;
+                    ++found;
+                    fprintf(stderr, "overlap in %s: \"%s\" and a button, %dx%d at %d,%d\n", qPrintable(it.key()), qPrintable(w->property("text").toString().left(40)),
+                            int(hit.width()), int(hit.height()), int(hit.x()), int(hit.y()));
+                }
+        }
+        fprintf(stderr, "overlaps: %d\n", found);
+    }
+
     void control() {
         // Keyboard shortcuts reach the shell through a small socket in the child's private runtime folder.
         const char *run = std::getenv("XDG_RUNTIME_DIR");
@@ -1722,6 +1772,7 @@ public:
                 else if (cmd == "fullscreen") fullscreen();
                 else if (cmd == "terminal") open("terminal");
                 else if (cmd == "escape") { panelClose(); shotCancel(); }
+                else if (testMode() && cmd == "overlaps") overlaps();
                 else if (testMode() && cmd.startsWith("open:")) { const QStringList w = QString::fromUtf8(cmd).split(':'); open(w.value(1), w.mid(2).join(':')); }  // screenshot runs
             });
         });
@@ -1935,6 +1986,8 @@ int main(int argc, char **argv) {
         QFile out;
         return out.open(stdout, QIODevice::WriteOnly) && image.save(&out, "JPG", 82) ? 0 : 1;
     }
+    // Nor may another program of the child's reach into it while it runs (a debugger, or its memory).
+    if (!testMode()) prctl(PR_SET_DUMPABLE, 0);
     // Nothing the child puts in the environment may load code into the desktop: it is what shows the lock screen.
     for (const char *v : {"QML_IMPORT_PATH", "QML2_IMPORT_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_PLATFORMTHEME",
                           "QT_STYLE_OVERRIDE", "QT_QPA_GENERIC_PLUGINS", "QT_QUICK_CONTROLS_STYLE", "QT_QPA_PLATFORM"})
@@ -1959,34 +2012,41 @@ int main(int argc, char **argv) {
     QQuickWindow::setDefaultAlphaBuffer(true);
     QGuiApplication app(argc, argv);
     if (selfTest) {  // used by the installer: can every screen be loaded with this system's Qt?
-        // Each screen is built once with nothing to show: some faults only appear when an object is made.
+        // Each screen is built once with nothing to show: some faults only appear when an object is made. One engine
+        // serves many windows, and what it has loaded can change what a name means later (3.1.0: after a learning
+        // app, the Feather app stayed black). So everything is built twice, the packages first and then last.
         QQuickWindow window;
-        QQmlEngine engine;
-        engine.addImageProvider("art", new Art(SHARE + "/ui"));
-        engine.addImportPath(SHARE + "/qml");   // FeatherUI, for screens that come as packages
-        engine.setOutputWarningsToStandardError(false);   // empty data makes the bindings complain; that is expected
-        QQmlPropertyMap state, local;
-        QObject none;
-        engine.rootContext()->setContextProperty("S", &state);
-        engine.rootContext()->setContextProperty("M", &local);
-        engine.rootContext()->setContextProperty("sh", &none);
-        FileBox box;
-        engine.rootContext()->setContextProperty("fb", &box);
-        engine.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
         int bad = 0;
-        for (const QString &f : QDir(SHARE + "/qml").entryList({"*.qml"})) {
-            QQmlComponent c(&engine, QUrl::fromLocalFile(SHARE + "/qml/" + f));
-            QObject *made = c.isError() || f == "Theme.qml" ? nullptr : c.create();
-            for (const auto &e : c.errors()) { fprintf(stderr, "%s\n", qPrintable(e.toString())); ++bad; }
-            delete made;
-        }
-        if (QDir(SHARE + "/qml").entryList({"*.qml"}).isEmpty()) ++bad;
-        for (auto &p : scanPackages(appsRoot())) {   // screens that packages bring
+        QStringList own, packaged, names;
+        for (const QString &f : QDir(SHARE + "/qml").entryList({"*.qml"})) own << SHARE + "/qml/" + f;
+        for (auto &p : scanPackages(appsRoot())) {   // screens that packages bring, and the parts they load later
             if (p.qml.empty()) continue;
             const QString dir = QString::fromStdString(p.dir);
-            for (const QString &f : QDir(dir).entryList({"*.qml"})) {   // and the parts they load later
-                QQmlComponent c(&engine, QUrl::fromLocalFile(dir + "/" + f));
-                QObject *made = c.isError() ? nullptr : c.create();
+            for (const QString &f : QDir(dir).entryList({"*.qml"})) packaged << dir + "/" + f;
+        }
+        if (own.isEmpty()) ++bad;
+        for (const QString &f : own + packaged) {   // two files of one name are that same fault waiting to happen
+            const QString name = f.section('/', -1);
+            if (names.contains(name)) { fprintf(stderr, "Two screen files are called %s\n", qPrintable(name)); ++bad; }
+            names << name;
+        }
+        const QStringList orders[] = {packaged + own, own + packaged};
+        for (const QStringList &order : orders) {
+            QQmlEngine engine;
+            engine.addImageProvider("art", new Art(SHARE + "/ui"));
+            engine.addImportPath(SHARE + "/qml");   // FeatherUI, for screens that come as packages
+            engine.setOutputWarningsToStandardError(false);   // empty data makes the bindings complain; that is expected
+            QQmlPropertyMap state, local;
+            QObject none;
+            engine.rootContext()->setContextProperty("S", &state);
+            engine.rootContext()->setContextProperty("M", &local);
+            engine.rootContext()->setContextProperty("sh", &none);
+            FileBox box;
+            engine.rootContext()->setContextProperty("fb", &box);
+            engine.rootContext()->setContextProperty("uiDir", QUrl::fromLocalFile(SHARE + "/ui").toString());
+            for (const QString &f : order) {
+                QQmlComponent c(&engine, QUrl::fromLocalFile(f));
+                QObject *made = c.isError() || f.endsWith("/qml/Theme.qml") ? nullptr : c.create();
                 for (const auto &e : c.errors()) { fprintf(stderr, "%s\n", qPrintable(e.toString())); ++bad; }
                 delete made;
             }

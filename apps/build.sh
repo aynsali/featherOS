@@ -5,6 +5,9 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:-$HERE/dist}
 VERSION=$(tr -d '[:space:]' < "$HERE/../VERSION")
+# Two screen files with one name can be mixed up by Qt, and one of the screens then stays black.
+TWICE=$(for f in "$HERE"/../qml/*.qml "$HERE"/*/*.qml "$HERE"/games/*/*.qml; do [ -f "$f" ] && basename "$f"; done | sort | uniq -d)
+[ -z "$TWICE" ] || { echo "Two screen files share a name: $TWICE" >&2; exit 1; }
 mkdir -p "$OUT"
 WORK=$(mktemp -d)
 trap 'rm -rf -- "${WORK:?}"' EXIT

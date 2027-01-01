@@ -94,6 +94,27 @@ Item {
                 if (win.pending && item.openArg) item.openArg(win.pending)
                 win.pending = ""
             }
+            onStatusChanged: if (status === Loader.Error) sh.screenFailed(win.app)
+        }
+        // never an empty window: say that it failed, and let them try again
+        Column {
+            visible: page.status === Loader.Error
+            anchors.centerIn: parent
+            width: Math.min(420, parent.width - 48)
+            spacing: 10
+            Art { anchors.horizontalCenter: parent.horizontalCenter; size: 56; source: Theme.img("app", win.app || "files") }
+            Label { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; size: 18; font.weight: Font.DemiBold; text: (Theme.apps[win.app] || ["This app", ""])[0] + " could not open" }
+            Muted { width: parent.width; horizontalAlignment: Text.AlignHCenter; size: 13; text: "Your progress is safe. Try again, and if it still fails, tell your parent." }
+            Cta {
+                anchors.horizontalCenter: parent.horizontalCenter
+                label: "Try again"
+                onClicked: {
+                    var was = page.source
+                    page.source = ""
+                    sh.forgetScreens()
+                    page.source = was
+                }
+            }
         }
     }
 
