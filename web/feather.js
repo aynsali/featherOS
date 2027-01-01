@@ -14,10 +14,10 @@ function seasonSheet() {
     v => act("season_save", {kind:v("gk").dataset.value, count:+v("gn").value, subject:v("gs").value, percent:+v("gp").value}, "Season goal saved"));
 }
 function giftSheet() {
-  const caps = J().caps || {screen:30, game:30};
+  const caps = J().caps || {game:30};
   formSheet("Send a gift", "Send",
     seg("gk", [["screen","Screen time"],["game","Game pass"],["coins","Coins"],["card","Card"],["own","Your own"]], "screen") +
-    label("Minutes, for screen time or a game pass") + group(number("gm", "Minutes", 15, 5, 120)) + foot("Daily limits: " + caps.screen + " screen minutes and " + caps.game + " game minutes. A longer pass cannot be given.") +
+    label("Minutes, for screen time or a game pass") + group(number("gm", "Minutes", 15, 5, 120)) + foot("Passes stop at the maximums on the Screen time page, and what does not fit is kept.") +
     label("Coins") + group(number("ga", "How many", 5, 1, 500)) + seg("gc", COIN, "s") +
     label("Profile card") + group('<label class="cell"><span class="grow">Card</span><select id="gd">' + J().cards.filter(c => !c.open).map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join("") + '</select></label>') +
     label("Your own reward") + group(field("gt", "Ice cream on Friday", 60)) +
@@ -36,7 +36,7 @@ const RULES = [
   ["Study boost", [["boost","Double XP and coins after study"],["boost_first","Minutes of study for the first boost",5,60],["boost_step","Extra minutes for each next one",0,30],["boost_minutes","How long it lasts, minutes",1,30],["boost_per_day","Most boosts a day",0,6]]],
   ["Seasons", [["deduct","Percent taken off the next season's level",0,100],["bonus_over","Ultimate finish: percent past the goal",1,100]]],
   ["Leagues and growth", [["league","Weekly leagues"],["week_target","Weekly XP to move up (0 is automatic)",0,20000],["growth_rewards","Coins for the growth curve"],["growth_hours","Hours a day that count",1,8]]],
-  ["Tokens", [["screen_cap","Screen minutes a day from tokens",0,240],["game_cap","Game minutes a day from tokens",0,240],["token_days","Tokens last this many days (0: no end)",0,365],["token_approval","Ask me before a token is used"]]]
+  ["Tokens", [["token_days","Tokens last this many days (0: no end)",0,365],["saved_pass_percent","Percent of unused screen time that becomes a pass (0: off)",0,100],["token_approval","Ask me before a token is used"]]]
 ];
 function rulesSheet(at) {
   const [title, rows] = RULES[at], now = J().rules;
@@ -89,7 +89,7 @@ function featherBlock() {
     head("Gifts and tokens") + group(cell({icon:"gift", colour:"#ff2d55", title:"Send a gift", sub:"Screen time, a game pass, coins, a card or your own reward", attr:"data-gift", chev:true}) +
       j.tokens.map(t => cell({icon:t.kind === "game" ? "game" : "clock", colour:"#1462c2", title:tokenTitle(t), sub:(t.gift ? "Your gift, " : "Bought, ") + (t.state === "asked" ? "waiting for your yes" : "not used yet") + (t.until ? " · until " + t.until : "")})).join("")) +
     head("Game chests") + group(Object.keys(CHESTS).map(k => cell({cls:"ic chest", right:'<img class="chest-art" src="/chest-' + k + '.svg" alt="">', title:CHESTS[k][0] + ": " + CHESTS[k][1], sub:chestLine(S.chest_inside[k]) + (S.chests.filter(c => c.tier === k).length ? " · " + S.chests.filter(c => c.tier === k).length + " waiting" : ""), attr:'data-chest="' + k + '"', chev:true})).join("")) +
-    head("Token market") + group(j.market.map(m => cell({icon:m.kind === "game" ? "game" : "clock", colour:m.on ? "#1f7a68" : "#8e8e93", title:tokenTitle(m), sub:!m.on ? "Not sold" : m.minutes > (m.kind === "game" ? j.caps.game : j.caps.screen) ? "Not sold: longer than the daily limit" : coinText(m.cost), attr:'data-price="' + m.id + '"', chev:true})).join("")) +
+    head("Token market") + group(j.market.map(m => cell({icon:m.kind === "game" ? "game" : "clock", colour:m.on ? "#1f7a68" : "#8e8e93", title:tokenTitle(m), sub:!m.on ? "Not sold" : m.kind === "game" && !j.caps.game ? "Not sold: games are set to no time" : coinText(m.cost), attr:'data-price="' + m.id + '"', chev:true})).join("")) +
     head("Rules") + group(RULES.map((r, i) => cell({icon:["spark","history","chart","gift"][i], colour:"#4a6078", title:r[0], sub:ruleLine(i), attr:'data-rules="' + i + '"', chev:true})).join(""));
 }
 function wireFeather(el) {

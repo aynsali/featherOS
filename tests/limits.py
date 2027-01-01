@@ -28,11 +28,11 @@ try:
     check("the script can ask what the state is", from_script("state")["ok"])
     before = state()
     for op, args in [("code_ok", {}), ("reading_start", {}), ("claim", {}), ("buy", {"item": "x"}), ("exchange", {"coin": "g"}),
-                     ("quest_done", {"id": "x"}), ("mode", {"mode": "light"}), ("wall", {"wall": "dunes"}), ("play_theme", {"theme": "teal"}),
+                     ("quest_done", {"id": "x"}), ("mode", {"mode": "light"}), ("wall", {"wall": "dunes"}), ("play_theme", {"theme": "teal"}), ("widgets", {"style": "glass"}),
                      ("clear_messages", {}), ("read_messages", {}), ("lesson", {"id": "x"}), ("answer", {"id": "x", "step": 0, "value": "1"}),
                      ("exam_start", {"id": "x"}), ("exam_answer", {"id": "x", "step": 0, "value": "1"}), ("exam_finish", {"id": "x"}),
                      ("battle_start", {"id": "x"}), ("battle_answer", {"value": "1"}), ("battle_quit", {}), ("trial_start", {"id": "x"}),
-                     ("trial_check", {"id": "x", "key": "y", "outputs": []}), ("puzzle_solved", {"puzzle": "nests", "seconds": 9}),
+                     ("trial_check", {"id": "x", "key": "y", "outputs": []}), ("puzzle_solved", {"puzzle": "nests", "seconds": 9}), ("puzzle_keep", {"puzzle": "nests", "board": "nests.1.0.0"}),
                      ("class_download", {"id": "x"}), ("child_unlock", {"password": ""}), ("parent_here", {"password": "x"})]:
         r = from_script(op, args)
         check("a script cannot use " + op, not r["ok"] and "desktop" in r.get("error", ""), r)

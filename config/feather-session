@@ -60,6 +60,9 @@ if /usr/share/feather/bin/feather-shell --write-pointer 2>>"$LOG"; then
     XCURSOR_SIZE=$(cat "$HOME/.config/feather/pointer-size" 2>/dev/null)
     case $XCURSOR_SIZE in 32|48) ;; *) XCURSOR_SIZE=24 ;; esac
     export XCURSOR_THEME=FeatherPointer XCURSOR_SIZE
+    # Qt 6.5 and later reads the theme from the screen's settings, not from the variables above. Merged, so that
+    # whatever else is set there stays.
+    printf 'Xcursor.theme: FeatherPointer\nXcursor.size: %s\n' "$XCURSOR_SIZE" | xrdb -merge 2>/dev/null
     xsetroot -cursor_name left_ptr 2>/dev/null
 fi
 # picom rounds the windows and makes the see-through parts see-through, so it is up before the bars are.

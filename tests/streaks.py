@@ -71,6 +71,25 @@ check("three days away", 0, 0, 0, 0)
 ask("code_ok")
 stop(); back(2, shields=1); start()
 check("one day missed with a shield", 1, 0, 0, 1)
+
+def shields(name, want):
+    global bad
+    got = ask("state")["data"]["freezes"]
+    bad += got != want
+    print("ok " if got == want else "BAD", name, "shields", got)
+shields("one missed day uses one shield", 0)
+ask("code_ok")
+stop(); back(3, shields=2); start()
+check("two days missed, two shields", 2, 0, 0, 2)
+shields("and both are used", 0)
+ask("code_ok")
+stop(); back(4, shields=2); start()
+check("three days missed, two shields: the streak ends", 0, 0, 0, 0)
+shields("and the shields are kept", 2)
+ask("code_ok")
+stop(); back(10, shields=1); start()
+check("nine days missed, one shield", 0, 0, 0, 0)
+shields("which is not used", 1)
 stop()
 print("streaks:", "all as expected" if not bad else "%d wrong" % bad)
 sys.exit(1 if bad else 0)

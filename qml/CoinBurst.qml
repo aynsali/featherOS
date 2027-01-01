@@ -15,12 +15,18 @@ Item {
     // press `from` to collect; `totals` is the row's Repeater of gold, silver and bronze, or nothing when
     // this screen shows no totals: then the coins rise from the button
     function claim(from, totals) {
-        var start = burst.mapFromItem(from, from.width / 2, from.height / 2), ends = []
+        var start = at(from), ends = targets(start, totals)
+        Theme.claim(function (got) { burst.fly(start, ends, got) })
+    }
+    function send(from, totals, got) { var start = at(from); fly(start, targets(start, totals), got) }   // already paid
+    function at(from) { return burst.mapFromItem(from, from.width / 2, from.height / 2) }
+    function targets(start, totals) {
+        var ends = []
         for (var i = 0; i < 3; i++) {
             var to = totals ? totals.itemAt(i) || totals.itemAt(0) : null
             ends.push(to ? burst.mapFromItem(to, Math.min(16, to.width / 2), Math.min(16, to.height / 2)) : Qt.point(start.x, Math.max(40, start.y - 170)))
         }
-        Theme.claim(function (got) { burst.fly(start, ends, got) })
+        return ends
     }
     function fly(start, where, got) {
         var list = [], total = 0

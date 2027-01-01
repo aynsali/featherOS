@@ -15,6 +15,10 @@ for name in $names; do
     update-rc.d -f "$name" remove >/dev/null 2>&1
     rm -rf "/etc/sv/$name" "/etc/init.d/$name"
 done
+# the power button goes back to antiX's own handlers (after featherd has stopped, so it is not taken again)
+[ -x /usr/local/sbin/feather-button ] && /usr/local/sbin/feather-button unwire
+rm -f /usr/local/sbin/feather-button
+rm -rf /etc/feather/acpi
 CHILD=$(cat /etc/feather/child 2>/dev/null || true)
 LESSONS=$(cat /etc/feather/content-dir 2>/dev/null || echo /featherOS)
 if [ -n "$CHILD" ]; then

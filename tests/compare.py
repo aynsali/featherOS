@@ -60,7 +60,7 @@ def clean(v):
                                                       "only_installed", "game_minutes", "game_used", "free_used", "monitor", "content", "net_service",
                                                       "streaks", "streak_today", "links",
                                                       "board", "league", "month", "trophies", "calendar", "by_app", "freezes", "goals", "screen_owed", "daily_quests", "big_chest", "ready", "events", "messages",
-                                                      "plan", "curriculum", "day", "puzzles")}   # streaks, class links, the quest board, goals
+                                                      "plan", "curriculum", "day", "puzzles", "puzzle_log", "puzzle_boards")}   # streaks, class links, the quest board, goals
         if set(v) == {"used", "xp", "apps"}: v.pop("apps")
         if "track" in v and "stars" in v: v = {k: x for k, x in v.items() if k != "cards"}
         return {k: clean(x) for k, x in v.items() if k not in VOLATILE}

@@ -100,7 +100,14 @@ Rectangle {
         height: grid.height + 66
         radius: 18
         color: Theme.s2
-        Label { x: 14; y: 12; text: Qt.locale("en_GB").standaloneMonthName(cal.month.getMonth()) + " " + cal.month.getFullYear(); size: 14; font.weight: Font.Medium }
+        Label { id: monthName; x: 14; y: 12; text: Qt.locale("en_GB").standaloneMonthName(cal.month.getMonth()) + " " + cal.month.getFullYear(); size: 14; font.weight: Font.Medium }
+        Tap {   // today's Hijri date, and the way to the Calendar
+            readonly property var hijri: (S.salah || {}).hijri
+            x: monthName.x + monthName.width + 6; y: 6; width: parent.width - x - 76; height: 30
+            Accessible.name: "Open the Calendar"
+            onClicked: sh.open("calendar")
+            Muted { x: 4; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 4; elide: Text.ElideRight; size: 12; text: parent.hijri ? parent.hijri.day + " " + parent.hijri.name + " " + parent.hijri.year : "" }
+        }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 6; y: 4
             Repeater {

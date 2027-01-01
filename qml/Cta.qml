@@ -12,7 +12,8 @@ Tap {
     property bool small: false
     readonly property color ink: !b.enabled ? Theme.text3 : b.ghost ? Theme.tonalText : Theme.accentText
     implicitHeight: small ? 34 : 44
-    implicitWidth: row.implicitWidth + (small ? 30 : 46)
+    // from the words themselves, not from the row, which is narrowed to fit the button
+    implicitWidth: words.implicitWidth + (icon ? (small ? 23 : 26) : 0) + (small ? 30 : 46)
     ringRadius: body.radius
     dip: pressed ? 0.95 : 1
     Accessible.role: Accessible.Button
@@ -36,6 +37,7 @@ Tap {
             name: b.icon === "play" ? "play-fill" : b.icon || "spark"; color: b.ink
         }
         Label {
+            id: words
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, Math.max(20, b.width - 24 - (b.icon ? 26 : 0)))
             elide: Text.ElideRight

@@ -6,17 +6,20 @@ Column {
     id: tk
     spacing: 12
     readonly property var j: S.journey || ({})
-    readonly property var caps: j.caps || ({screen: 30, game: 30, screen_used: 0, game_used: 0, approval: false})
+    readonly property var caps: j.caps || ({game: 30, screen_used: 0, game_used: 0, approval: false})
     property string asking: ""     // the token waiting for a yes
     property string opened: ""     // the gift just opened
     signal market()
-    function name(t) { return t.kind === "game" ? "Game pass" : "Screen time" }
+    function name(t) { return t.saved ? "Saved time" : t.kind === "game" ? "Game pass" : "Screen time" }
 
-    Row {   // what has been used today, against the daily limits
+    readonly property var most: S.maxima || ({screen_week_left: -1, game_week_left: -1, game_room: 0, screen_week_binds: false, game_week_binds: false})
+    function week(left) { return left >= 0 ? " · " + Theme.hm(left) + " left this week" : "" }
+
+    Row {   // what can still be had, against the maximums
         width: parent.width; spacing: 12
         Repeater {
-            model: [{title: "Screen minutes today", used: tk.caps.screen_used, cap: tk.caps.screen, icon: "clock", tint: "#1f7a68"},
-                    {title: "Game minutes today", used: tk.caps.game_used, cap: tk.caps.game, icon: "play-fill", tint: "#1462c2"}]
+            model: [{title: "Screen time today" + tk.week(tk.most.screen_week_left), used: Math.floor(S.limit / 60), cap: Math.floor(S.day_max / 60), words: Theme.hm(S.limit) + ", up to " + Theme.hm(S.day_max), icon: "clock", tint: "#1f7a68"},
+                    {title: "Game time" + tk.week(tk.most.game_week_left), used: Math.floor(S.game_left / 60), cap: tk.caps.game, words: tk.caps.game ? Theme.hm(S.game_left) + " to play" : "", icon: "play-fill", tint: "#1462c2"}]
             Card {
                 width: (tk.width - 12) / 2; height: 92; color: Theme.s3
                 Rectangle {
@@ -26,7 +29,7 @@ Column {
                 Column {
                     x: 86; anchors.verticalCenter: parent.verticalCenter; width: parent.width - x - 18; spacing: 5
                     Muted { width: parent.width; text: modelData.title; size: 12; elide: Text.ElideRight }
-                    Label { text: modelData.cap > 0 ? modelData.used + " of " + modelData.cap : "Turned off"; size: 22; font.weight: Font.Bold }
+                    Label { width: parent.width; text: modelData.words || (modelData.cap > 0 ? modelData.used + " of " + modelData.cap : "Turned off"); size: 22; font.weight: Font.Bold; elide: Text.ElideRight }
                     Bar { width: parent.width; implicitHeight: 7; radius: 3.5; value: modelData.used / Math.max(1, modelData.cap) }
                 }
             }
@@ -72,8 +75,17 @@ Column {
                 id: ticket
                 width: book.cell; height: 236; color: Theme.s3
                 readonly property bool game: modelData.kind === "game"
-                readonly property int cap: game ? tk.caps.game : tk.caps.screen
-                readonly property bool tooLong: modelData.minutes > cap
+                readonly property int cap: tk.caps.game
+                readonly property bool tooLong: game && cap < 1
+                // a screen time pass fills today up to "Most in a day"; what does not fit stays on it
+                readonly property int room: Math.max(0, Math.floor((S.day_max - Math.max(S.limit, S.used)) / 60))
+                readonly property int gameRoom: Math.max(0, Math.floor((tk.most.game_room - S.game_left) / 60))
+                readonly property bool weekly: game ? tk.most.game_week_binds : tk.most.screen_week_binds
+                readonly property bool full: game ? gameRoom < 1 : room < 1
+                // how much of it to use, in steps of five
+                readonly property int most: Math.min(modelData.minutes, game ? gameRoom : room)
+                property int want: 0
+                readonly property int part: want > 0 ? Math.min(want, most) : most
                 readonly property bool asked: tk.asking === modelData.id
                 Item {
                     x: 12; y: 12; width: parent.width - 24; height: 104
@@ -90,24 +102,33 @@ Column {
                     x: 14; y: 124; width: parent.width - 28; spacing: 3
                     Label { width: parent.width; text: tk.name(modelData) + (modelData.gift ? " · a gift" : ""); size: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Muted {
+                        visible: !ticket.asked
                         width: parent.width; size: 11; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
-                        text: ticket.asked ? (ticket.game ? "Minutes you do not play stay." : "For today only.")
-                              : ticket.tooLong ? "Longer than the daily limit of " + ticket.cap + " minutes"
+                        text: ticket.tooLong ? "Turned off by your parent"
+                              : ticket.full ? (ticket.weekly ? (ticket.game ? "No more game time fits this week" : "Today's time fills what is left this week")
+                                             : ticket.game ? "No more game time fits today" : "You've reached today's maximum")
+                              : modelData.minutes > ticket.most ? ticket.most + (ticket.weekly ? " fit this week" : " fit today") + ", the rest is kept"
                               : modelData.until ? "Use by " + modelData.until : "No end date"
                     }
+                }
+                Row {   // how many minutes of it
+                    x: 14; y: 145; spacing: 10; visible: ticket.asked
+                    Cta { small: true; ghost: true; label: "−5"; enabled: ticket.part > 5; onClicked: ticket.want = Math.max(5, (Math.ceil(ticket.part / 5) - 1) * 5) }
+                    Label { anchors.verticalCenter: parent.verticalCenter; width: 52; horizontalAlignment: Text.AlignHCenter; text: ticket.part + " min"; size: 15; font.weight: Font.Bold }
+                    Cta { small: true; ghost: true; label: "+5"; enabled: ticket.part < ticket.most; onClicked: ticket.want = Math.min(ticket.most, (Math.floor(ticket.part / 5) + 1) * 5) }
                 }
                 Cta {
                     x: 14; y: parent.height - height - 14
                     small: true
                     visible: !ticket.asked
-                    enabled: modelData.state !== "asked" && !ticket.tooLong
+                    enabled: modelData.state !== "asked" && !ticket.tooLong && !ticket.full
                     label: modelData.state === "asked" ? "Waiting for parent" : "Use"
-                    onClicked: tk.asking = modelData.id
+                    onClicked: { ticket.want = 0; tk.asking = modelData.id }
                 }
                 Row {
                     x: 14; y: parent.height - height - 14; spacing: 6; visible: ticket.asked
                     Cta { small: true; ghost: true; label: "Keep"; onClicked: tk.asking = "" }
-                    Cta { small: true; label: tk.caps.approval ? "Ask" : "Use now"; onClicked: { tk.asking = ""; Theme.act("token_use", {id: modelData.id}) } }
+                    Cta { small: true; label: tk.caps.approval ? "Ask" : "Use now"; onClicked: { tk.asking = ""; Theme.act("token_use", {id: modelData.id, minutes: ticket.part}) } }
                 }
             }
         }

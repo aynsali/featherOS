@@ -1,3 +1,29 @@
+## 3.3.0
+
+- Updates wait for your yes. The dashboard shows a new version on Home and under Approvals with what is new: Install, or Not this one. Your child can only ask. "Install by itself" is your switch and starts off; this version turns it off once.
+- The power button opens Feather's own menu (Lock, Sleep, Restart, Shut down), on the lock and prayer screens too. If antiX's screen lock (xlock) is started, Feather's lock screen comes up instead, and the log says what started it.
+- Four maximums that no pass or reward can go past: screen time and games, each for a day and for a week.
+- Updates from a public GitHub repository need no setup on the laptop. You can also change the repository on the dashboard.
+- A new home screen with one large card.
+- The three puzzle games redesigned, with their own logos.
+- A guide to controlling the laptop from your own terminal: docs/ssh-from-your-terminal.md.
+
+## 3.2.1
+
+- My day showed Fajr running until Dhuhr. Fajr now ends at sunrise, and until Dhuhr the day says that no prayer is running. Habits and to-dos placed after Fajr stay there.
+
+## 3.2.0
+
+- Prayer times and prayer rules, off until you switch them on under Prayers on the dashboard.
+- My day (habits, routines, to-dos around the prayers) and a Hijri Calendar. A tick pays only after your yes.
+- A day can hold at most "Most in a day" (4 hours to start), set beside the school day and weekend limits. It replaces the 30 minutes a day limit on screen time passes.
+- A day can never pass 24 hours, and time cannot be added beyond what is left of today.
+- Part of the screen time left unused goes onto one Saved time pass.
+- A pass can be used in parts, and minutes taken from it and not used go back onto it.
+- One streak shield now covers one missed day, not a whole absence.
+- Two home widget styles: coloured lesson card or frosted glass. A Claim widget under your profile, and chests open on the home screen.
+- A safer check behind the "not allowed" pop-up, and a log that names the program.
+
 ## 3.1.1
 
 - The Feather app no longer stays black after a learning app has been opened.

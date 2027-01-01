@@ -40,6 +40,13 @@ inline QByteArray ring(int cx, int cy, int r, int width) {
            + QByteArray::number(round * 0.3) + " " + QByteArray::number(round) + "' transform='rotate({T} " + QByteArray::number(cx) + " " + QByteArray::number(cy) + ")'/>";
 }
 
+// a small round sign at the arrow's foot, with a white mark in it
+inline QByteArray sign(const QByteArray &mark) {
+    return solid("M23 16.500 a6.500 6.500 0 1 0 .01 0 Z") + "<path d='" + mark + "' fill='none' stroke='#ffffff' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'/>";
+}
+
+// Programs ask for a shape by several names, some of them long codes from older toolkits. Every name missed
+// shows the system's old pointer instead.
 inline QList<Shape> shapes() {
     const QByteArray arrow = "M7 4.5 L7 24.5 Q7 26.6 8.7 25.4 L13.2 21.3 L22.6 20.4 Q24.9 20 23.3 18.4 L9 4 Q7 2.6 7 4.5 Z";
     const QByteArray hand = "M12 5.5 a2.2 2.2 0 0 1 4.4 0 V14 l1.4 .2 v-1.2 a2 2 0 0 1 4 0 v2 l.8 .1 a1.9 1.9 0 0 1 3.6 .8 V22 c0 4.4-3 7-7.2 7 h-2.6 c-2.4 0-4-1-5.5-3.2 L6.6 19.6 a2.1 2.1 0 0 1 3.4-2.5 L12 19.200 Z";
@@ -48,20 +55,27 @@ inline QList<Shape> shapes() {
     const QByteArray both = "M3.5 16 L9.5 10 V13.8 H22.5 V10 L28.5 16 L22.5 22 V18.2 H9.5 V22 Z";
     const QByteArray move = "M16 2.500 L21 8 H17.8 V14.2 H24 V11 L29.5 16 L24 21 V17.8 H17.8 V24 H21 L16 29.5 L11 24 H14.2 V17.8 H8 V21 L2.5 16 L8 11 V14.2 H14.2 V8 H11 Z";
     return {
-        {"left_ptr", 7, 4, 1, solid(arrow), {"default", "arrow", "top_left_arrow"}},
-        {"hand2", 14, 4, 1, solid(hand), {"pointer", "hand1", "hand", "pointing_hand"}},
-        {"xterm", 16, 16, 1, line("M11 5 Q16 5 16 9 V23 Q16 27 11 27 M21 5 Q16 5 16 9 M16 23 Q16 27 21 27", 2), {"text", "ibeam"}},
+        {"left_ptr", 7, 4, 1, solid(arrow), {"default", "arrow", "top_left_arrow", "context-menu", "X_cursor"}},
+        {"question_arrow", 7, 4, 1, solid(arrow) + sign("M21 21.500 a2 2 0 1 1 2.6 1.900 q-.6 .3-.6 1.100 M23 27.300 v.01"),
+         {"help", "whats_this", "left_ptr_help", "dnd-ask", "d9ce0ab605698f320427677b458ad60b", "5c6cd98b3f3ebcb1f9c7f1c204630408"}},
+        {"copy", 7, 4, 1, solid(arrow) + sign("M23 19.800 V26.200 M19.800 23 H26.200"),
+         {"dnd-copy", "1081e37283d90000800003c07f3ef6bf", "6407b0e94181790501fd1e2e0a0a3b4f", "b66166c04f8c3109214a4fbd64a50fc8"}},
+        {"alias", 7, 4, 1, solid(arrow) + sign("M20.500 25.500 L25.500 20.500 M21.500 20.500 H25.500 V24.500"),
+         {"link", "dnd-link", "3085a0e285430894940527032f8b26df", "640fb0e74195791501fd1ed57b41487f", "a2a266d0498c3104214a47bd64ab0fc8"}},
+        {"up_arrow", 16, 3, 1, solid("M16 3 L23 12.500 H18.500 V28 H13.500 V12.500 H9 Z"), {"center_ptr", "sb_up_arrow"}},
+        {"hand2", 14, 4, 1, solid(hand), {"pointer", "hand1", "hand", "pointing_hand", "9d800788f1b08800ae810202380a0822", "e29285e634086352946a0e7090d73106"}},
+        {"xterm", 16, 16, 1, line("M11 5 Q16 5 16 9 V23 Q16 27 11 27 M21 5 Q16 5 16 9 M16 23 Q16 27 21 27", 2), {"text", "ibeam", "vertical-text"}},
         {"watch", 16, 16, 12, ring(16, 16, 10, 4), {"wait"}},
-        {"left_ptr_watch", 7, 4, 12, solid(arrow) + ring(23, 24, 5, 3), {"progress", "half-busy"}},
+        {"left_ptr_watch", 7, 4, 12, solid(arrow) + ring(23, 24, 5, 3), {"progress", "half-busy", "3ecb610c1bf2410f44200f48c40d3599", "00000000000000020006000e7e9ffc3f", "08e8e1c95fe2fc01f976f1e063a24ccd"}},
         {"sb_h_double_arrow", 16, 16, 1, solid(both), {"ew-resize", "col-resize", "h_double_arrow", "left_side", "right_side", "e-resize", "w-resize", "size_hor", "split_h"}},
         {"sb_v_double_arrow", 16, 16, 1, turned(90, solid(both)), {"ns-resize", "row-resize", "v_double_arrow", "top_side", "bottom_side", "n-resize", "s-resize", "size_ver", "split_v"}},
         {"top_left_corner", 16, 16, 1, turned(45, solid(both)), {"nw-resize", "bottom_right_corner", "se-resize", "nwse-resize", "size_fdiag"}},
         {"top_right_corner", 16, 16, 1, turned(-45, solid(both)), {"ne-resize", "bottom_left_corner", "sw-resize", "nesw-resize", "size_bdiag"}},
-        {"fleur", 16, 16, 1, solid(move), {"move", "all-scroll", "size_all"}},
-        {"crosshair", 16, 16, 1, line("M16 5 V27 M5 16 H27", 2), {"cross", "tcross"}},
+        {"fleur", 16, 16, 1, solid(move), {"move", "all-scroll", "size_all", "4498f0e0c1937ffe01fd06f973665830", "9081237383d90e509aa00f00170e968f"}},
+        {"crosshair", 16, 16, 1, line("M16 5 V27 M5 16 H27", 2), {"cross", "tcross", "cross_reverse", "diamond_cross", "cell", "plus", "zoom-in", "zoom-out", "color-picker"}},
         {"crossed_circle", 16, 16, 1, line("M16 6 a10 10 0 1 0 .01 0 Z M9 9 L23 23"), {"not-allowed", "forbidden", "no-drop", "circle"}},
         {"openhand", 16, 14, 1, solid(open), {"grab"}},
-        {"closedhand", 16, 16, 1, solid(shut), {"grabbing", "dnd-move"}},
+        {"closedhand", 16, 16, 1, solid(shut), {"grabbing", "dnd-move", "dnd-none", "fcf21c00b30f7e3f83fe0dfd12e71cff"}},
     };
 }
 
@@ -121,6 +135,11 @@ inline bool write(const QString &home) {
     QFile index(theme + "/index.theme");
     if (!index.open(QIODevice::WriteOnly)) return false;
     index.write("[Icon Theme]\nName=FeatherPointer\nComment=The Feather mouse pointer\n");
+    // programs that are told of no theme look for one called "default"
+    if (!QDir().mkpath(home + "/.icons/default")) return false;
+    QFile fallback(home + "/.icons/default/index.theme");
+    if (!fallback.open(QIODevice::WriteOnly)) return false;
+    fallback.write("[Icon Theme]\nInherits=FeatherPointer\n");
     for (const Shape &s : shapes()) {
         const QString path = dir + "/" + s.name;
         QFile::remove(path);

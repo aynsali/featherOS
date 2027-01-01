@@ -2,6 +2,7 @@
 // Everything here is decided by the root service from the kernel's own list of processes, never from
 // what the desktop says it started.
 #pragma once
+#include <sys/sysmacros.h>
 #include <climits>
 #include <grp.h>
 #include <linux/cn_proc.h>
@@ -60,6 +61,7 @@ struct Watch : Journey {
     std::unique_ptr<Running> game;
     std::set<pid_t> frozen, helpers;  // helpers: the warning windows this service opened itself
     std::map<pid_t, double> mapsChecked;
+    std::map<pid_t, int> doubts;   // looks that failed in a row, for each program
     std::map<pid_t, bool> gui;  // has loaded the library that puts windows on the screen
     std::map<std::string, double> saidAt, launchedAt;
     bool thawedOnce = false;
@@ -121,12 +123,49 @@ struct Watch : Journey {
         }
         return st.st_uid == 0 && !(st.st_mode & S_IWOTH);
     }
-    // Is the program, and every file it runs code from, one that was installed?
-    bool installed(const Proc &p, double now, std::string &what) {
+    // What can be said about one file a program runs code from. Only THEIRS is proof against it: UNSURE means
+    // that the look itself failed, and GONE that there is nothing left to look at.
+    enum class Owner { ROOTS, THEIRS, UNSURE, GONE };
+    static Owner ownerOf(const std::string &through, const std::string &name, struct stat &st, int &err) {
+        err = 0;
+        if (testMode()) {   // tests make the look fail for one file
+            const char *fail = std::getenv("FEATHER_TEST_UNSURE");
+            if (fail && *fail && name.find(fail) != std::string::npos) { err = EIO; return Owner::UNSURE; }
+        }
+        if (stat(through.c_str(), &st) != 0) {
+            err = errno;
+            return err == ENOENT || err == ESRCH ? Owner::GONE : Owner::UNSURE;
+        }
+        return st.st_uid == 0 && !(st.st_mode & S_IWOTH) ? Owner::ROOTS : Owner::THEIRS;
+    }
+    // the file at the mapped path, if it is the very file that is mapped (same device and inode) and root's
+    static bool sameRootFile(const std::string &path, const std::string &dev, long long inode) {
+        struct stat st;
+        unsigned maj = 0, min = 0;
+        if (path.empty() || path[0] != '/' || std::sscanf(dev.c_str(), "%x:%x", &maj, &min) != 2 || stat(path.c_str(), &st) != 0) return false;
+        return (long long)st.st_ino == inode && major(st.st_dev) == maj && minor(st.st_dev) == min && st.st_uid == 0 && !(st.st_mode & S_IWOTH);
+    }
+    static std::string whose(const struct stat &st) {
+        char out[48];
+        std::snprintf(out, sizeof out, "owner uid %u, mode %04o", (unsigned)st.st_uid, (unsigned)(st.st_mode & 07777));
+        return out;
+    }
+    // Is the program, and every file it runs code from, one that was installed? When it is not, `detail` says which
+    // file gave it away and why, for the parent and the log.
+    bool installed(const Proc &p, double now, std::string &detail) {
         std::string dir = "/proc/" + std::to_string(p.pid);
-        bool gone = false;
         bool ok = true;  // every file is looked at, so a window library is seen even in a program that is not allowed
-        if (!rootFile(dir + "/exe", gone) && !gone) { what = p.exe; ok = false; }
+        bool unsure = false;
+        std::string doubt;
+        struct stat st;
+        int err = 0;
+        const Owner exe = ownerOf(dir + "/exe", p.path, st, err);
+        if (exe == Owner::THEIRS) { detail = p.path + " (" + whose(st) + ")"; ok = false; }
+        else if (exe == Owner::UNSURE) {
+            struct stat at;
+            if (!(stat(p.path.c_str(), &at) == 0 && at.st_uid == 0 && !(at.st_mode & S_IWOTH)))
+                unsure = true, doubt = p.path + " (could not be looked at: " + std::strerror(err) + ")";
+        }
         // the program loader run by hand would hide the real program from the check above
         double &looked = mapsChecked[p.pid];
         if (looked && now - looked < (interpreter(p.exe) ? 3 : 20)) return ok;
@@ -143,11 +182,23 @@ struct Watch : Journey {
             if (path.find("/libX11.so") != std::string::npos || path.find("/libxcb.so") != std::string::npos) gui[p.pid] = true;
             // memory the program made for itself: Qt and the web engine build their machine code this way
             if (path.rfind("/memfd:", 0) == 0 || path.rfind("/dev/zero", 0) == 0 || path.rfind("/SYSV", 0) == 0) continue;
-            if (!rootFile(dir + "/map_files/" + range, gone) && !gone) {
-                if (ok) what = baseOf(path.substr(0, path.find(" (deleted)")));
+            const std::string file = path.substr(0, path.find(" (deleted)"));
+            const Owner owner = ownerOf(dir + "/map_files/" + range, file, st, err);
+            if (owner == Owner::THEIRS) {
+                if (ok) detail = file + " (" + whose(st) + ")";
                 ok = false;
+            } else if (owner == Owner::UNSURE && !sameRootFile(file, dev, inode)) {
+                unsure = true;
+                if (doubt.empty()) doubt = file + " (could not be looked at: " + std::strerror(err) + ")";
             }
         }
+        // a failed look is tried again while the program still runs; one that keeps failing is closed all the same
+        if (!unsure) doubts.erase(p.pid);
+        else if (++doubts[p.pid] >= 3) {
+            if (ok) detail = doubt;
+            ok = false;
+        } else
+            looked = 0;
         return ok;
     }
 

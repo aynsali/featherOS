@@ -6,9 +6,11 @@
   clock, network and battery on the right. Right click an icon to bring it forward, minimise it or quit it.
   While the screen is being recorded a red Stop button shows there.
 - **App menu**: search and every allowed app, in whole rows only.
+- **Power button:** its own full screen menu (Lock, Sleep, Restart, Shut down), also over the lock and prayer
+  screens.
 - **Quick settings** (the clock): volume, brightness, Wi-Fi, Bluetooth, quiet mode, dark theme, capture, power.
-- **Home screen**: one screen of widgets: next lesson, growth, profile and chest, quests, streak, time left,
-  computer load. Their sizes follow what they hold.
+- **Home screen**: one large card that follows the day (a missed or running prayer, a boost, the next lesson),
+  beside the profile, what waits to be claimed, today's time and quests, and the week's growth.
 - **Windows**: every window has a title bar with minimise, maximise and close. A program that asks for no title
   bar is given one anyway. A program that draws its own bar keeps it.
 - **Capture** (Print key or Super+Shift+S): photo or video of the screen, a window or an area. A photo can be drawn
@@ -30,7 +32,7 @@
 | Notes | notes and checklists with colours and pins; deleted notes go to the Files bin |
 | Files | the child's folders; downloads that wait for a parent |
 | Audio | only sounds a parent added or allowed. No songs or music from elsewhere |
-| Games, Puzzles | installed games; three daily puzzles that use game time |
+| Games, Puzzles | installed games; three daily puzzles (Nests, Day & Night, Flight Path) that use game time, each with one answer that follows without guessing, three hints that give the reason, and a board that waits until the end of the day |
 | Browser | allowed sites only |
 | Screen Time, Parent | what is counted and what a parent sees and can do |
 | Settings | network, Bluetooth, sound, display and pointer, wallpaper and themes, power, updates |

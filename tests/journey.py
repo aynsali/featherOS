@@ -57,15 +57,18 @@ try:
     check("and is still there after a restart", [t["id"] for t in j()["tokens"]] == [first])
     web("settings", {"bed_enabled": False})
     limit = state()["limit"]
+    web("settings", {"daily_minutes": limit // 60, "weekend_minutes": limit // 60, "day_max": limit // 60 + 30})   # room for half an hour more today
     check("using it adds the minutes to today", kid("token_use", {"id": first})["ok"] and state()["limit"] == limit + 900 and not j()["tokens"], (limit, state()["limit"]))
     check("it cannot be used twice", not kid("token_use", {"id": first})["ok"] and state()["limit"] == limit + 900)
     kid("token_buy", {"item": "screen20"})
     second = j()["tokens"][0]["id"]
-    check("no more than the daily cap", not kid("token_use", {"id": second})["ok"] and len(j()["tokens"]) == 1)
-    web("journey_save", {"screen_cap": 120, "token_approval": True})
+    check("no more than the daily cap: only what still fits is used", kid("token_use", {"id": second})["ok"] and state()["limit"] == limit + 1800, state()["limit"])
+    check("and the rest of the token is kept", [t["minutes"] for t in j()["tokens"]] == [5], j()["tokens"])
+    check("with the day full it is refused", not kid("token_use", {"id": second})["ok"] and state()["limit"] == limit + 1800)
+    web("settings", {"day_max": 300}); web("journey_save", {"token_approval": True})
     kid("token_use", {"id": second})
     asked = [r for r in state()["requests"] if r["kind"] == "token" and r["status"] == "waiting"]
-    check("a parent can ask to approve first", j()["tokens"][0]["state"] == "asked" and len(asked) == 1 and state()["limit"] == limit + 900, asked)
+    check("a parent can ask to approve first", j()["tokens"][0]["state"] == "asked" and len(asked) == 1 and state()["limit"] == limit + 1800, asked)
     check("approving it adds the time", web("request", {"id": asked[0]["id"], "approve": True})["ok"] and state()["limit"] == limit + 2100 and not j()["tokens"], state()["limit"])
     web("journey_save", {"token_approval": False})
     kid("token_buy", {"item": "game15"}); game = state()["game_left"]
@@ -93,15 +96,16 @@ try:
     kid("gift_open", {"id": j()["gifts"][0]["id"]})
     check("an opened gift is marked", j()["gifts"][0]["seen"])
 
-    web("journey_save", {"screen_cap": 30, "game_cap": 30})
-    check("a pass longer than the daily limit is not sold", not kid("token_buy", {"item": "game60"})["ok"])
+    web("settings", {"game_day_max": 0})
+    check("no game pass is sold while games are set to no time", not kid("token_buy", {"item": "game60"})["ok"])
     check("nor given", not web("gift", {"kind": "game", "minutes": 60})["ok"])
-    web("journey_save", {"game_cap": 60})
-    check("raising the limit allows it", web("gift", {"kind": "game", "minutes": 60})["ok"])
+    web("settings", {"game_day_max": 30, "game_minutes": 0})
+    check("a pass longer than a day's games is fine, as it is used in parts", web("gift", {"kind": "game", "minutes": 60})["ok"])
     long_one = [t["id"] for t in j()["tokens"] if t["minutes"] == 60][0]
-    web("journey_save", {"game_cap": 30})
-    refused = kid("token_use", {"id": long_one})
-    check("lowering it again says why it cannot be used", not refused["ok"] and "daily limit" in refused.get("error", ""), refused)
+    web("adjust", {"what": "game", "amount": -240})
+    used = kid("token_use", {"id": long_one})
+    left = [t["minutes"] for t in j()["tokens"] if t["id"] == long_one]
+    check("only what fits today is taken from it", used["ok"] and left == [30] and state()["game_left"] == 30 * 60, (used, left, state()["game_left"]))
 
     # ---------- the season ----------
     web("season_save", {"kind": "steps", "count": 10})

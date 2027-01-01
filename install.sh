@@ -272,6 +272,8 @@ install -m 755 "$SRC/config/feather-session" "$SRC/bin/feather-ctl" "$SRC/config
 install -D -m 644 "$SRC/config/98feather-session" /etc/X11/Xsession.d/98feather-session
 install -D -m 755 "$SRC/tools/feather-update" /usr/local/sbin/feather-update
 install -d -m 755 /etc/feather
+# where updates come from: the address that came with the code, unless one is already set here
+/usr/local/sbin/feather-update adopt "$SRC/config/update.json" || echo "WARNING: the update address could not be saved. It can be added on the dashboard."
 /usr/local/sbin/feather-update lock-compiler || echo "WARNING: the compiler could not be closed to the child's account. Keep this line."
 say "Installing the learning apps and games (each is its own package)"
 DEBS=$(mktemp -d)
@@ -494,6 +496,6 @@ Next:
   3. Log in as '$CHILD' to see Feather.
   4. From your phone (with Tailscale on):  http://THIS-COMPUTERS-TAILSCALE-IP:8787
      The address is printed by:            tailscale ip -4
-  5. Optional, for updates from GitHub:    sudo feather-update setup
+  5. Updates: see Software Update on the dashboard. A public repository needs nothing more.
 EOF
 [ "$CAN_BUILD" = 1 ] || echo "Remember: the compiler was not installed (see the warning above)."

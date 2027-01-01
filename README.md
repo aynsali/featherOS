@@ -1,10 +1,25 @@
-# Feather OS 3.1.1, for antiX 26
+# Feather OS 3.3.0, for antiX 26
 
 A child's desktop with a game built in, and a parent dashboard you open over Tailscale. It is written in C++; the screens are drawn with Qt (QML). The look follows ChromeOS and Android, with its own icons and pictures. How it all works is in [docs/](docs/README.md).
 
-To move from 3.1.0 or 3.0.x to 3.1.1, run `install.sh` as below once. Progress and settings stay. Log the child out first, and after it finishes log in again, so that the new pointer is used. What changed is in [CHANGES.md](CHANGES.md).
+To move from 3.2.x, 3.1.x or 3.0.x to 3.3.0, run `install.sh` as below once. Progress and settings stay. What changed is in [CHANGES.md](CHANGES.md).
 
 From 3.0.x it also installs ffmpeg for screen recording and puts the compiler on the laptop, so later updates need no `sudo` (see [docs/updates.md](docs/updates.md)). It was built and checked on a test computer, not on antiX.
+
+## New in 3.3
+
+- **Updates wait for your yes.** Your child can only ask.
+- **Power button:** Feather's own menu, and no more xlock pop-up.
+- **Maximums** for screen time and games, per day and per week.
+- **Public repository** updates with no setup, a new home screen and redesigned puzzles.
+- **Your own terminal:** to set up SSH to the laptop, apart from Feather, follow [docs/ssh-from-your-terminal.md](docs/ssh-from-your-terminal.md).
+
+## New in 3.2
+
+- **Prayers:** times for Savar worked out offline, the popup and the rules. Off until you switch them on under **Prayers** on the dashboard ([docs/yawmi.md](docs/yawmi.md)).
+- **My day and Calendar:** habits, routines and to-dos around the prayers, with the Hijri date. A tick pays only after your yes.
+- **Screen time:** a day stops at **Most in a day** (4 hours to start), and part of the unused time becomes a pass.
+- Two home widget styles, a Claim widget, and a safer check behind the "not allowed" pop-up.
 
 ## New in 3.1.0
 
@@ -37,9 +52,9 @@ Log in with **your own** account, not the child's. Copy `feather-os-cpp.tar.gz` 
 
 ```
 cd ~/Downloads
-mkdir -p ~/feather-3.1.1
-tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.1.1
-cd ~/feather-3.1.1/feather-os-cpp
+mkdir -p ~/feather-3.3.0
+tar -xzf feather-os-cpp.tar.gz -C ~/feather-3.3.0
+cd ~/feather-3.3.0/feather-os-cpp
 sudo bash install.sh --check
 sudo bash install.sh
 sudo reboot
@@ -48,7 +63,7 @@ sudo reboot
 - `cd ~/Downloads` moves into your Downloads folder. `~` means your home folder.
 - `mkdir` makes a new folder, and `-p` means no complaint if it is already there. A fresh folder keeps files of older versions out.
 - `tar` unpacks archives. `-x` extracts, `-z` says it is gzip-compressed, `-f` names the file that follows, and `-C` names the folder to unpack into.
-- `cd ~/feather-3.1.1/feather-os-cpp` moves into the Feather folder.
+- `cd ~/feather-3.3.0/feather-os-cpp` moves into the Feather folder.
 - `sudo` runs a command as administrator. `bash` runs the script that follows.
 - `--check` only looks: it refreshes apt's package list, then says whether this computer can take Feather. It installs nothing.
 - Without `--check` it installs, including the four app packages.
@@ -320,6 +335,8 @@ The root service counts, not the desktop. It watches every process of the child'
 - A game opens only from **Games**, so its time is counted.
 - If the Feather bars are gone or frozen for a minute, the session ends.
 - Warnings appear above any window 5 minutes and 1 minute before the lock.
+- **Screen time > Most in a day** on the dashboard (4 hours to start) is the most a day can hold with passes and rewards. Adding time past it by hand asks first and lasts that day.
+- 80% of the normal time left unused becomes a screen time pass. Change the percent under **Feather > Rules > Tokens**.
 - **Home > Everything opened today** lists each app and when it was opened.
 
 ## Games
@@ -330,9 +347,9 @@ Install and allow games under **Home > Games**, or install them yourself with `s
 - An **action** game closes Feather to free memory, warns two minutes before the time ends, then closes the game and brings Feather back. `Super+Esc` ends a game early.
 - Game time is bought with coins, given by you, or a free amount a day (**Rules > Free game time**). It only runs down while a game is open.
 
-## Updates from your private GitHub repository
+## Updates from your GitHub repository
 
-You push code to your repository and raise a version number. The laptop looks once a day, downloads the code, compiles what changed in the background and switches over when nothing is open. If the new version does not build, fails its test or does not start, the old one stays. Setting it up, compiling on your Arch computer and every command are in [docs/updates.md](docs/updates.md).
+You push code to your repository and raise a version number. The laptop looks once a day, downloads the code and waits for your yes on the dashboard. Then it compiles what changed in the background and switches over when nothing is open. A public repository needs no setup on the laptop. If the new version does not build, fails its test or does not start, the old one stays. Setting it up, compiling on your Arch computer and every command are in [docs/updates.md](docs/updates.md).
 
 ## Backups
 

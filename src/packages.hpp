@@ -14,7 +14,7 @@
 constexpr int APP_API = 1;
 
 struct Package {
-    std::string id, name, note, type, version, qml, dir;   // type: "learning" or "game"
+    std::string id, name, note, type, version, qml, dir;   // type: "learning", "game", "tool" or "screens"
     std::string group;   // "study", "build", "play" or "tool": what a lock or study rule takes in one go
     nlohmann::json lessons = nlohmann::json::array();
 };
@@ -91,7 +91,7 @@ inline std::vector<Package> scanPackages(const std::string &root) {
         };
         Package p;
         p.id = text("id", 20), p.name = text("name", 30), p.note = text("note", 60), p.type = text("type", 10), p.version = text("version", 20), p.qml = text("qml", 40), p.dir = dir;
-        if (!std::regex_match(p.id, std::regex("[a-z][a-z0-9]*")) || p.name.empty() || (p.type != "learning" && p.type != "game" && p.type != "screens") || ids.count(p.id)) continue;
+        if (!std::regex_match(p.id, std::regex("[a-z][a-z0-9]*")) || p.name.empty() || (p.type != "learning" && p.type != "game" && p.type != "screens" && p.type != "tool") || ids.count(p.id)) continue;
         if (!p.qml.empty() && !std::regex_match(p.qml, std::regex("[A-Za-z]+\\.qml"))) continue;
         if (m.contains("api") && (!m["api"].is_number_integer() || m["api"].get<int>() > APP_API)) continue;
         p.group = text("group", 5);

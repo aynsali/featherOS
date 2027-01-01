@@ -1,0 +1,268 @@
+#!/usr/bin/python3 -I
+"""The power button on the child's desktop. Runs as root.
+
+  feather-button wire                 let Feather answer the button while the child's desktop is in front
+  feather-button unwire               give antiX's own handlers back
+  feather-button press NAME EVENT     what acpid runs: Feather's menu, or the handler that was there before
+
+Every other account keeps antiX's behaviour: the rule that was replaced is saved and run as it was.
+"""
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+TEST = os.environ.get("FEATHER_TEST") == "1" and os.getuid() == os.geteuid()
+
+
+def place(name, path):
+    return os.environ.get(name, path) if TEST else path
+
+
+EVENTS = place("FEATHER_ACPI", "/etc/acpi/events")
+ETC = place("FEATHER_ETC", "/etc/feather")
+SBIN = place("FEATHER_SBINDIR", "/usr/local/sbin")
+BIN = place("FEATHER_BINDIR", "/usr/local/bin")
+PROC = place("FEATHER_PROC", "/proc")
+VT = place("FEATHER_VT", "/sys/class/tty/tty0/active")
+SHARE = place("FEATHER_SHARE", "/usr/share/feather")
+SAVED = ETC + "/acpi"
+OWN = "feather-power"
+# how the kernel words a press, by kernel age and by how the button is built
+SAMPLES = ("button/power PBTN 00000080 00000000", "button/power PWRF 00000080 00000001",
+           "button power PWRF 00000001", "button/power LNXPWRBN:00 00000080 00000001")
+
+
+def is_power(event):
+    return bool(re.match(r"button[/ ]power\b", event))
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def write(path, text, mode=0o644):
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def setting(text, key):
+    """The line number and value of the last `key=value` line."""
+    found = (None, "")
+    for i, line in enumerate(text.split("\n")):
+        m = re.match(r"\s*%s\s*=\s*(.*?)\s*$" % key, line)
+        if m:
+            found = (i, m.group(1))
+    return found
+
+
+def takes_power(pattern):
+    try:
+        rule = re.compile(pattern)
+    except re.error:
+        return "power" in pattern
+    return any(rule.search(sample) for sample in SAMPLES)
+
+
+def rules():
+    try:
+        names = sorted(os.listdir(EVENTS))
+    except OSError:
+        return []
+    # dots: what a package upgrade or an editor leaves behind, which acpid's own rules do not use either
+    return [n for n in names if re.fullmatch(r"[A-Za-z0-9_-]+", n) and os.path.isfile(EVENTS + "/" + n)]
+
+
+def command(name, own):
+    return '%s/feather-button press %s "%%e"' % (own, name)
+
+
+def reload_acpid():
+    if not TEST:
+        subprocess.run(["pkill", "-HUP", "-x", "acpid"], capture_output=True)
+
+
+def wire():
+    if not os.path.isdir(EVENTS):
+        return
+    source, target = os.path.realpath(__file__), SBIN + "/feather-button"
+    os.makedirs(SBIN, exist_ok=True)
+    if source != os.path.realpath(target) and read(source) != read(target):
+        shutil.copyfile(source, target + ".new")
+        os.chmod(target + ".new", 0o755)
+        os.replace(target + ".new", target)
+    os.makedirs(SAVED, 0o755, exist_ok=True)
+    changed, covered = False, False
+    for name in rules():
+        if name == OWN:
+            continue
+        path = EVENTS + "/" + name
+        text = read(path)
+        _, pattern = setting(text, "event")
+        line, action = setting(text, "action")
+        if line is None or not takes_power(pattern):
+            continue
+        covered = True
+        if "feather-button" in action:
+            continue
+        write(SAVED + "/" + name, json.dumps({"action": action, "line": text.split("\n")[line]}))
+        lines = text.split("\n")
+        lines[line] = "action=" + command(name, SBIN)
+        write(path, "\n".join(lines))
+        changed = True
+    mine = EVENTS + "/" + OWN
+    if covered:
+        if os.path.exists(mine):
+            os.remove(mine)
+            changed = True
+    elif not os.path.exists(mine):
+        write(mine, "# Added by Feather OS: antiX has no rule of its own for the power button here.\n"
+                    "event=button[ /]power\naction=%s\n" % command(OWN, SBIN))
+        changed = True
+    if changed:
+        reload_acpid()
+
+
+def unwire():
+    changed = False
+    try:
+        saved = os.listdir(SAVED)
+    except OSError:
+        saved = []
+    for name in saved:
+        path = EVENTS + "/" + name
+        try:
+            kept = json.loads(read(SAVED + "/" + name))
+        except ValueError:
+            continue
+        text = read(path)
+        line, action = setting(text, "action")
+        # a rule that a package has since replaced is left as the package made it
+        if line is not None and "feather-button" in action:
+            lines = text.split("\n")
+            lines[line] = kept["line"]
+            write(path, "\n".join(lines))
+            changed = True
+        os.remove(SAVED + "/" + name)
+    if os.path.exists(EVENTS + "/" + OWN):
+        os.remove(EVENTS + "/" + OWN)
+        changed = True
+    if changed:
+        reload_acpid()
+
+
+def original(name, event):
+    """What antiX did before Feather took the rule."""
+    try:
+        action = json.loads(read(SAVED + "/" + name))["action"]
+    except (ValueError, KeyError):
+        return 0
+    if TEST:
+        return subprocess.run(["/bin/sh", "-c", action.replace("%e", event)]).returncode
+    os.execv("/bin/sh", ["sh", "-c", action.replace("%e", event)])
+
+
+def processes(uid):
+    """(pid, name, environment) of the account's processes."""
+    found = []
+    for pid in os.listdir(PROC):
+        if not pid.isdigit():
+            continue
+        try:
+            if os.stat(PROC + "/" + pid).st_uid != uid:
+                continue
+        except OSError:
+            continue
+        env = dict(x.split("=", 1) for x in read(PROC + "/" + pid + "/environ").split("\0") if "=" in x)
+        found.append((int(pid), read(PROC + "/" + pid + "/comm").strip(), env))
+    return found
+
+
+def in_front(display):
+    """False only when another screen is clearly showing, such as the parent's own text console."""
+    active = read(VT).strip()
+    number = display.split(".")[0]
+    for pid in os.listdir(PROC):
+        if not pid.isdigit() or read(PROC + "/" + pid + "/comm").strip() not in ("Xorg", "X", "Xorg.wrap"):
+            continue
+        args = read(PROC + "/" + pid + "/cmdline").split("\0")
+        vt = next((a[2:] for a in args if re.fullmatch(r"vt\d+", a)), "")
+        if number in args and vt and active:
+            return active == "tty" + vt
+    return True
+
+
+def desktop():
+    """The child's account and its desktop, when that is what the button was pressed on."""
+    child = read(ETC + "/child").strip()
+    try:
+        user = pwd.getpwnam(child)
+    except KeyError:
+        return None
+    mine = processes(user.pw_uid)
+    session = [p for p in mine if p[1] == "feather-session"]
+    if not session:
+        return None
+    shells = [p for p in mine if p[1] == "feather-shell"]
+    env = (shells or session)[0][2]
+    if not in_front(env.get("DISPLAY", ":0")):
+        return None
+    return user, env, bool(shells)
+
+
+def as_child(user, env, *args):
+    keep = {"PATH": "/usr/local/bin:/usr/bin:/bin"}
+    if env.get("XDG_RUNTIME_DIR"):
+        keep["XDG_RUNTIME_DIR"] = env["XDG_RUNTIME_DIR"]
+    who = {} if TEST else {"user": user.pw_uid, "group": user.pw_gid, "extra_groups": []}
+    try:
+        return subprocess.run([BIN + "/feather-ctl", *args], env=keep, timeout=5, capture_output=True, **who).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def press(name, event):
+    # after going back to an older version, which has no menu, antiX's handler is the one to use
+    if not is_power(event) or not os.path.exists(SHARE + "/tools/feather-button"):
+        return original(name, event)
+    found = desktop()
+    if not found:
+        return original(name, event)
+    user, env, shell = found
+    if not shell:  # a game has the whole computer: close it, and the desktop comes back
+        as_child(user, env, "--end-game")
+    for _ in range(1 if shell else 20):
+        if as_child(user, env, "power"):
+            return 0
+        time.sleep(0.5)
+    return original(name, event)  # the desktop does not answer: the button must still do something
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "press":
+        return press(sys.argv[2], sys.argv[3])
+    if os.geteuid() != 0 and not TEST:
+        print("Run it with sudo.", file=sys.stderr)
+        return 1
+    if sys.argv[1:] == ["wire"]:
+        wire()
+    elif sys.argv[1:] == ["unwire"]:
+        unwire()
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)

@@ -105,6 +105,14 @@ ColumnLayout {
                               : st.before > 0 ? (st.avg >= st.before ? "Up " : "Down ") + Math.round(Math.abs(st.avg - st.before) / st.before * 100) + "% on the week before" : ""
                     }
                 }
+                Muted {
+                    visible: st.span === "day" && S.day_max > S.limit
+                    text: "Up to " + Theme.hm(S.day_max) + " with passes"
+                }
+                Muted {
+                    visible: st.span === "day" && !!S.maxima && S.maxima.screen_week_left >= 0
+                    text: visible ? Theme.hm(S.maxima.screen_week_left) + " left this week, which starts on Monday" : ""
+                }
                 // week: one bar a day, in category colours; press a day to read it
                 Row {
                     visible: st.span === "week"
@@ -211,6 +219,9 @@ ColumnLayout {
                         Cell { width: parent.width; enabled: false; icon: "moon"; tile: "#5856d6"; title: "Downtime"; value: S.settings.bed_enabled ? S.settings.bed_on + " to " + S.settings.bed_off : "Off" }
                         Cell { width: parent.width; enabled: false; icon: "book"; tile: "#0a84ff"; title: "School days"; value: Theme.hm((S.settings.daily_minutes || 0) * 60) }
                         Cell { width: parent.width; enabled: false; icon: "sun"; tile: "#ff9500"; title: S.settings.weekend === "fri-sat" ? "Fri and Sat" : "Sat and Sun"; value: Theme.hm((S.settings.weekend_minutes || 0) * 60) }
+                        Cell { width: parent.width; enabled: false; icon: "clock"; tile: "#1f7a68"; title: "Most in a day"; value: Theme.hm((S.settings.day_max || 240) * 60) }
+                        Cell { width: parent.width; enabled: false; visible: S.settings.week_max > 0; icon: "clock"; tile: "#1f7a68"; title: "Most in a week"; value: Theme.hm((S.settings.week_max || 0) * 60) }
+                        Cell { width: parent.width; enabled: false; icon: "play-fill"; tile: "#1462c2"; title: "Games, most"; value: Theme.hm((S.settings.game_day_max || 0) * 60) + " a day" + (S.settings.game_week_max > 0 ? ", " + Theme.hm(S.settings.game_week_max * 60) + " a week" : "") }
                         Cell { width: parent.width; enabled: false; icon: "lock"; tile: "#ff3b30"; title: "Stopped apps"; value: (S.settings.blocked || []).join(", ") || "None" }
                         Cell { width: parent.width; enabled: false; last: true; icon: "eye"; tile: "#34a853"; title: "Allowed sites"; value: (S.settings.allowed_sites || []).join(", ") || "None" }
                     }

@@ -352,7 +352,7 @@ Item {
                 id: stall
                 visible: rewards.tab === "shop" && rewards.cat === "Tokens"
                 Repeater {
-                    model: rewards.tab === "shop" && rewards.cat === "Tokens" ? (rewards.journey.market || []).filter(function (i) { var c = rewards.journey.caps || {}; return i.on && i.minutes <= (i.kind === "game" ? c.game : c.screen) }) : []
+                    model: rewards.tab === "shop" && rewards.cat === "Tokens" ? (rewards.journey.market || []).filter(function (i) { var c = rewards.journey.caps || {}; return i.on && (i.kind !== "game" || c.game > 0) }) : []
                     Poster {
                         width: stall.cell
                         readonly property bool game: modelData.kind === "game"

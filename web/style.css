@@ -312,3 +312,24 @@ pre.preview{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monosp
 .chest-art{width:52px;height:52px;flex:none;order:-1;margin-right:4px}
 .card svg.chart { display:block; width:100%; height:auto; margin:10px 0 6px; }
 .card svg.chart rect { stroke:none; opacity:.9; }
+
+/* prayers */
+.cell .art{flex:none;border-radius:12px;display:block}
+.cell.later .art{opacity:.55}
+.cell.stack{flex-wrap:wrap}
+.cell.stack .grow{flex:1 1 calc(100% - 60px)}
+.cell .acts{display:flex;gap:8px;flex:1 0 100%;justify-content:flex-end}
+.cell .said{font-weight:700}
+:root[data-theme=light] .cell .said{filter:brightness(.72)}
+.cell input[type=number][data-pn=lat],.cell input[type=number][data-pn=lng]{width:104px}
+/* My day, and empty places */
+.weekbars{display:flex;gap:8px;align-items:flex-end;margin-top:12px}
+.weekbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
+.weekbar i{display:block;width:100%;max-width:28px;min-height:4px;max-height:64px;border-radius:7px;background:#34c759}
+.weekbar{height:104px}
+.weekbar span{font-size:12px;opacity:.7}
+.weekbar small{font-size:11px;opacity:.55}
+.emptybox{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 20px}
+.emptybox b{font-size:17px}
+.emptybox span{font-size:14px;opacity:.65;max-width:34ch}
+.emptybox .pillbtn{margin-top:8px}

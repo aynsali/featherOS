@@ -497,7 +497,7 @@ struct Quests : Academic {
         }
         // screen time from a goal waits for an hour when it can be used: not bedtime, not while the parent has it locked
         if (int owed = s.value("screen_owed", 0))
-            if (screenReward(owed)) s["screen_owed"] = 0, dirty = true;
+            if (const int got = screenReward(owed)) s["screen_owed"] = owed - got, dirty = true;
     }
     static int daysBetween(const std::string &from, const std::string &to) {
         auto at = [](const std::string &d) {

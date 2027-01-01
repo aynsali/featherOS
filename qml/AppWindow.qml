@@ -68,9 +68,16 @@ Item {
         readonly property color surface2: Theme.s2
         readonly property color accent: Theme.accent
         readonly property real gameLeft: S.game_left || 0
+        // why no pass would help now: one of the parent's maximums for games is reached
+        readonly property string gameOver: !S.maxima || S.maxima.game_room >= 1 ? ""
+            : S.maxima.game_week_binds ? "This week's game time is used up" : "That is the most game time for today"
         readonly property string day: S.day || ""
         readonly property var solved: S.puzzles || ({})
-        function done(puzzle, seconds) { Theme.act("puzzle_solved", {puzzle: puzzle, seconds: seconds}) }
+        readonly property var log: S.puzzle_log || ({})          // best time, days in a row, days solved
+        readonly property var boards: S.puzzle_boards || ({})    // half done ones, kept until the end of the day
+        readonly property bool reports: true                     // done() answers what was earned
+        function done(puzzle, seconds, hints, then) { Theme.act("puzzle_solved", {puzzle: puzzle, seconds: seconds, hints: hints || 0}, then, then ? function () { then(null) } : undefined) }
+        function keep(puzzle, board) { sh.call("puzzle_keep", {puzzle: puzzle, board: board}, function () {}) }
         // the app API, version 1 (docs/api.md)
         readonly property int api: 1
         readonly property string app: win.app

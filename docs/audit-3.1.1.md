@@ -28,7 +28,7 @@ rule or work is lost or a feature does not work; medium is a fault seen in ordin
 | 7 | Medium | Code: running a program that uses input() with the box empty shows a raw EOFError. |
 | 8 | Low | "Run with:" does not put quotes round values that hold spaces. |
 | 9 | Medium | Badges page leaves the right quarter of the window empty. |
-| 10 | Medium | Reward cards (chest opening, gifts, tokens) use a bright outline and a line icon in a flat circle, which Abdullah does not like. |
+| 10 | Medium | Reward cards (chest opening, gifts, tokens) use a bright outline and a line icon in a flat circle, which the parent does not like. |
 | 11 | Low | Notes is a very strong purple with a large empty area. |
 | 12 | Low | Build: check the progress bar colour and that a code result does not push the question off the screen. |
 

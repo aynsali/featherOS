@@ -83,7 +83,7 @@ struct Rules : Watch {
         return !findApp(id) || (s["game_tags"].is_object() && s["game_tags"].contains(id));
     }
     bool inStudyList(const std::string &id) {
-        if (ALWAYS_ON.count(id)) return true;
+        if (ALWAYS_ON.count(id) || id == "yawmi" || id == "calendar") return true;   // the day and its calendar are never study's enemy
         for (auto &x : s["study"]["apps"])
             if (x == id) return true;
         return false;

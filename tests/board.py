@@ -174,6 +174,23 @@ if has:
     web("game_time", {"minutes": 30})
     first, second = kid("puzzle_solved", {"puzzle": "nests", "seconds": 40}), kid("puzzle_solved", {"puzzle": "nests", "seconds": 40})
     check("a puzzle pays once a day", first["ok"] and first["data"]["gained"] == 5 and second["data"]["gained"] == 0, (first, second))
+    # the best time without hints, days in a row, and half done boards
+    log = state()["puzzle_log"]["nests"]
+    check("the first time is the best time", log["best"] == 40 and log["run"] == 1 and log["count"] == 1 and len(log["days"]) == 1 and first["data"]["run"] == 1 and first["data"]["coins"] == {"b": 3}, log)
+    check("a board is kept", kid("puzzle_keep", {"puzzle": "flight", "board": "flight.12.1.000102"})["ok"] and state()["puzzle_boards"] == {"flight": "flight.12.1.000102"}, state()["puzzle_boards"])
+    check("nothing else can be kept there", not any(kid("puzzle_keep", {"puzzle": p, "board": b})["ok"] for p, b in (("flight", "x" * 401), ("flight", "<b>"), ("../x", "a"), ("FLIGHT", "a"))))
+    check("a solved one keeps no board", kid("puzzle_keep", {"puzzle": "nests", "board": "nests.1.0.0"})["ok"] and "nests" not in state()["puzzle_boards"])
+    kid("puzzle_solved", {"puzzle": "flight", "seconds": 90, "hints": 2})
+    v = state()
+    check("with hints it counts, but is no best time", v["puzzle_log"]["flight"]["best"] == 0 and v["puzzle_log"]["flight"]["count"] == 1 and v["puzzle_boards"] == {}, v["puzzle_log"]["flight"])
+    def dayShift(back):   # as if the last one was solved `back` days ago
+        stop(); d = json.load(open(STATE)); l = d["puzzle_log"]["nests"]
+        l["last"] = (datetime.date.fromisoformat(d["today"]["date"]) - datetime.timedelta(days=back)).isoformat(); l["run"] = 4; l["days"] = [l["last"]]
+        d["today"]["puzzles"].pop("nests", None); json.dump(d, open(STATE, "w")); start()
+    dayShift(1); kid("puzzle_solved", {"puzzle": "nests", "seconds": 30}); log = state()["puzzle_log"]["nests"]
+    check("the next day makes five in a row, and a faster one is the new best", log["run"] == 5 and log["longest"] == 5 and log["best"] == 30 and len(log["days"]) == 2, log)
+    dayShift(2); shown = state()["puzzle_log"]["nests"]["run"]; kid("puzzle_solved", {"puzzle": "nests", "seconds": 50}); log = state()["puzzle_log"]["nests"]
+    check("a missed day starts again at one", shown == 0 and log["run"] == 1 and log["longest"] == 5 and log["best"] == 30, (shown, log))
 
 # the parent raises and lowers time and coins, live
 before = state()

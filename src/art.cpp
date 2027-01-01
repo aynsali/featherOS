@@ -299,6 +299,57 @@ static QImage wall(const QString &dir, const QString &name, int w, int h, int ra
     return out;
 }
 
+// The wallpaper as seen through frosted glass: blurred once for each wallpaper, size and theme and kept, then
+// each piece cuts out the part behind it.
+static QImage frost(const QString &dir, const QString &name, int w, int h, const QStringList &at) {
+    static QString made;
+    static QImage soft;
+    const int x = at.value(0).toInt(), y = at.value(1).toInt(), sw = at.value(2).toInt(), sh = at.value(3).toInt(), radius = at.value(4).toInt();
+    const QString shade = at.value(5);
+    const QString key = name + QString::number(sw) + "x" + QString::number(sh) + shade;
+    if (key != made && sw > 0 && sh > 0) {
+        const QImage full = wall(dir, name, sw, sh, 0, shade);
+        QImage small = full.scaled(qMax(1, sw / 8), qMax(1, sh / 8), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        for (int pass = 0; pass < 2; ++pass)
+            small = small.scaled(qMax(1, small.width() / 2), qMax(1, small.height() / 2), Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                        .scaled(small.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        soft = small.scaled(sw, sh, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        made = key;
+    }
+    QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    if (soft.isNull()) return out;
+    QPainter p(&out);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath frame;
+    frame.addRoundedRect(QRectF(0, 0, w, h), radius, radius);
+    p.setClipPath(frame);
+    p.drawImage(QPoint(0, 0), soft, QRect(x, y, w, h));
+    return out;
+}
+
+// A wrapped present and a lightning bolt, drawn as objects.
+static QString giftArt() {
+    return "<ellipse cx=\"50\" cy=\"91\" rx=\"34\" ry=\"5\" fill=\"#000000\" fill-opacity=\".22\"/>"
+           "<rect x=\"20\" y=\"46\" width=\"60\" height=\"44\" rx=\"8\" fill=\"#e5484d\"/>"
+           "<rect x=\"20\" y=\"46\" width=\"60\" height=\"10\" fill=\"#b92f3b\"/>"
+           "<rect x=\"43\" y=\"46\" width=\"14\" height=\"44\" fill=\"#ffd166\"/>"
+           "<rect x=\"13\" y=\"32\" width=\"74\" height=\"18\" rx=\"7\" fill=\"#ff6b70\"/>"
+           "<rect x=\"18\" y=\"35\" width=\"24\" height=\"4\" rx=\"2\" fill=\"#ffffff\" fill-opacity=\".4\"/>"
+           "<rect x=\"43\" y=\"32\" width=\"14\" height=\"18\" fill=\"#ffe08a\"/>"
+           "<path d=\"M49 32 C40 30 24 28 25 18 C27 8 43 12 49 32 Z\" fill=\"#ffd166\"/>"
+           "<path d=\"M51 32 C60 30 76 28 75 18 C73 8 57 12 51 32 Z\" fill=\"#ffc23d\"/>"
+           "<path d=\"M44 27 C38 25 31 23 32 19 C34 15 41 19 44 27 Z\" fill=\"#c98f12\"/>"
+           "<path d=\"M56 27 C62 25 69 23 68 19 C66 15 59 19 56 27 Z\" fill=\"#c98f12\"/>"
+           "<circle cx=\"50\" cy=\"31\" r=\"7\" fill=\"#ffd166\"/>";
+}
+static QString boltArt() {
+    return "<ellipse cx=\"48\" cy=\"92\" rx=\"24\" ry=\"5\" fill=\"#000000\" fill-opacity=\".22\"/>"
+           "<path d=\"M57 9 L22 56 Q19 61 25 61 L44 61 L35 87 Q33 94 39 89 L79 40 Q82 35 76 35 L56 35 L66 12 Q68 5 57 9 Z\" fill=\"#0e9db0\" transform=\"translate(3 3)\"/>"
+           "<path d=\"M57 9 L22 56 Q19 61 25 61 L44 61 L35 87 Q33 94 39 89 L79 40 Q82 35 76 35 L56 35 L66 12 Q68 5 57 9 Z\" fill=\"#45e0f2\"/>"
+           "<path d=\"M56 14 L29 53 L44 53 Z\" fill=\"#ffffff\" fill-opacity=\".55\"/>";
+}
+
 // image://art/<kind>/<name>[/<extra>]
 QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested) {
     QStringList p = QUrl::fromPercentEncoding(id.toUtf8()).split('/');
@@ -319,6 +370,25 @@ QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested)
         QString shape = data()["G"].toObject()[name].toString(data()["G"].toObject()["spark"].toString()), colour = "#" + p.value(2, "ffffff");
         shape.replace("currentColor", colour).replace("\"#fff\"", "\"#ffffff\"");
         img = render("0 0 24 24", "<g fill=\"" + colour + "\">" + shape + "</g>", w, w);
+    } else if (kind == "sky") {   // the picture of one prayer's time of day; the dashboard shows the same files
+        img = QImage(w, w, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QSvgRenderer picture(dir + "/../web/sky-" + QString(name).remove('.') + ".svg");
+        QPainter painter(&img);
+        painter.setRenderHint(QPainter::Antialiasing);
+        picture.render(&painter, QRectF(0, 0, w, w));
+    } else if (kind == "pic") {   // a drawing kept in web/, which the dashboard shows too: habits and empty places;
+        // pic/<folder>/<name> is one from ui/pics. Drawn here, because Qt's picture plugin for SVG is a package of its own
+        // that the installer doesn't ask for
+        const auto safe = [](QString part) { return part.remove('.').remove('/'); };
+        const QString file = safe(p.value(2));
+        QSvgRenderer picture(file.isEmpty() ? dir + "/../web/" + safe(name) + ".svg" : dir + "/pics/" + safe(name) + "/" + file + ".svg");
+        picture.setAspectRatioMode(Qt::KeepAspectRatio);
+        img = QImage(w, h, QImage::Format_ARGB32_Premultiplied);
+        img.fill(Qt::transparent);
+        QPainter painter(&img);
+        painter.setRenderHint(QPainter::Antialiasing);
+        picture.render(&painter, QRectF(0, 0, w, h));
     } else if (kind == "ftype")
         img = fileIcon(name, p.value(2), w);
     else if (kind == "app")
@@ -382,6 +452,10 @@ QImage Art::requestImage(const QString &id, QSize *size, const QSize &requested)
         img = road(name.toInt(), QColor("#" + p.value(2)), QColor("#" + p.value(3)), p.value(4) == "walked", p.value(4) == "gold", w, h);
     else if (kind == "wall")
         img = wall(dir, name, w, h, p.value(2).toInt(), p.value(3));
+    else if (kind == "frost")
+        img = frost(dir, name, w, h, p.value(2).split(','));
+    else if (kind == "thing")
+        img = render("0 0 100 100", name == "bolt" ? boltArt() : giftArt(), w, w);
     if (size) *size = img.size();
     return img;
 }

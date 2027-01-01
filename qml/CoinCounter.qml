@@ -18,11 +18,18 @@ Rectangle {
         NumberAnimation { target: cc; property: "scale"; to: 1; duration: 320; easing.type: Easing.OutBack }
     }
     height: Reward.size.chip; width: row.implicitWidth + 22; radius: height / 2
-    color: Reward.coin.tint
+    color: Theme.losing ? "#4a1418" : Reward.coin.tint
+    border.width: Theme.losing ? 1.5 : 0; border.color: "#ff6b6b"
+    SequentialAnimation {   // a slow red pulse while they are going down
+        running: Theme.losing && !Reward.calm && cc.visible; loops: Animation.Infinite
+        onStopped: cc.opacity = 1
+        NumberAnimation { target: cc; property: "opacity"; to: 0.55; duration: 700 }
+        NumberAnimation { target: cc; property: "opacity"; to: 1; duration: 700 }
+    }
     Row {
         id: row
         anchors.centerIn: parent; spacing: 7
         Coin { kind: cc.kind; size: 24; anchors.verticalCenter: parent.verticalCenter }
-        Label { anchors.verticalCenter: parent.verticalCenter; text: Math.round(cc.shown); size: 16; font.weight: Font.Bold; color: Reward.coin.onTint }
+        Label { anchors.verticalCenter: parent.verticalCenter; text: Math.round(cc.shown); size: 16; font.weight: Font.Bold; color: Theme.losing ? "#ffb4ab" : Reward.coin.onTint }
     }
 }

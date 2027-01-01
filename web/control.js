@@ -16,7 +16,7 @@ function saveFile(name, data, type) {
 const clockShort = at => new Date(at * 1000).toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit"});
 const nowDoing = () => S.game_running ? "Playing " + esc(S.game_running) : !S.online ? "Not logged in" : S.on_break ? "On a break" : "In use: " + esc(!S.app || S.app === "Desktop" ? "home screen" : S.app);
 const laptopOn = () => S.online || !!S.game_running;
-const waitingCount = () => S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length + allWaiting().length + held().length;
+const waitingCount = () => S.requests.filter(r => r.status === "waiting").length + S.quests.filter(q => q.status === "waiting").length + allWaiting().length + held().length + ((S.yawmi || {}).review || []).length + (updateWaits() ? 1 : 0);
 
 /* ---------- the laptop's app icons ---------- */
 // Feather's apps use the laptop's own drawings; an antiX app uses its launcher's picture, fetched once.
@@ -122,14 +122,14 @@ function studyWords() {
   const n = (st.plan || []).length;
   return n ? "Off. " + n + (n === 1 ? " time" : " times") + " planned" : "Off";
 }
-PAGES.now = {title:"Home", sig:() => JSON.stringify([S.laptop_alerts, S.held, S.screens, S.study, taking]), html() {
+PAGES.now = {title:"Home", sig:() => JSON.stringify([S.laptop_alerts, S.held, S.screens, S.study, taking, (S.salah || {}).news, (S.salah || {}).today]), html() {
   const used = Object.entries(S.apps).sort((a, b) => b[1] - a[1]).slice(0, 5), top = used.length ? used[0][1] : 1;
   const waiting = waitingRows(), files = held().length, last = shotsNewest()[0];
   if (last) loadShot(last.id);
   const st = S.study || {};
-  return laptopBanner() +
+  return laptopBanner() + prayerBanner() +
     '<section class="hero">' + dial(Math.max(0, S.limit - S.used), S.limit) + '<div><h2>' + nowDoing() + '</h2>' +
-      '<div class="state"><span class="dot ' + (S.lock ? "bad" : laptopOn() ? "on" : "") + '"></span>' + (S.lock ? lockWords[S.lock] : hm(S.used) + " of screen time used today") + '</div>' +
+      '<div class="state"><span class="dot ' + (S.lock ? "bad" : laptopOn() ? "on" : "") + '"></span>' + (S.lock ? lockWords[S.lock] : hm(S.used) + " of screen time used today" + (S.day_max > S.limit ? ", up to " + hm(S.day_max) + " with passes" : "") + ((S.maxima || {}).screen_week_left >= 0 ? " · " + hm(S.maxima.screen_week_left) + " left this week" : "")) + '</div>' +
       '<div class="row">' + (S.lock === "parent" ? '<button type="button" class="btn main" data-unlock>' + icon("unlock") + 'Unlock</button>' : '<button type="button" class="btn main" data-lock>' + icon("lock") + 'Lock now</button>') +
         '<button type="button" class="btn" data-msg>' + icon("send") + 'Message</button><button type="button" class="btn" data-take' + (taking || !laptopOn() ? " disabled" : "") + '>' + icon("camera") + 'Screenshot</button></div>' +
       '<div class="quick">Screen time<button type="button" class="pillbtn" data-adj="screen:-15">−15</button><button type="button" class="pillbtn" data-adj="screen:15">+15</button><button type="button" class="pillbtn" data-adj="screen:30">+30</button><button type="button" class="pillbtn" data-adjx="screen" aria-label="Another amount of screen time">' + icon("pen") + '</button></div>' +
@@ -148,6 +148,7 @@ PAGES.now = {title:"Home", sig:() => JSON.stringify([S.laptop_alerts, S.held, S.
     '</div>';
 }, wire(el) {
   wireAdjust(el);
+  wirePrayerRows(el);
   on(el, "[data-go]", b => open_(b.dataset.go));
   on(el, "[data-unlock]", () => act("lock", {on:false, note:""}, "Unlocked"));
   on(el, "[data-lock]", () => textSheet("Lock now", "Lock", "Note shown on the lock screen (optional)", 200, note => act("lock", {on:true, note}, "Locked")));
@@ -175,7 +176,7 @@ function loadThumb(h) {
   THUMBS[h.id] = "";
   api("file_preview", {id:h.id}).then(f => { if (f.kind.startsWith("image/")) { THUMBS[h.id] = "data:" + f.kind + ";base64," + f.data; draw(true); } }).catch(() => {});
 }
-PAGES.approvals = {title:"Approvals", sig:() => JSON.stringify([S.held, S.audio, S.file_types, S.learn]), html() {
+PAGES.approvals = {title:"Approvals", sig:() => JSON.stringify([S.held, S.audio, S.file_types, S.learn, S.update]), html() {
   const files = held(), waiting = waitingRows(), types = S.file_types || [], audio = S.audio || [];
   files.slice(0, 24).forEach(loadThumb);
   return (files.length || waiting ? "" : group(cell({icon:"check", colour:"#34c759", title:"Nothing is waiting", sub:"Downloads, coin requests and finished chores show up here."}))) +

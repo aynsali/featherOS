@@ -33,10 +33,10 @@ const chev = () => icon("chev", "chev");
 const tile = (n, colour) => '<span class="tile"' + (colour ? ' style="--c:' + colour + '"' : "") + '>' + icon(n) + '</span>';
 
 /* ---------- lists and controls ---------- */
-// one row: {icon, colour, title, sub, value, attr, chev, cls, right}
+// one row: {icon or art, colour, title, sub, value, attr, chev, cls, right}. art is a drawn picture, used whole
 function cell(o) {
   const tag = o.attr ? "button" : "div";
-  return '<' + tag + (o.attr ? ' type="button" ' + o.attr : "") + ' class="cell' + (o.icon ? " ic" : "") + (o.cls ? " " + o.cls : "") + '">' + (o.icon ? tile(o.icon, o.colour) : "") +
+  return '<' + tag + (o.attr ? ' type="button" ' + o.attr : "") + ' class="cell' + (o.icon || o.art ? " ic" : "") + (o.cls ? " " + o.cls : "") + '">' + (o.art ? '<img class="art" src="/' + o.art + '.svg" alt="" width="40" height="40">' : o.icon ? tile(o.icon, o.colour) : "") +
     '<span class="grow">' + o.title + (o.sub ? '<small>' + o.sub + '</small>' : "") + '</span>' + (o.value !== undefined ? '<span class="value">' + o.value + '</span>' : "") + (o.right || "") + (o.chev ? chev() : "") + '</' + tag + '>';
 }
 const group = rows => '<div class="group">' + rows + '</div>';
@@ -120,7 +120,7 @@ async function api(op, args) {
   return out.data;
 }
 async function act(op, args, done) {
-  try { const d = await api(op, args); if (d && d.level !== undefined) S = d; if (done) toast(done); draw(true); return true; }
+  try { const d = await api(op, args); if (d && d.level !== undefined) S = d; if (done || (d && d.said)) toast((d && d.said) || done); draw(true); return true; }
   catch (e) { toast(e.message); return false; }
 }
 function login(err) {
@@ -174,7 +174,7 @@ function updateSheet() {
     live:true,
     draw() {
       const u = installedAt(), h = S.health || {};
-      const state = !u.configured ? "Not set up. On the computer, run: sudo feather-update setup"
+      const state = !u.configured ? "No address for updates yet. Add your repository below."
         : u.state === "installing" ? "Installing. The dashboard may drop out for a moment."
         : u.state === "downloading" ? "Downloading the new version…" : u.state === "checking" ? "Checking…"
         : u.state === "building" ? "Building on the computer" + (u.progress >= 0 ? ", " + u.progress + "% done" : "") + ". The old version keeps working."
@@ -188,6 +188,8 @@ function updateSheet() {
               (u.busy ? "" : cell({title:"Update now", attr:"data-go", cls:"tint"}))) : "") +
           (state ? foot(esc(state)) : "") +
           (u.configured ? group(cell({title:"Check for an update", attr:"data-check", cls:"tint"})) : "") +
+          label("Where updates come from") + group(cell({title:"Repository", sub:u.repo ? esc(u.repo) + (u.branch ? ", branch " + esc(u.branch) : "") : "Not set", attr:"data-addr", chev:true})) +
+          foot("A public repository on GitHub needs nothing else. A private one also needs a token, set on the computer with: sudo feather-update setup") +
           label("How updates happen") + group(toggle("uauto", "Install by itself", "Builds in the background and switches over when nothing is open", u.auto) + toggle("uchild", "Child can update", "The button in Settings, Update", u.child_may)) +
           (u.previous ? group(cell({title:"Go back to version " + esc(u.previous), attr:"data-back", cls:"red"})) : "") +
           (u.log && u.log.length ? label("Update history") + group(u.log.slice(0, 12).map(e => '<div class="cell"><span class="grow">' + esc(e.text) + '<small>' + when(e.at) + '</small></span></div>').join("")) : "") +
@@ -201,10 +203,16 @@ function updateSheet() {
       on(el, "[data-check]", () => act("update_check", {}, "Checking").then(again));
       on(el, "[data-go]", () => sure("The screen on the computer blinks while it changes over. Progress is backed up first.", "Update now", () => act("update_install", {}, "Updating").then(again)));
       on(el, "[data-back]", () => sure("The computer goes back to the version it had before. Progress stays.", "Go back", () => act("update_rollback", {}, "Going back").then(again)));
+      on(el, "[data-addr]", addressSheet);
       on(el, "#uauto, #uchild", () => act("update_options", {auto:el.querySelector("#uauto").checked, child:el.querySelector("#uchild").checked}, "Saved").then(again), "change");
     }
   });
 }
+// changing where updates come from asks for the password again
+const addressSheet = () => formSheet("Update address", "Save", group(field("ur", "owner/name, or its GitHub address", 200) + field("ub", "Branch (leave empty for the main one)", 100)) +
+    group('<div class="cell"><input type="password" id="up" placeholder="Parent password" autocomplete="current-password"></div>') +
+    foot("The computer installs whatever this repository holds, so give only one that you trust. An empty address stops updates."),
+  v => act("update_address", {repo:v("ur").value.trim(), branch:v("ub").value.trim(), password:v("up").value}, "Saved"));
 const backupKind = n => n.startsWith("day-") ? "Daily" : n.startsWith("manual-") ? "Made by you" : "Before an update or restore";
 function backupSheet() {
   openSheet({
@@ -231,24 +239,36 @@ function openedSheet() {
 const lockWords = {parent:"Locked by you", bedtime:"Locked for bedtime", time:"Locked, screen time used up", "":"Unlocked"};
 const price = c => Object.entries(c).map(([k, v]) => v + " " + ({g:"gold", s:"silver", b:"bronze"})[k]).join(" + ");
 const COIN = [["g","Gold"],["s","Silver"],["b","Bronze"]];
+// an update that waits for the parent's yes
+const updateWaits = () => { const u = S.update || {}; return !!(u.ready && u.available && !u.auto && !u.busy && !u.skipped); };
 function waitingRows() {
-  return S.requests.filter(r => r.status === "waiting").map(r => cell({icon:"gift", colour:"#ff9500", title:esc(r.title), sub:price(r.cost) + " · " + when(r.at),
+  const u = S.update || {}, news = String(u.notes || "").replace(/\s+/g, " ").trim();
+  return (updateWaits() ? cell({icon:"update", colour:"#0a84ff", title:"Update " + esc(u.available) + (u.asked ? " (your child asked)" : ""), sub:esc(news ? news.slice(0, 220) + (news.length > 220 ? "…" : "") : "Installs only after your yes. The laptop's screen blinks once."),
+      cls:"stack", right:'<span class="acts"><button class="pillbtn" data-uno>Not this one</button><button class="pillbtn main" data-uok>Install</button></span>'}) : "") + S.requests.filter(r => r.status === "waiting").map(r => cell({icon:"gift", colour:"#ff9500", title:esc(r.title), sub:price(r.cost) + " · " + when(r.at),
       right:'<button class="pillbtn" data-rno="' + r.id + '">No</button><button class="pillbtn main" data-rok="' + r.id + '">Yes</button>'})).join("") +
     S.quests.filter(q => q.status === "waiting").map(q => cell({icon:"flag", colour:"#34c759", title:esc(q.title), sub:"Says it is done · " + q.xp + " XP",
       right:'<button class="pillbtn" data-qno="' + q.id + '">Not yet</button><button class="pillbtn main" data-qok="' + q.id + '">Approve</button>'})).join("");
 }
 let draft = null;   // rules being edited, until Save
-const rulesNow = () => { const s = S.settings; return {daily_minutes:s.daily_minutes, weekend_minutes:s.weekend_minutes, weekend:s.weekend === "fri-sat" ? "fri-sat" : "sat-sun",
+const rulesNow = () => { const s = S.settings; return {daily_minutes:s.daily_minutes, weekend_minutes:s.weekend_minutes, day_max:s.day_max, week_max:s.week_max, game_day_max:s.game_day_max, game_week_max:s.game_week_max, weekend:s.weekend === "fri-sat" ? "fri-sat" : "sat-sun",
   bed_enabled:!!s.bed_enabled, only_installed:!!s.only_installed, capture:s.capture !== false, game_minutes:s.game_minutes, bed_on:s.bed_on, bed_off:s.bed_off, allowed_sites:s.allowed_sites.slice(), blocked:s.blocked.slice(), games:s.games.slice()}; };
 const changed = () => draft && JSON.stringify(draft) !== JSON.stringify(rulesNow());
 
 const PAGES = {
   rules:{title:"Screen time", right:() => changed() ? '<button class="barbtn strong" data-save>Save</button>' : "", html() {
     if (!changed()) draft = rulesNow();
-    const minutes = (key, name, ic, colour) => '<div class="cell ic">' + tile(ic, colour) + '<span class="grow">' + name + '<small>' + hm(draft[key] * 60) + ' a day</small></span><input type="number" inputmode="numeric" min="0" max="1440" data-num="' + key + '" value="' + draft[key] + '" aria-label="' + name + ', minutes"><span class="stepper"><button type="button" data-step="' + key + '" data-by="-15" aria-label="Less">−</button><button type="button" data-step="' + key + '" data-by="15" aria-label="More">+</button></span></div>';
+    const minutes = (key, name, ic, colour, said) => { const week = key.endsWith("week_max");
+      return '<div class="cell ic">' + tile(ic, colour) + '<span class="grow">' + name + '<small>' + (said || hm(draft[key] * 60) + " a day") + '</small></span><input type="number" inputmode="numeric" min="0" max="' + (week ? 10080 : 1440) + '" data-num="' + key + '" value="' + draft[key] + '" aria-label="' + name + ', minutes"><span class="stepper"><button type="button" data-step="' + key + '" data-by="' + (week ? -60 : -15) + '" aria-label="Less">−</button><button type="button" data-step="' + key + '" data-by="' + (week ? 60 : 15) + '" aria-label="More">+</button></span></div>'; };
+    // a week's maximum says so when ordinary days alone would reach past it
+    const weekly = (max, normal, what) => !max ? "0: no limit" : hm(max * 60) + " a week" + (normal > max ? "<br>" + what + " " + hm(normal * 60) : "");
     const list = (key, name, ic, colour) => cell({icon:ic, colour, title:name, value:draft[key].length || "None", attr:'data-list="' + key + '"', chev:true});
     const time = (key, name) => '<label class="cell"><span class="grow">' + name + '</span><input type="time" data-time="' + key + '" value="' + draft[key] + '"></label>';
     return label("Screen time, in minutes") + group(minutes("daily_minutes", "School days", "study", "#0a84ff") + minutes("weekend_minutes", "Weekend", "sun", "#ff9500")) +
+      label("Never more than, in minutes") + group(minutes("day_max", "Screen time in a day", "shield", "#ff3b30", hm(draft.day_max * 60)) +
+        minutes("week_max", "Screen time in a week", "calendar", "#ff3b30", weekly(draft.week_max, 5 * draft.daily_minutes + 2 * draft.weekend_minutes, "Normal days:")) +
+        minutes("game_day_max", "Games in a day", "game", "#af52de") +
+        minutes("game_week_max", "Games in a week", "calendar", "#af52de", weekly(draft.game_week_max, 7 * draft.game_minutes, "Free play:"))) +
+      foot("Passes, saved time, prizes and gifts never go past these, and what does not fit is kept. The lowest one wins. A week starts on Monday. Games count as screen time too.") +
       seg("wk", [["sat-sun","Sat and Sun"],["fri-sat","Fri and Sat"]], draft.weekend) +
       label("Downtime") + group('<label class="cell ic">' + tile("moon", "#5856d6") + '<span class="grow">Lock at bedtime</span><input type="checkbox" class="switch" id="bed"' + (draft.bed_enabled ? " checked" : "") + '></label>' + (draft.bed_enabled ? time("bed_on", "From") + time("bed_off", "Until") : "")) +
       label("Games") + group(minutes("game_minutes", "Free play", "game", "#af52de")) + foot("On top of what your child buys with coins. Choose which games are allowed under Apps &amp; games.") +
@@ -258,8 +278,8 @@ const PAGES = {
       foot("The child is told when rules change.") +
       (changed() ? '<button class="primary" data-save>Save rules</button>' : "");
   }, wire(el) {
-    on(el, "[data-step]", b => { draft[b.dataset.step] = Math.max(0, Math.min(1440, draft[b.dataset.step] + +b.dataset.by)); draw(true); });
-    on(el, "[data-num]", i => { draft[i.dataset.num] = Math.max(0, Math.min(1440, Math.round(+i.value) || 0)); draw(true); }, "change");
+    on(el, "[data-step]", b => { draft[b.dataset.step] = Math.max(0, Math.min(b.dataset.step.endsWith("week_max") ? 10080 : 1440, draft[b.dataset.step] + +b.dataset.by)); draw(true); });
+    on(el, "[data-num]", i => { draft[i.dataset.num] = Math.max(0, Math.min(i.dataset.num.endsWith("week_max") ? 10080 : 1440, Math.round(+i.value) || 0)); draw(true); }, "change");
     on(el, "[data-time]", i => { if (i.value) draft[i.dataset.time] = i.value; showSave(); }, "change");
     on(el, "#only", i => { draft.only_installed = i.checked; draw(true); }, "change");
     on(el, "#capture", i => { draft.capture = i.checked; draw(true); }, "change");
@@ -303,10 +323,10 @@ const sub = {study:"subjects", progress:"progress"};
 /* ---------- where everything is: a side list on a computer, five buttons on a phone ---------- */
 const ITEMS = {now:["Home","home"], monitor:["Monitor","screen"], activity:["Activity","history"], network:["Network","globe"], computer:["Computer","cpu"], files:["Files","folder"],
   approvals:["Approvals","check"], study:["Curriculum","study"], goals:["Goals","target"], rewards:["Feather","gift"], progress:["Progress","chart"],
-  rules:["Screen time","clock"], studymode:["Study mode","cap"], apps:["Apps & games","apps"], settings:["Settings","gear"], more:["More","more"]};
-const NAV = [["", ["now"]], ["Watch", ["monitor","activity","network","computer","files"]], ["Approve", ["approvals"]], ["Learn", ["study","goals","rewards","progress"]],
-  ["Limits", ["rules","studymode","apps"]], ["Account", ["settings"]]];
-const PHONE = ["now","approvals","monitor","study"];
+  rules:["Screen time","clock"], studymode:["Study mode","cap"], apps:["Apps & games","apps"], day:["My day","sun"], blocked:["Blocked now","stop"], prayers:["Prayers","moon"], settings:["Settings","gear"], more:["More","more"]};
+const NAV = [["", ["now"]], ["Watch", ["monitor","activity","network","computer","files"]], ["Approve", ["approvals","prayers"]], ["Learn", ["study","day","goals","rewards","progress"]],
+  ["Limits", ["rules","studymode","apps","blocked"]], ["Account", ["settings"]]];
+const PHONE = ["now","approvals","prayers","monitor","study"];
 const wide = matchMedia("(min-width:900px)");
 wide.addEventListener("change", () => { if (tab === "more" && wide.matches) tab = "now"; draw(true); });
 
@@ -347,7 +367,7 @@ function draw(force) {
   const page = PAGES[tab], back = !wide.matches && tab !== "more" && !PHONE.includes(tab) ? "more" : "";
   const focused = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && root.contains(document.activeElement) && document.activeElement.type !== "checkbox";
   const waiting = waitingCount();
-  const sig = JSON.stringify([tab, sub, S.wall, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, S.goals, S.board, S.plan, S.curriculum, S.by_app, S.streak, S.links, waiting, page.sig && page.sig()]);
+  const sig = JSON.stringify([tab, sub, S.wall, S.watch, S.results.length, S.subjects, S.exam_papers, S.arena, S.online, S.on_break, S.app, S.lock, Math.floor(S.used / 60), S.content && S.content.missing, S.net_service, S.limit, S.xp, S.wallet, S.quests, S.requests, S.events.length, S.items.length, S.settings, S.update, S.games, Math.floor(S.game_left / 60), S.game_running, S.launches.length, S.backups.length, S.monitor, S.goals, S.board, S.plan, S.curriculum, S.blocks, prayerCount(), S.by_app, S.streak, S.links, waiting, page.sig && page.sig()]);
   if (!force && (focused || sig === shown)) return;
   shown = sig;
   paint();
@@ -357,7 +377,7 @@ function draw(force) {
   bar.innerHTML = '<span class="left">' + (back ? '<button type="button" class="barbtn" data-back>' + icon("chevl") + 'More</button>' : "") + '</span><h2>' + page.title + '</h2><span class="right" style="margin-left:auto">' + (page.right ? page.right() : "") + '</span>';
   const button = (name, cls) => { const lit = tab === name || (name === "more" && !wide.matches && !PHONE.includes(tab));
     return '<button type="button" data-tab="' + name + '" class="' + cls + (lit ? " on" : "") + '"' + (lit ? ' aria-current="page"' : "") + '><span class="ic">' + icon(ITEMS[name][1]) + '</span>' + ITEMS[name][0] +
-      (name === "approvals" && waiting ? '<span class="count">' + waiting + '</span>' : "") + '</button>'; };
+      (name === "approvals" && waiting ? '<span class="count">' + waiting + '</span>' : "") + (name === "prayers" && prayerCount() ? '<span class="count">' + prayerCount() + '</span>' : "") + '</button>'; };
   const scrolled = tabbar.scrollTop;
   tabbar.innerHTML = '<div class="brand">' + icon("feather") + '<span>Feather Parent</span></div>' +
     NAV.map(g => (g[0] ? '<div class="navhead">' + g[0] + '</div>' : "") + g[1].map(n => button(n, PHONE.includes(n) ? "" : "wide")).join("")).join("") + button("more", "phone");
@@ -369,9 +389,14 @@ function draw(force) {
   if (tab === "study") wireStudyBar(bar);
   on(bar, "[data-gnew]", goalSheet);
   // answers to what is waiting, wherever it is listed
+  on(root, "[data-uok]", () => act("update_install", {}, "Updating"));
+  on(root, "[data-uno]", () => act("update_skip", {}, "Left out"));
   on(root, "[data-qok]", b => act("quest_review", {id:b.dataset.qok, approve:true}, "Approved"));
   on(root, "[data-qno]", b => act("quest_review", {id:b.dataset.qno, approve:false}, "Sent back"));
-  on(root, "[data-rok]", b => act("request", {id:b.dataset.rok, approve:true}, "Approved"));
+  on(root, "[data-rok]", b => {
+    const send = over => act("request", {id:b.dataset.rok, approve:true, over}, "Approved");
+    return (S.requests.find(r => r.id === b.dataset.rok) || {}).kind === "time" ? askPast(15, send) : send(false);
+  });
   on(root, "[data-rno]", b => act("request", {id:b.dataset.rno, approve:false}, "Declined, coins returned"));
   page.wire(root);
 }

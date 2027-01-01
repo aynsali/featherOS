@@ -12,6 +12,7 @@
     <keybind key="Print"><action name="Execute"><command>/usr/local/bin/feather-ctl screenshot</command></action></keybind>
     <keybind key="W-S-s"><action name="Execute"><command>/usr/local/bin/feather-ctl screenshot</command></action></keybind>
     <keybind key="W-space"><action name="Execute"><command>/usr/local/bin/feather-ctl launcher</command></action></keybind>
+    <keybind key="XF86PowerOff"><action name="Execute"><command>/usr/local/bin/feather-ctl power</command></action></keybind>
     <keybind key="W-l"><action name="Execute"><command>/usr/local/bin/feather-ctl lock</command></action></keybind>
     <keybind key="W-f"><action name="Execute"><command>/usr/local/bin/feather-ctl fullscreen</command></action></keybind>
     <keybind key="W-Return"><action name="Execute"><command>/usr/local/bin/feather-ctl terminal</command></action></keybind>

@@ -9,12 +9,16 @@ Rectangle {
     property bool secret: false     // the child's account has a password
     property string err: ""
     property int minutes: 30
+    property bool over: false     // the minutes asked would go past today's maximum: ask once more
+    readonly property bool full: S.day_max - Math.max(S.limit, S.used) < 60
+    readonly property bool weekSpent: !!S.maxima && S.maxima.screen_week_spent === true
     property string spend: ""   // the token waiting for a yes
     readonly property string why: S.lock || "break"
     readonly property var words: ({parent: ["Locked by your parent", S.lock_note || "Ask them to unlock it."], bedtime: ["Time to sleep", "The computer opens again at " + S.settings.bed_off + "."],
-                                   time: ["Screen time is used up", "Great work today. It opens again tomorrow."], break: ["On a break", "Your screen time is paused."]})[why] || ["Locked", ""]
+                                   time: weekSpent ? ["This week's screen time is used up", "It starts again on Monday."]
+                                         : [full ? "You've reached today's maximum" : "Screen time is used up", "Great work today. It opens again tomorrow."], break: ["On a break", "Your screen time is paused."]})[why] || ["Locked", ""]
     function reset() {
-        asking = false; err = ""; spend = ""; minutes = 30; pw.text = ""; mine.text = ""
+        asking = false; err = ""; spend = ""; minutes = 30; over = false; pw.text = ""; mine.text = ""
         sh.call("child_unlock", {}, function (ok, d) { lock.secret = ok && d.open === false; if (lock.secret && lock.why === "break") mine.take() })
     }
     function back() {
@@ -26,8 +30,9 @@ Rectangle {
         })
     }
     function go() {
-        sh.call("parent_here", {password: pw.text, minutes: lock.minutes}, function (ok, data) {
-            if (ok) lock.reset()
+        sh.call("parent_here", {password: pw.text, minutes: lock.minutes, over: lock.over}, function (ok, data) {
+            if (ok && data && data.over) { lock.over = true; lock.err = data.week ? "That is past this week's maximum. Add it for this week?" : "That is past today's maximum of " + Theme.hm(data.max * 60) + ". Add it for today?" }
+            else if (ok) lock.reset()
             else { lock.err = data; pw.text = ""; shake.restart() }
         })
     }
@@ -93,7 +98,7 @@ Rectangle {
                     id: tokenRow
                     readonly property var mine: ((S.journey || {}).tokens || []).filter(function (t) { return t.kind === "screen" })
                     readonly property var first: mine.length ? mine[0] : null
-                    visible: lock.why === "time" && first !== null && !lock.asking
+                    visible: lock.why === "time" && first !== null && !lock.full && !lock.asking
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 8
                     Cta {
@@ -123,14 +128,14 @@ Rectangle {
                                 model: [15, 30, 60]
                                 Tap {
                                     width: t.implicitWidth + 24; height: 36
-                                    onClicked: { lock.minutes = modelData; pw.take() }
+                                    onClicked: { lock.minutes = modelData; lock.over = false; lock.err = ""; pw.take() }
                                     Rectangle { anchors.fill: parent; radius: 18; color: lock.minutes === modelData ? Theme.tonal : "transparent" }
                                     Label { id: t; anchors.centerIn: parent; text: modelData < 60 ? modelData + " min" : "1 hour"; size: 13; color: lock.minutes === modelData ? Theme.tonalText : Theme.text }
                                 }
                             }
                         }
                     }
-                    Cta { height: 44; label: "Unlock"; onClicked: lock.go() }
+                    Cta { height: 44; label: lock.over ? "Add anyway" : "Unlock"; onClicked: lock.go() }
                 }
             }
             Label { anchors.horizontalCenter: parent.horizontalCenter; height: 18; text: lock.err; size: 13; color: "#ffb4ab" }

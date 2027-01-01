@@ -8,7 +8,7 @@ Item {
         ["eye", "#1a73e8", "They can see", "Screen time used, minutes in each app, lessons and stars, battles, code trials, XP, coins, purchases and quests. Which sites and programs use the internet, every program that runs and for how long, and your files with what was done to them, on USB drives too."],
         ["shield", "#0a7f54", "They cannot see", "What is on your screen, the keys you press, or what is inside encrypted pages and messages."],
         ["gear", "#b06000", "They can do", "Lock or unlock, add time, set bedtime and allowed sites and apps, send you a message, give coins and quests, answer requests, restart or shut down."],
-        ["clock", "#c5221f", "Rules now", Theme.hm(S.limit) + " today. " + (S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off + ". " : "No bedtime. ")
+        ["clock", "#c5221f", "Rules now", Theme.hm(S.limit) + " today, most " + Theme.hm(S.day_max) + ". " + (S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off + ". " : "No bedtime. ")
             + "Sites: " + (S.settings.allowed_sites.join(", ") || "none") + ". Stopped apps: " + (S.settings.blocked.join(", ") || "none") + "."]]
     Scroll {
         anchors.fill: parent

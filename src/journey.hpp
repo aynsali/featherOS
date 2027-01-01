@@ -14,7 +14,7 @@ struct Journey : Quests {
     static json journeyDefaults() {
         return {{"boost", true}, {"boost_first", 15}, {"boost_step", 5}, {"boost_minutes", 10}, {"boost_per_day", 3},
                 {"deduct", 20}, {"bonus_over", 10}, {"league", true}, {"week_target", 0}, {"growth_rewards", true}, {"growth_hours", 3},
-                {"screen_cap", 30}, {"game_cap", 30}, {"token_approval", false}, {"token_days", 30}};
+                {"token_approval", false}, {"token_days", 30}, {"saved_pass_percent", 80}};
     }
     json journeySettings() const {
         json out = journeyDefaults();
@@ -387,14 +387,46 @@ struct Journey : Quests {
     json &tokens() {
         json &t = s["tokens"];
         if (!t.is_array()) t = json::array();
-        for (size_t i = 0; i < t.size();)   // out of date ones go; the date only moves forward
+        for (size_t i = 0; i < t.size();) {   // out of date ones go; the date only moves forward
+            if (t[i]["state"] != "asked" && t[i].contains("parts")) {   // saved time: each day's minutes run out on their own
+                json keep = json::array();
+                for (auto &p : t[i]["parts"])
+                    if (p.value("until", "").empty() || todayDate() <= p["until"].get<std::string>()) keep.push_back(p);
+                if (keep.size() != t[i]["parts"].size()) {
+                    log("Some saved time ran out of date");
+                    t[i]["parts"] = keep;
+                    sumParts(t[i]);
+                    dirty = true;
+                    if (keep.empty()) {
+                        t.erase(i);
+                        continue;
+                    }
+                }
+            }
             if (t[i]["state"] != "asked" && !t[i].value("until", "").empty() && todayDate() > t[i]["until"].get<std::string>()) {
                 log("A token ran out of date: " + tokenName(t[i]["kind"], t[i]["minutes"]));
                 t.erase(i);
                 dirty = true;
             } else
                 ++i;
+        }
         return t;
+    }
+    // one growing pass holds the saved time of several days, the oldest first
+    static void sumParts(json &t) {
+        int minutes = 0;
+        std::string until;
+        for (auto &p : t["parts"]) {
+            minutes += p.value("minutes", 0);
+            const std::string u = p.value("until", "");
+            if (!u.empty() && (until.empty() || u < until)) until = u;
+        }
+        t["minutes"] = minutes;
+        t["until"] = until;
+    }
+    json *savedPass() {
+        for (auto &t : tokens()) if (t.contains("saved")) return &t;
+        return nullptr;
     }
     json newToken(const std::string &kind, int minutes, bool gift) {
         const int days = jint("token_days");
@@ -409,8 +441,10 @@ struct Journey : Quests {
         const json list = market();
         const json *it = find(list, item);
         if (!it || !it->value("on", true)) throw Refused{"That is not for sale now."};
-        if (const int cap = capOf((*it)["kind"]); (*it)["minutes"].get<int>() > cap) throw Refused{overCap(cap)};
-        if (tokens().size() >= TOKENS_HELD) throw Refused{"Use some of your tokens first."};
+        if ((*it)["kind"] == "game" && !gameCap()) throw Refused{"Your parent has turned this off for now."};
+        int held = 0;   // passes made from saved time are not bought, so they take no place
+        for (auto &t : tokens()) held += !t.contains("saved");
+        if (held >= TOKENS_HELD) throw Refused{"Use some of your tokens first."};
         const json &cost = (*it)["cost"];
         for (auto &[k, v] : cost.items())
             if (s["wallet"][k].get<int>() < v.get<int>()) throw Refused{"Not enough coins yet."};
@@ -424,54 +458,124 @@ struct Journey : Quests {
         save(true);   // the coins and the token are written together, in one file
         return true;
     }
-    // A pass longer than the daily limit could never be used, so it is neither sold nor given.
-    int capOf(const std::string &kind) { return jint(kind == "game" ? "game_cap" : "screen_cap"); }
-    static std::string overCap(int cap) {
-        return cap == 0 ? "Your parent has turned this off for now." : "That is longer than the daily limit of " + std::to_string(cap) + " minutes.";
-    }
+    // Every pass can be used a part at a time, and only the parent's maximums limit it. Game passes are not sold
+    // or given while games are set to no time at all.
+    int gameCap() { return s["settings"].value("game_day_max", 60); }
     // how many minutes of this kind have been redeemed today
     int redeemed(const std::string &kind) { return today().value("token_" + kind, 0); }
+    virtual std::string noScreen() { return ""; }
+    virtual std::string noGame(int &fits) { fits = 24 * 60; return ""; }
     void tokenAllowed(const json &t) {
-        const std::string kind = t["kind"];
-        const int minutes = t["minutes"], cap = capOf(kind);
-        if (minutes > cap) throw Refused{overCap(cap)};
-        if (redeemed(kind) + minutes > cap)
-            throw Refused{"That is more than the " + std::to_string(cap) + " minutes a day. Keep it for another day."};
+        int fits = 0;
+        if (const std::string why = t["kind"] == "screen" ? noScreen() : noGame(fits); !why.empty()) throw Refused{why};
     }
-    // Screen minutes are for today only. Game minutes stay until they are played.
-    void tokenApply(const std::string &id) {
+    // Screen minutes are for today only; what is not used goes back on the pass when the day ends. Game minutes
+    // stay until they are played. A part of a pass can be used (want), and the rest stays on it.
+    void tokenApply(const std::string &id, int want = 0) {
         json *t = token(id);
         if (!t) throw Refused{"That token is gone."};
-        tokenAllowed(*t);
         const std::string kind = (*t)["kind"];
         const int minutes = (*t)["minutes"];
-        if (kind == "game")
-            s["game_left"] = s["game_left"].get<double>() + minutes * 60;
-        else if (!screenReward(minutes))
-            throw Refused{"Screen tokens do not work during bedtime or a parent's lock."};
-        today()["token_" + kind] = redeemed(kind) + minutes;
-        for (size_t i = 0; i < s["tokens"].size(); ++i)
-            if (s["tokens"][i]["id"] == id) { s["tokens"].erase(i); break; }
-        ledgerAdd("Used: " + tokenName(kind, minutes), 0, json());
-        log("Used a token: " + tokenName(kind, minutes));
+        want = want > 0 ? std::min(want, minutes) : minutes;
+        tokenAllowed(*t);
+        int used = want;
+        if (kind == "game") {
+            int fits = 0;
+            noGame(fits);
+            used = std::min(want, fits);
+            s["game_left"] = s["game_left"].get<double>() + used * 60;
+        }
+        else if (!(used = screenReward(want)))
+            throw Refused{"You've reached today's maximum."};
+        today()["token_" + kind] = redeemed(kind) + used;
+        for (size_t i = 0; i < s["tokens"].size(); ++i) {
+            if (s["tokens"][i]["id"] != id) continue;
+            json &pass = s["tokens"][i], from = pass, taken = json::array();
+            if (pass.contains("parts")) {   // oldest days first
+                int need = used;
+                while (need > 0 && !pass["parts"].empty()) {
+                    json &p = pass["parts"][0];
+                    const int n = std::min(need, p.value("minutes", 0));
+                    json part = p;
+                    part["minutes"] = n;
+                    taken.push_back(part);
+                    p["minutes"] = p.value("minutes", 0) - n;
+                    need -= n;
+                    if (p["minutes"].get<int>() <= 0) pass["parts"].erase(0);
+                }
+            }
+            if (kind == "screen") {
+                from.erase("parts");
+                if (!today()["passes_used"].is_array()) today()["passes_used"] = json::array();
+                today()["passes_used"].push_back({{"pass", from}, {"minutes", used}, {"parts", taken}});
+            }
+            if (used < minutes) {
+                pass["minutes"] = minutes - used, pass["state"] = "held";   // the rest is kept
+                if (pass.contains("parts")) sumParts(pass);
+            } else
+                s["tokens"].erase(i);
+            break;
+        }
+        ledgerAdd("Used: " + tokenName(kind, used), 0, json());
+        log("Used a token: " + tokenName(kind, used));
         save(true);
     }
+    // back onto the pass they came from, in full, as that pass's own minutes
+    void passBack(const json &used, int minutes) {
+        const std::string today_ = todayDate();
+        auto still = [&](const std::string &until) { return until.empty() || until >= today_ ? until : today_; };
+        const json &from = used["pass"];
+        if (from.contains("saved")) {
+            json *t = savedPass();
+            if (!t) {
+                json fresh = from;
+                fresh["parts"] = json::array();
+                fresh["state"] = "held";
+                tokens().push_back(fresh);
+                t = savedPass();
+                if (!t) return;
+            }
+            for (size_t i = used["parts"].size(); i-- > 0 && minutes > 0;) {   // the newest taken go back first
+                json part = used["parts"][i];
+                const int n = std::min(minutes, part.value("minutes", 0));
+                minutes -= n;
+                part["minutes"] = n;
+                part["until"] = still(part.value("until", ""));
+                json &parts = (*t)["parts"];
+                size_t at = 0;
+                while (at < parts.size() && parts[at].value("day", "") < part.value("day", "")) ++at;
+                if (at < parts.size() && parts[at].value("day", "") == part.value("day", "")) parts[at]["minutes"] = parts[at].value("minutes", 0) + n;
+                else parts.insert(parts.begin() + at, part);
+            }
+            sumParts(*t);
+        } else if (json *t = token(from.value("id", ""))) {
+            (*t)["minutes"] = (*t)["minutes"].get<int>() + minutes;
+        } else {
+            json back = from;
+            back["minutes"] = minutes;
+            back["state"] = "held";
+            back["until"] = still(back.value("until", ""));
+            tokens().push_back(back);
+        }
+    }
     // the child asks to use one; bedtime, study mode and a parent's lock are checked by the caller
-    json tokenUse(const std::string &id) {
+    json tokenUse(const std::string &id, int want = 0) {
         json *t = token(id);
         if (!t) throw Refused{"That token is gone."};
         if ((*t)["state"] == "asked") throw Refused{"Waiting for your parent."};
+        const int minutes = (*t)["minutes"];
+        want = want > 0 ? std::min(want, minutes) : minutes;
         tokenAllowed(*t);
         if (jon("token_approval")) {
             (*t)["state"] = "asked";
-            const std::string name = tokenName((*t)["kind"], (*t)["minutes"]);
-            prepend(s["requests"], {{"id", randomHex(4)}, {"item", id}, {"title", name}, {"cost", json::object()}, {"kind", "token"}, {"status", "waiting"},
-                                    {"at", (long)nowSec()}}, 60);
+            const std::string name = tokenName((*t)["kind"], want);
+            prepend(s["requests"], {{"id", randomHex(4)}, {"item", id}, {"title", name}, {"cost", json::object()}, {"kind", "token"}, {"minutes", want},
+                                    {"status", "waiting"}, {"at", (long)nowSec()}}, 60);
             log("Asked to use a token: " + name);
             save(true);
             return {{"asked", true}};
         }
-        tokenApply(id);
+        tokenApply(id, want);
         return {{"asked", false}};
     }
 
@@ -481,8 +585,7 @@ struct Journey : Quests {
         std::string what;
         if (kind == "screen" || kind == "game") {
             const int minutes = std::clamp(a.value("minutes", 15), 5, 120);
-            if (const int cap = capOf(kind); minutes > cap)
-                throw Refused{cap == 0 ? "Tokens of this kind are turned off in the token rules." : "The daily limit is " + std::to_string(cap) + " minutes. Give a shorter one, or raise the limit in the token rules."};
+            if (kind == "game" && !gameCap()) throw Refused{"Games are set to no time a day. Raise Games most in a day first."};
             tokens().push_back(newToken(kind, minutes, true));
             what = tokenName(kind, minutes);
         } else if (kind == "coins") {
@@ -519,7 +622,7 @@ struct Journey : Quests {
             const json base = journeyDefaults();
             static const std::map<std::string, std::pair<int, int>> range = {{"boost_first", {5, 60}}, {"boost_step", {0, 30}}, {"boost_minutes", {1, 30}},
                 {"boost_per_day", {0, 6}}, {"deduct", {0, 100}}, {"bonus_over", {1, 100}}, {"week_target", {0, 20000}}, {"growth_hours", {1, 8}},
-                {"screen_cap", {0, 240}}, {"game_cap", {0, 240}}, {"token_days", {0, 365}}};
+                {"token_days", {0, 365}}, {"saved_pass_percent", {0, 100}}};
             for (auto &[key, value] : base.items()) {
                 if (!a.contains(key)) continue;
                 if (value.is_boolean()) next[key] = a[key].is_boolean() && a[key].get<bool>();
@@ -617,7 +720,7 @@ struct Journey : Quests {
                         {"rewards", settings["growth_rewards"]}, {"first", studyDays() < 3}}},
             {"ladder", ladder}, {"league_on", settings["league"]}, 
             {"profile", profile()}, {"cards", wearList(cards())}, {"frames", wearList(frames())}, {"avatars", wearList(avatars())},
-            {"market", market()}, {"tokens", tokens()}, {"caps", {{"screen", settings["screen_cap"]}, {"game", settings["game_cap"]},
+            {"market", market()}, {"tokens", tokens()}, {"caps", {{"game", gameCap()},
                         {"screen_used", redeemed("screen")}, {"game_used", redeemed("game")}, {"approval", settings["token_approval"]}}},
             {"gifts", s.value("gifts", json::array())}};
         json history = json::array();

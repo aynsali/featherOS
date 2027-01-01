@@ -12,7 +12,7 @@ make 1 silver, 10 silver make 1 gold. Every 50 XP also puts 10 bronze in the che
 ## Streaks
 
 A day counts when something was finished. Each learning app keeps its own streak, and any one of them keeps the
-main streak. A streak freeze (two at most) saves a missed day.
+main streak. A streak shield (two at most) saves one missed day each; without enough for every missed day the streak ends and they are kept.
 
 ## Levels and ranks
 

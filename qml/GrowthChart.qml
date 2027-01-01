@@ -14,6 +14,8 @@ Item {
     property color ink: Theme.accent
     property color faint: Theme.text3
     property color grid: Theme.line2
+    property color words: Theme.text3
+    property color today: Theme.text
     property bool simple: false     // one reward line, the next one, and no numbers down the side
     readonly property var rewards: !g.rewards || !g.tiers.length ? [] : !simple ? g.tiers : [g.tiers.filter(function (t) { return !t.got })[0] || g.tiers[g.tiers.length - 1]]
     readonly property string sig: JSON.stringify([g.week, g.last, g.tiers, g.rewards, "" + ink, width, height])
@@ -60,6 +62,6 @@ Item {
     Repeater { model: chart.simple ? [] : [0, chart.peak / 2, chart.peak]; Muted { x: 0; width: 26; horizontalAlignment: Text.AlignRight; y: plot.py(modelData) - 7; size: 9; text: Math.round(modelData) } }
     Repeater {
         model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        Muted { x: plot.x + plot.px(index) - width / 2; y: plot.height + 3; size: 9; text: modelData; color: index === chart.g.week.length - 1 ? Theme.text : Theme.text3 }
+        Muted { x: plot.x + plot.px(index) - width / 2; y: plot.height + 3; size: 9; text: modelData; color: index === chart.g.week.length - 1 ? chart.today : chart.words }
     }
 }

@@ -12,7 +12,7 @@ Item {
         ["bluetooth", "bt", "Bluetooth", "devices headphones mouse"],
         ["sound", "vol", "Sound", "volume speaker mute"],
         ["display", "sun", "Display", "brightness full screen pointer mouse cursor"],
-        ["style", "palette", "Wallpaper & style", "theme dark light colour color background"],
+        ["style", "palette", "Wallpaper & style", "theme dark light colour color background widget glass frosted"],
         ["power", "power", "Power & session", "sleep restart shut down log out break"],
         ["update", "refresh", "Updates", "version new software"],
         ["parent", "shield", "Parent controls", "screen time bedtime rules privacy recorded"],
@@ -132,6 +132,21 @@ Item {
             }
             Section {
                 visible: set.page === "style"
+                title: "Home widgets"
+                width: Math.min(700, body.width - 14)
+                SettingRow {
+                    icon: "palette"; title: "Widget style"; sub: S.widgets === "glass" ? "Your wallpaper shows softly behind each widget" : "Your wallpaper's colour, with the next lesson standing out"; last: true
+                    Row {
+                        spacing: 6
+                        Repeater {
+                            model: [["card", "Coloured"], ["glass", "Frosted glass"]]
+                            Cta { small: true; ghost: (S.widgets || "card") !== modelData[0]; label: modelData[1]; onClicked: Theme.act("widgets", {style: modelData[0]}) }
+                        }
+                    }
+                }
+            }
+            Section {
+                visible: set.page === "style"
                 title: "Learning and games theme"
                 width: Math.min(700, body.width - 14)
                 Item {
@@ -183,7 +198,7 @@ Item {
                 width: Math.min(620, body.width - 14)
                 SettingRow {
                     icon: "clock"; title: Theme.hm(S.limit) + " of screen time today"
-                    sub: S.settings && S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off : "No bedtime set"
+                    sub: (S.day_max > S.limit ? "Up to " + Theme.hm(S.day_max) + " with passes. " : "") + (S.settings && S.settings.bed_enabled ? "Bedtime " + S.settings.bed_on + " to " + S.settings.bed_off : "No bedtime set")
                 }
                 SettingRow {
                     icon: "cap"; title: "Study mode"; last: true

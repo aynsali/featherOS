@@ -52,6 +52,7 @@ QtObject {
     readonly property color text3: play ? mix(p.text2, p.card, 0.22) : role(0.700, 0.055, 0.540, 0.055)
     readonly property color line2: play ? p.line : role(0.440, 0.085, 0.840, 0.045)     // outline variant
     readonly property color line: tint(line2, 0.55)
+    readonly property bool losing: ((S.salah || {}).missed || []).length > 0   // a missed prayer: coins and XP go down
     readonly property color goldInk: light ? "#7d5a06" : "#f2cf6a"   // words that say a step is gold
     readonly property color accent: play ? p.accent : lead(0.835, 0.105, 0.480, 0.170)    // primary
     readonly property color accentText: play ? p.accentText : lead(0.260, 0.110, 0.995, 0.004)
@@ -62,6 +63,16 @@ QtObject {
     readonly property color third: play ? p.sel : role(0.430, 0.095, 0.915, 0.062, 60)
     readonly property color thirdText: play ? p.text : role(0.940, 0.045, 0.320, 0.090, 60)
     readonly property color glass: widget
+    // The home widgets, without edges. "card" (the usual one): the wallpaper's own tone, the next lesson on a card in
+    // the accent. "glass": the wallpaper itself, blurred once and tinted.
+    readonly property bool frosted: S.widgets === "glass"
+    function wp(dL, dC, lL, lC) { return ok(light ? lL : dL, (light ? lC : dC) * rich, hue) }
+    readonly property color wCard: frosted ? (light ? Qt.rgba(1, 1, 1, 0.70) : tint(wp(0.17, 0.060, 0, 0), 0.52)) : wp(0.275, 0.050, 0.978, 0.014)
+    readonly property color wText: light ? wp(0, 0, 0.220, 0.035) : "#f7f8fc"
+    readonly property color wText2: frosted ? wp(0.915, 0.020, 0.330, 0.050) : wp(0.820, 0.038, 0.400, 0.050)
+    readonly property color wTrack: frosted ? (light ? Qt.rgba(0, 0, 0, 0.11) : Qt.rgba(1, 1, 1, 0.15)) : wp(0.370, 0.065, 0.910, 0.035)
+    readonly property color wLead: ok(light ? 0.885 : 0.455, (light ? 0.075 : 0.140) * primaryRich, primary)
+    readonly property color wLeadText: light ? ok(0.23, 0.085 * primaryRich, primary) : "#ffffff"
     readonly property color lesson: light ? "#d92e66" : "#ff5d8f"
     readonly property color streak: light ? "#c27700" : "#ffb547"
     readonly property color ringLessons: light ? "#4f9a00" : "#b4ff5a"

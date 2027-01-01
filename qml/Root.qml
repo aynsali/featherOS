@@ -6,7 +6,7 @@ Item {
     property string view
     property string arg
     readonly property bool isApp: view.indexOf("app:") === 0
-    readonly property var names: ({desktop: "Desktop", shelf: "Shelf", launcher: "Launcher", quick: "Quick", calendar: "Calendar", toast: "Toast", osd: "Osd", shot: "Shot", appmenu: "AppMenu", lock: "Lock", moment: "Moment"})
+    readonly property var names: ({desktop: "Desktop", shelf: "Shelf", launcher: "Launcher", quick: "Quick", calendar: "Calendar", toast: "Toast", osd: "Osd", shot: "Shot", appmenu: "AppMenu", lock: "Lock", prayer: "Prayer", moment: "Moment", powermenu: "PowerMenu"})
     function openArg(a) { if (page.item && page.item.openArg) page.item.openArg(a) }
     function setMaxed(on) { if (page.item && page.item.setMaxed) page.item.setMaxed(on) }
     function pressAt(x, y, right) { if (page.item && page.item.pressAt) page.item.pressAt(x, y, right) }

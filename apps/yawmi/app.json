@@ -1,0 +1,11 @@
+{
+ "id": "yawmi",
+ "name": "My day",
+ "note": "Prayers, habits and to-dos",
+ "type": "tool",
+ "qml": "YawmiMain.qml",
+ "version": "1.0.0",
+ "needs": "3.2.0",
+ "api": 1,
+ "group": "tool"
+}

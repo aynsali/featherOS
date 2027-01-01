@@ -5,7 +5,7 @@ import "."
 Rectangle {
     id: shelf
     color: Theme.frame
-    readonly property var pinned: ["browser", "files", "academic", "ilm", "build", "english", "arabic", "typing", "rewards", "games", "puzzles", "settings"]
+    readonly property var pinned: ["browser", "files", "yawmi", "calendar", "academic", "ilm", "build", "english", "arabic", "typing", "rewards", "games", "puzzles", "settings"]
         .filter(function (id) { return !!Theme.apps[id] && Theme.allowed(id) })
     readonly property var apps: pinned.concat((M.running || []).filter(function (id) { return shelf.pinned.indexOf(id) < 0 }))
     readonly property int unread: (S.messages || []).filter(function (m) { return !m.read }).length

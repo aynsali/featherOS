@@ -10,7 +10,9 @@ Tap {
     property string icon: ""
     property bool done: false
     property bool held: false           // for pictures of the pressed state
-    readonly property var c: Reward.of(meaning)
+    property var paint: null
+    property real words: 16             // the size of the label; the icon follows it
+    readonly property var c: paint || Reward.of(meaning)
     readonly property bool down: pressed || held || done
     readonly property color ink: enabled ? c.onFill : Reward.surface.text2
     implicitHeight: 54; implicitWidth: Math.max(120, row.implicitWidth + 52)
@@ -30,7 +32,7 @@ Tap {
         Row {
             id: row
             anchors.centerIn: parent; spacing: 9
-            Gl { visible: gb.icon !== "" && !gb.done; anchors.verticalCenter: parent.verticalCenter; size: 19; name: gb.icon || "check"; color: gb.ink }
+            Gl { visible: gb.icon !== "" && !gb.done; anchors.verticalCenter: parent.verticalCenter; size: Math.round(gb.words * 1.19); name: gb.icon || "check"; color: gb.ink }
             Canvas {
                 id: tick
                 visible: gb.done; width: 24; height: 20; anchors.verticalCenter: parent.verticalCenter
@@ -47,7 +49,7 @@ Tap {
                     g.stroke()
                 }
             }
-            Label { anchors.verticalCenter: parent.verticalCenter; text: gb.label; size: 16; font.weight: Font.Bold; color: gb.ink }
+            Label { anchors.verticalCenter: parent.verticalCenter; text: gb.label; size: gb.words; font.weight: Font.Bold; color: gb.ink }
         }
     }
     // the burst when it is done

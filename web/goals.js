@@ -3,7 +3,28 @@
 
 /* ---------- raise or lower screen time, game time and coins ---------- */
 const COIN_NAME = {g:"gold", s:"silver", b:"bronze"};
-const adjust = (what, amount) => act("adjust", {what, amount}, (amount > 0 ? "Added " : "Took away ") + Math.abs(amount) + (what === "screen" || what === "game" ? " minutes" : " " + COIN_NAME[what]));
+// time added by hand past a maximum is asked about first, and is for that day or that week only
+function askPast(minutes, run) {
+  const at = Math.max(S.limit, S.used);
+  if (at + minutes * 60 <= S.day_max) return run(false);
+  const room = Math.max(0, Math.floor((S.day_max - at) / 60)), week = (S.maxima || {}).screen_week_binds;
+  actions(week ? "That goes past this week's maximum of " + hm(S.settings.week_max * 60) + ". The extra is for this week only."
+               : "That goes past today's maximum of " + hm(S.day_max) + ". The extra is for today only.",
+    [{text:"Add all " + minutes + " minutes", run:() => run(true)}].concat(room ? [{text:"Add " + room + " minutes, up to the maximum", run:() => run(false)}] : []));
+  return Promise.resolve(true);
+}
+function askPastGame(minutes, run) {
+  const m = S.maxima || {};
+  if (S.game_left + minutes * 60 <= m.game_room) return run({});
+  actions("That goes past the most game time " + (m.game_week_binds ? "for this week." : "for today."),
+    [{text:"Allow all " + minutes + " minutes " + (m.game_week_binds ? "this week" : "today"), run:() => run({over:true})}, {text:"Keep it for another day", run:() => run({keep:true})}]);
+  return Promise.resolve(true);
+}
+const adjust = (what, amount) => {
+  const said = (amount > 0 ? "Added " : "Took away ") + Math.abs(amount) + (what === "screen" || what === "game" ? " minutes" : " " + COIN_NAME[what]);
+  if (what === "game" && amount > 0) return askPastGame(amount, how => act("adjust", Object.assign({what, amount}, how), said));
+  return what === "screen" && amount > 0 ? askPast(amount, over => act("adjust", {what, amount, over}, said)) : act("adjust", {what, amount}, said);
+};
 const stepRow = (what, steps) => '<div class="steps">' + steps.map(n => '<button type="button" data-adj="' + what + ':' + n + '" class="' + (n < 0 ? "less" : "more") + '">' + (n > 0 ? "+" : "−") + Math.abs(n) + '</button>').join("") +
   '<button type="button" data-adjx="' + what + '" aria-label="Another amount">' + icon("pen") + '</button></div>';
 function amountSheet(what) {
@@ -17,7 +38,7 @@ function wireAdjust(el) {
 }
 const gauge = (part, all) => '<div class="meter"><i style="width:' + (all > 0 ? Math.min(100, part / all * 100) : 0) + '%"></i></div>';
 const APP_NAME = {academic:"Academic", ilm:"Ilm", build:"Build", english:"English", arabic:"Arabic", typing:"Typing"};
-const gameCard = () => '<div class="card"><div class="ctitle">' + tile("game", "#af52de") + 'Game time</div><div class="big">' + hm(S.game_left) + '</div><div class="muted">' + (S.game_running ? "Playing " + esc(S.game_running) : "left to play, counted only while a game is open") + '</div>' + stepRow("game", [-10, 10, 30]) + '</div>';
+const gameCard = () => '<div class="card"><div class="ctitle">' + tile("game", "#af52de") + 'Game time</div><div class="big">' + hm(S.game_left) + '</div><div class="muted">' + (S.game_running ? "Playing " + esc(S.game_running) : "left to play, counted only while a game is open") + ((S.maxima || {}).game_week_left >= 0 ? " · " + hm(S.maxima.game_week_left) + " left this week" : "") + '</div>' + stepRow("game", [-10, 10, 30]) + '</div>';
 const coinCard = () => '<div class="card"><div class="ctitle">' + tile("coin", "#ff9500") + 'Coins</div>' + ["g", "s", "b"].map(c => '<div class="coinrow"><span class="coin ' + c + '"></span><span class="grow">' + COIN_NAME[c] + '</span><b>' + S.wallet[c] + '</b>' +
   '<button type="button" data-adj="' + c + ':-1" aria-label="Take one ' + COIN_NAME[c] + '">−</button><button type="button" data-adj="' + c + ':1" aria-label="Give one ' + COIN_NAME[c] + '">+</button><button type="button" data-adjx="' + c + '" aria-label="Another amount of ' + COIN_NAME[c] + '">' + icon("pen") + '</button></div>').join("") + '</div>';
 function streakCard() {

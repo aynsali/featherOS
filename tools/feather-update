@@ -1,11 +1,15 @@
 #!/usr/bin/python3 -I
 """Feather's updater. Runs as root; featherd starts it, and so can a parent with sudo.
 
-  sudo feather-update setup      say which private GitHub repository to follow and give it a read-only token
+  sudo feather-update setup      change which GitHub repository to follow (and give a token for a private one)
+  sudo feather-update adopt FILE take the repository's address from FILE, if none is set here (install.sh does this)
   sudo feather-update check      look for a newer version and download its code
   sudo feather-update install    compile what changed, test it and switch to it
   sudo feather-update rollback   switch back to the version that was there before
   sudo feather-update status     show what it knows
+
+A public repository needs no setup: its address comes with the code (config/update.json), and it is read without
+a token. The parent can also change the address on the dashboard, under Software Update.
 
 You push code to your repository and raise a version number: VERSION for Feather itself, or "version" in
 apps/<name>/app.json for one app. The programs are compiled here, as an account that can do nothing else,
@@ -55,6 +59,14 @@ class Later(Exception):
     pass
 
 
+class Busy(Later):
+    """GitHub's limit on requests is used up: not an error, only a wait."""
+
+    def __init__(self, until):
+        super().__init__("GitHub is busy, trying again later.")
+        self.until = until
+
+
 def read_json(path, otherwise):
     try:
         with open(path, encoding="utf-8") as f:
@@ -78,7 +90,7 @@ def status():
     s = read_json(WORK + "/status.json", {})
     for k, v in (("state", "idle"), ("available", ""), ("notes", ""), ("published", ""), ("checked_at", 0),
                  ("ready", False), ("error", ""), ("previous", ""), ("bad", []), ("sha", ""), ("core", False),
-                 ("parts", []), ("progress", -1), ("waiting", "")):
+                 ("parts", []), ("progress", -1), ("waiting", ""), ("not_before", 0)):
         s.setdefault(k, v)
     return s
 
@@ -128,27 +140,65 @@ class DropSecretElsewhere(urllib.request.HTTPRedirectHandler):
         return new
 
 
-def ask_github(url, accept):
-    if not url.startswith(API + "/"):
-        raise Stop("GitHub gave an address this updater does not trust.")
+def token():
+    """Only a private repository needs one."""
     try:
         with open(ETC + "/update-token", encoding="ascii") as f:
-            token = f.read().strip()
-    except OSError:
-        raise Stop("Updates are not set up. Run: sudo feather-update setup")
-    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "feather-update",
-                                               "X-GitHub-Api-Version": "2022-11-28"})
-    req.add_unredirected_header("Authorization", "Bearer " + token)
-    try:
-        return urllib.request.build_opener(DropSecretElsewhere).open(req, timeout=60)
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            raise Stop("GitHub did not accept the token. It may have expired; run setup again.")
-        if e.code == 404:
-            raise Stop("No release was found, or the token cannot see that repository.")
-        raise Stop("GitHub answered with error %d." % e.code)
-    except (urllib.error.URLError, OSError):
-        raise Stop("Could not reach GitHub. Is the computer online?")
+            return f.read().strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def limit_over(e):
+    """When a refusal is GitHub's limit on requests: the time to wait until. Otherwise nothing."""
+    if e.code not in (403, 429):
+        return 0
+    wait, reset, left = (e.headers.get(k, "") for k in ("Retry-After", "X-RateLimit-Reset", "X-RateLimit-Remaining"))
+    now = int(time.time())
+    if wait.isdigit():
+        return now + min(int(wait), 7200)
+    if left == "0":
+        return min(max(int(reset) if reset.isdigit() else 0, now + 60), now + 7200)
+    return now + 900 if e.code == 429 else 0
+
+
+def ask_github(url, accept, etag=""):
+    """The answer, or None when GitHub says that what etag stands for has not changed."""
+    if not url.startswith(API + "/"):
+        raise Stop("GitHub gave an address this updater does not trust.")
+    held = token()
+    # a token that no longer works must not stand in the way of a repository that anyone can read
+    for secret in ([held, ""] if held else [""]):
+        headers = {"Accept": accept, "User-Agent": "feather-update", "X-GitHub-Api-Version": "2022-11-28"}
+        if etag:
+            headers["If-None-Match"] = etag
+        req = urllib.request.Request(url, headers=headers)
+        if secret:
+            req.add_unredirected_header("Authorization", "Bearer " + secret)
+        try:
+            return urllib.request.build_opener(DropSecretElsewhere).open(req, timeout=60)
+        except urllib.error.HTTPError as e:
+            if e.code == 304:
+                return None
+            until = limit_over(e)
+            if until:
+                raise Busy(until)
+            if e.code == 401 and secret:
+                continue
+            if held and not secret:   # the token was refused, and without it the repository cannot be read either
+                raise Stop("GitHub did not accept the token. It may have expired; run: sudo feather-update setup")
+            if e.code == 404:
+                raise Stop("No such repository, or the token cannot see it." if secret else
+                           "GitHub shows no public repository at that address. Check the spelling; a private one needs a token.")
+            if e.code == 422:
+                raise Stop("That branch is not in the repository.")
+            if e.code == 409:
+                raise Stop("The repository is empty.")
+            if e.code >= 500:
+                raise Stop("GitHub has a problem just now (error %d). It is tried again later." % e.code)
+            raise Stop("GitHub answered with error %d." % e.code)
+        except (urllib.error.URLError, OSError):
+            raise Stop("Could not reach GitHub. Is the computer online?")
 
 
 def fetch(url, path, accept="application/vnd.github+json"):
@@ -169,25 +219,54 @@ def fetch(url, path, accept="application/vnd.github+json"):
     os.replace(path + ".part", path)
 
 
+REPO = r"(?!\.)[A-Za-z0-9_.-]+/(?!\.)[A-Za-z0-9_.-]+"
+BRANCH = r"[A-Za-z0-9_./-]{1,100}"
+
+
 def settings():
     c = read_json(ETC + "/update.json", {})
     repo, branch = str(c.get("repo", "")), str(c.get("branch", "") or "HEAD")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", branch):
-        raise Stop("Updates are not set up. Run: sudo feather-update setup")
+    if not re.fullmatch(REPO, repo) or not re.fullmatch(BRANCH, branch) or ".." in branch:
+        raise Stop("No address for updates yet. Add it on the dashboard, under Software Update.")
     return repo, branch, c.get("signed") is True
+
+
+def adopt(path):
+    """The address that came with the code, taken only where this computer has none."""
+    here = read_json(ETC + "/update.json", None)
+    if isinstance(here, dict) and here.get("repo"):
+        return
+    given = read_json(path, {})
+    repo, branch = str(given.get("repo", "")), str(given.get("branch", ""))
+    if not re.fullmatch(REPO, repo) or (branch and (not re.fullmatch(BRANCH, branch) or ".." in branch)):
+        repo, branch = "", ""
+    os.makedirs(ETC, 0o755, exist_ok=True)
+    write(ETC + "/update.json", json.dumps({"repo": repo, "branch": branch, "signed": given.get("signed") is True}), 0o644)
 
 
 def newest_commit():
     repo, branch, signed_only = settings()
-    with ask_github(API + "/repos/" + repo + "/commits/" + branch, "application/vnd.github+json") as r:
-        try:
-            commit = json.loads(r.read(4 << 20))
-            sha = str(commit["sha"])
-            verified = commit.get("commit", {}).get("verification", {}).get("verified") is True
-        except (ValueError, KeyError, TypeError, AttributeError):
-            raise Stop("GitHub's answer could not be read.")
+    url = API + "/repos/" + repo + "/commits/" + branch
+    # GitHub marks its answers; sent back, the mark gets a short "not changed" instead of the same answer again
+    last = read_json(WORK + "/last.json", {})
+    mark = str(last.get("etag", "")) if last.get("url") == url else ""
+    if mark and not re.fullmatch(r"[0-9a-f]{40}", str(last.get("sha", ""))):
+        mark = ""
+    answer = ask_github(url, "application/vnd.github+json", mark)
+    if answer is None:
+        sha, verified = last["sha"], last.get("verified") is True
+    else:
+        with answer as r:
+            try:
+                commit = json.loads(r.read(4 << 20))
+                sha = str(commit["sha"])
+                verified = commit.get("commit", {}).get("verification", {}).get("verified") is True
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise Stop("GitHub's answer could not be read.")
+            mark = r.headers.get("ETag", "")
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise Stop("GitHub's answer could not be read.")
+    write(WORK + "/last.json", json.dumps({"url": url, "etag": mark, "sha": sha, "verified": verified}))
     if signed_only and not verified:
         raise Stop("The newest commit is not marked Verified on GitHub, so it was left alone.")
     return sha
@@ -272,7 +351,9 @@ def compare():
 
 def check():
     s = status()
-    put(state="checking", error="")
+    if s["not_before"] > time.time():
+        raise Busy(s["not_before"])
+    put(state="checking", error="", not_before=0)
     sha = newest_commit()
     if sha != s["sha"] or not os.path.isdir(WORK + "/source"):
         put(state="downloading", ready=False)
@@ -543,6 +624,8 @@ def put_file(source, folder, mode):
 
 
 def activate(tree):
+    if os.path.isfile(tree + "/config/update.json"):
+        adopt(tree + "/config/update.json")
     for name in ("config/feather-session", "bin/feather-ctl", "config/feather-login"):
         put_file(tree + "/" + name, BIN, 0o755)
     put_file(tree + "/config/98feather-session", XSESSION, 0o644)
@@ -827,25 +910,29 @@ def rollback():
 
 
 def setup():
-    print("Updates come from one private GitHub repository of yours. You push code to it and raise the version number.")
+    print("Updates come from one GitHub repository. You push code to it and raise the version number.")
     repo = input("Repository, as owner/name: ").strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+    if not re.fullmatch(REPO, repo):
         raise Stop("That is not owner/name.")
     branch = input("Branch to follow (press Enter for the main one): ").strip()
-    if branch and not re.fullmatch(r"[A-Za-z0-9_./-]{1,100}", branch):
+    if branch and (not re.fullmatch(BRANCH, branch) or ".." in branch):
         raise Stop("That is not a branch name.")
-    print("\nA fine-grained token: GitHub > Settings > Developer settings > Fine-grained tokens.")
-    print("Give it only that repository, with 'Contents: Read-only'. It is not shown while you paste it.")
-    token = getpass.getpass("Token: ").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_]{20,300}", token):
+    print("\nA public repository needs no token: press Enter.")
+    print("For a private one: GitHub > Settings > Developer settings > Fine-grained tokens. Give it only that")
+    print("repository, with 'Contents: Read-only'. It is not shown while you paste it.")
+    secret = getpass.getpass("Token: ").strip()
+    if secret and not re.fullmatch(r"[A-Za-z0-9_]{20,300}", secret):
         raise Stop("That does not look like a token.")
     print("\nIf you sign your commits, this computer can refuse any that GitHub does not mark Verified.")
     signed_only = input("Accept only Verified commits? [y/N] ").strip().lower().startswith("y")
     os.makedirs(ETC, 0o755, exist_ok=True)
-    write(ETC + "/update-token", token + "\n", 0o600)
+    if secret:
+        write(ETC + "/update-token", secret + "\n", 0o600)
+    elif os.path.exists(ETC + "/update-token"):
+        os.remove(ETC + "/update-token")
     write(ETC + "/update.json", json.dumps({"repo": repo, "branch": branch, "signed": signed_only}), 0o644)
     print("\nSaved. Looking for a newer version now...")
-    put(available="", ready=False, bad=[], sha="", checked_at=0)
+    put(available="", ready=False, bad=[], sha="", checked_at=0, not_before=0)
 
 
 def show():
@@ -862,6 +949,9 @@ def main():
         print(stamp(sys.argv[2]))
         return 0
     what = sys.argv[1] if len(sys.argv) == 2 else ""
+    if len(sys.argv) == 3 and sys.argv[1] == "adopt" and (os.geteuid() == 0 or TEST):
+        adopt(sys.argv[2])
+        return 0
     if what not in ("setup", "check", "install", "rollback", "status", "lock-compiler"):
         print(__doc__)
         return 2
@@ -889,9 +979,9 @@ def main():
             show()
         else:
             {"check": check, "install": install, "rollback": rollback}[what]()
-    except Later as e:  # built, but the computer is in use: try again another time
+    except Later as e:  # built but the computer is in use, or GitHub is busy: try again another time
         log(str(e))
-        put(state="idle", waiting=str(e), progress=-1)
+        put(state="idle", waiting=str(e), progress=-1, **({"not_before": e.until} if isinstance(e, Busy) else {}))
         return 0
     except Stop as e:
         log(str(e))

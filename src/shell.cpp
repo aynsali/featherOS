@@ -290,6 +290,7 @@ public:
     QList<DesktopApp> found;
     int W, H, X, Y, shots = 0;
     bool light = false;   // the white theme
+    int lockAsked = -1;
     bool fsUser = false, onBreak = false, locked = false, live = false, composited = true;
     QString openPanel, active, front, lastMessage;
     QMap<QString, quint32> winOf;   // one window of each running app, for the shelf to bring forward
@@ -406,6 +407,8 @@ public:
         make("shelf", QRect(X, Y + H - SHELF, W, SHELF), false, 0x4);
         views["shelf"]->setFlags(views["shelf"]->flags() | Qt::WindowDoesNotAcceptFocus);
         make("lock", QRect(X, Y, W, H), false, 0);
+        make("prayer", QRect(X, Y, W, H), false, 0);
+        make("powermenu", QRect(X, Y, W, H), true, 0);
         for (const char *v : {"desktop", "shelf"}) views[v]->show();
         for (auto *v : views) v->installEventFilter(this);
 
@@ -425,7 +428,7 @@ public:
         connect(&toastTimer, &QTimer::timeout, this, [this] { dropView("toast"); });
         osdTimer.setSingleShot(true);
         connect(&osdTimer, &QTimer::timeout, this, [this] { dropView("osd"); });
-        connect(&lockTimer, &QTimer::timeout, this, &Shell::holdLock);
+        connect(&lockTimer, &QTimer::timeout, this, [this] { if (powering) return holdPower(); holdLock(); if (praying) holdSheet(); });
         lockTimer.start(700);
         connect(&beat, &QTimer::timeout, this, &Shell::heartbeat);
         beat.start(2000);
@@ -457,7 +460,7 @@ public:
     bool isPlay(const QString &name) {
         if (!name.startsWith("app:")) return false;
         const QString id = name.mid(4);
-        static const QStringList own = {"academic", "ilm", "build", "english", "arabic", "typing", "quran", "rewards", "arena", "games", "code"};
+        static const QStringList own = {"academic", "ilm", "build", "english", "arabic", "typing", "quran", "rewards", "arena", "games", "code", "yawmi"};
         const QString type = package(id).value("type").toString();
         return own.contains(id) || type == "learning" || type == "game";
     }
@@ -529,6 +532,11 @@ public:
         daemonAsk(this, "state", {}, [this](bool ok, const QJsonValue &v) { if (ok) apply(v.toObject()); }, 10000);
     }
     void apply(QJsonObject next) {
+        // another program tried to lock the screen (xlock): Feather's own lock takes its place
+        const int asked = next["lock_asked"].toInt();
+        const bool lockNow = lockAsked >= 0 && asked > lockAsked && !onBreak;
+        lockAsked = asked;
+        if (lockNow) onBreak = true;
         if (onBreak && next["lock"].toString().isEmpty()) next["lock"] = "break";
         state = next;
         closeTurnedOff();
@@ -567,6 +575,7 @@ public:
         M.insert("charging", charging);
         if (!live) { live = true; M.insert("live", true); }
         setLocked(!next["lock"].toString().isEmpty());
+        prayerCheck();
         momentCheck();
     }
 
@@ -584,11 +593,11 @@ public:
         QJsonObject a = QJsonObject::fromVariantMap(args);
         Done reply = [callback](bool ok, const QJsonValue &v) { answerTo(callback, ok, v); };
         static const QStringList daemonOps = {"state", "file_opened", "lesson", "answer", "reading_start", "reading_done", "claim", "chest_open", "exchange", "buy", "quest_done",
-                                              "wall", "mode", "play_theme", "puzzle_solved", "note_open", "chapter_studied", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
-                                              "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power",
+                                              "wall", "mode", "play_theme", "widgets", "puzzle_solved", "puzzle_keep", "note_open", "chapter_studied", "chapter_open", "note_read", "check_tick", "check_send", "update_check", "update_now", "update_ask", "game_start", "read_messages", "clear_messages", "parent_here", "child_unlock", "class_download", "exam_start", "exam_answer", "exam_finish", "battle_start", "battle_answer", "battle_quit", "net_list", "token_buy", "token_use", "profile_save", "recap_seen", "gift_open", "moment_seen", "calm",
+                                              "net_connect", "bt_list", "bt_power", "bt_toggle", "brightness", "power", "salah_answer", "salah_qadha", "day_save", "day_delete", "day_tick", "calendar",
                                               "usb_list", "usb_take", "app_done"};
         if (daemonOps.contains(op)) {
-            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock", "usb_list"};
+            static const QStringList quiet = {"state", "net_list", "bt_list", "lesson", "brightness", "child_unlock", "usb_list", "calendar", "puzzle_keep"};
             daemonAsk(this, op, a, [this, reply, op](bool ok, const QJsonValue &v) {
                 if (!quiet.contains(op)) refresh();
                 reply(ok, v);
@@ -1107,6 +1116,7 @@ public:
     QSet<QString> holds;   // the screens that must not be covered just now
     Q_INVOKABLE void hold(const QString &key, bool on) {
         if (on) holds.insert(key); else holds.remove(key);
+        prayerCheck();
         momentCheck();
     }
     bool gameOpen() {
@@ -1114,9 +1124,59 @@ public:
             if (it.value()->isVisible() && package(it.key()).value("type").toString() == "game") return true;
         return false;
     }
+    // ---------- prayers ----------
+    // The sheet covers the desktop while a prayer whose time has ended is not answered. The one still running is
+    // asked at log in and after an unlock, and can be put off. It never comes up in the middle of a test.
+    bool prayerAsk = true, prayerByHand = false, praying = false;
+    void prayerCheck() {
+        if (!live) return;
+        bool ended = false, running = false;
+        for (const QJsonValue &p : state["salah"].toObject()["ask"].toArray()) (p.toObject()["running"].toBool() ? running : ended) = true;
+        if (!ended && !running) prayerAsk = false;
+        const bool want = !locked && !onBreak && holds.isEmpty() && (ended || prayerByHand || (running && prayerAsk));
+        if (want == praying) return;
+        praying = want;
+        QQuickView *v = views["prayer"];
+        if (!want) {
+            v->setKeyboardGrabEnabled(false);
+            v->setMouseGrabEnabled(false);
+            v->hide();
+            return;
+        }
+        prayerAsk = true;   // while it is up, the running one stays on it
+        panelClose();
+        shotCancel();
+        dropView("toast");
+        dropView("osd");
+        dropView("moment");
+        stopClass();
+        musicStop();
+        v->show();
+        holdSheet();
+        emit prayerShown();
+    }
+    void holdSheet() {
+        if (powering) return holdPower();   // the power menu stays on top
+        QQuickView *v = views["prayer"];
+        v->raise();
+        v->requestActivate();
+        v->setKeyboardGrabEnabled(true);
+        v->setMouseGrabEnabled(true);
+    }
+    Q_INVOKABLE void prayers() {   // opened by hand, from the home screen
+        if (locked) return;
+        prayerByHand = true;
+        prayerCheck();
+    }
+    Q_INVOKABLE void prayerLater() {   // "Not yet", or Close: a prayer whose time has ended keeps the sheet up
+        prayerByHand = prayerAsk = false;
+        prayerCheck();
+        momentCheck();
+    }
+
     void momentCheck() {
         const QJsonArray queue = state["moments"].toArray();
-        const bool busy = !live || locked || onBreak || !holds.isEmpty() || !openPanel.isEmpty() || views.contains("shot")
+        const bool busy = !live || locked || onBreak || praying || !holds.isEmpty() || !openPanel.isEmpty() || views.contains("shot")
                           || (player && player->state() != QProcess::NotRunning) || (!queue.isEmpty() && gameOpen());
         if (busy || queue.isEmpty()) return dropView("moment");
         const bool banner = queue.first().toObject()["strength"].toInt() <= 1;
@@ -1183,7 +1243,7 @@ public:
         roundMask(v, radiusOf(name));
     }
     Q_INVOKABLE void panel(const QString &name, const QString &page = QString()) {
-        if (locked) return;
+        if (locked || praying) return;
         const bool same = openPanel == name && M.value("qpage").toString() == page;
         panelClose();
         if (same) return;
@@ -1546,6 +1606,7 @@ public:
             v->setKeyboardGrabEnabled(false);
             v->setMouseGrabEnabled(false);
             v->hide();
+            prayerAsk = true, prayerByHand = false;
             emit unlocked();
         }
     }
@@ -1573,8 +1634,44 @@ public:
         views["osd"]->raise();
         osdTimer.start(1600);
     }
+    // ---------- the power button ----------
+    // Its own screen over everything, the lock and the prayer sheet too. The key and acpid both report one press,
+    // so a second report straight after the first is the same press.
+    bool powering = false;
+    QElapsedTimer powerPressed;
+    void powerMenu() {
+        if (powering || (powerPressed.isValid() && powerPressed.elapsed() < 1500)) return;
+        powerPressed.start();
+        powering = true;
+        panelClose();
+        shotCancel();
+        dropView("toast");
+        dropView("osd");
+        views["powermenu"]->show();
+        holdPower();
+        emit powerShown();
+    }
+    void holdPower() {
+        QQuickView *v = views["powermenu"];
+        v->raise();
+        v->requestActivate();
+        v->setKeyboardGrabEnabled(true);
+        v->setMouseGrabEnabled(true);
+    }
+    Q_INVOKABLE void powerClose() {
+        if (!powering) return;
+        powering = false;
+        powerPressed.start();
+        QQuickView *v = views["powermenu"];
+        v->setKeyboardGrabEnabled(false);
+        v->setMouseGrabEnabled(false);
+        v->hide();
+        holdLock();
+        if (praying) holdSheet();
+    }
     void holdLock() {
         if (!locked) return;
+        if (powering) return holdPower();
         QQuickView *v = views["lock"];
         v->raise();
         v->requestActivate();
@@ -1589,6 +1686,10 @@ public:
             const char *cmd = k == Qt::Key_VolumeUp ? "volume-up" : k == Qt::Key_VolumeDown ? "volume-down" : k == Qt::Key_VolumeMute ? "volume-mute"
                             : k == Qt::Key_MonBrightnessUp ? "brightness-up" : k == Qt::Key_MonBrightnessDown ? "brightness-down" : nullptr;
             if (cmd) return hardwareKey(cmd);
+            if (k == Qt::Key_PowerOff || k == Qt::Key_PowerDown) {
+                powerMenu();
+                return true;
+            }
         }
         if (e->type() == QEvent::Close && apps.values().contains(w)) {
             // an app window fades away, then goes; a second press closes it at once
@@ -1765,7 +1866,8 @@ public:
                 QByteArray cmd = c->readAll().trimmed();
                 c->disconnectFromServer();
                 if (hardwareKey(cmd)) return;  // these work on the lock screen too
-                if (locked) return;
+                if (cmd == "power") return powerMenu();   // and so does the power button, on the prayer sheet as well
+                if (locked || praying || powering) return;
                 if (cmd == "launcher") panel("launcher");
                 else if (cmd == "screenshot") shotStart();
                 else if (cmd == "lock") breakStart();
@@ -1783,6 +1885,8 @@ signals:
     void noted(const QString &text);
     void keyLevel(const QString &kind, const QVariant &level);
     void lockShown();
+    void powerShown();
+    void prayerShown();
     void unlocked();
     void classProgress(const QString &id, int percent, bool done);
 };

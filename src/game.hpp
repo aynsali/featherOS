@@ -328,7 +328,7 @@ struct Game {
     virtual void gained(int before, int after) {   // XP went from one total to another
         for (int lv = levelOf(before) + 1; lv <= levelOf(after); ++lv) s["ready"].push_back({{"why", "Level " + S(lv) + " reached"}, {"c", levelCoins(lv)}});
     }
-    virtual bool screenReward(int) { return false; }   // adds screen time now; false while it could not be used
+    virtual int screenReward(int) { return 0; }   // adds screen time now, as much as today can take: the minutes added
 
     virtual void log(const std::string &text) = 0;
     virtual void message(const std::string &text, const std::string &kind = "parent") = 0;

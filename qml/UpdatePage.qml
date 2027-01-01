@@ -45,7 +45,14 @@ Column {
                 width: parent.width; wrapMode: Text.WordWrap; size: 17; font.weight: Font.DemiBold
             }
             Muted { width: parent.width; visible: !!page.u.notes; text: page.u.notes || ""; textFormat: Text.PlainText; maximumLineCount: 8; elide: Text.ElideRight }
-            Muted { width: parent.width; visible: !page.u.child_may; text: "Your parent installs this one." }
+            Muted { width: parent.width; visible: !page.u.child_may; text: page.u.auto ? "It installs by itself." : page.u.asked ? "You asked. It waits for your parent." : "It waits for your parent." }
+            Cta {
+                visible: !page.u.child_may && !page.u.auto && !page.u.asked
+                small: true
+                enabled: !page.u.busy
+                label: "Ask my parent"
+                onClicked: page.ask("update_ask")
+            }
             Cta {
                 visible: !!page.u.child_may
                 small: true

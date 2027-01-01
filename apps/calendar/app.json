@@ -1,0 +1,11 @@
+{
+ "id": "calendar",
+ "name": "Calendar",
+ "note": "Dates, Hijri dates and what is on",
+ "type": "tool",
+ "qml": "CalendarMain.qml",
+ "version": "1.0.0",
+ "needs": "3.2.0",
+ "api": 1,
+ "group": "tool"
+}

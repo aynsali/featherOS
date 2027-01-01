@@ -14,10 +14,14 @@ Item {
             if (sh.package(id).type === "game" && Theme.allowed(id)) out.push({id: id, name: all[id][0], note: all[id][1], tag: "puzzle", packed: true})
         return out
     }
+    // The Puzzles package holds three games. Each is shown with its own picture and logo, and opens by itself.
+    readonly property string puzzleDir: Theme.allowed("puzzles") && sh.package("puzzles").qml ? sh.package("puzzles").qml.replace(/[^\/]*$/, "art/") : ""
+    readonly property var daily: puzzleDir === "" ? [] : [{id: "nests", name: "Nests"}, {id: "daynight", name: "Day & Night"}, {id: "flight", name: "Flight Path"}]
+    function tookFor(id) { var t = (S.puzzles || {})[id]; return t === undefined ? "" : Math.floor(t / 60) + ":" + ("0" + Math.floor(t % 60)).slice(-2) }
     readonly property var installed: S.games || []
     readonly property var puzzles: packs.concat(installed.filter(function (g) { return g.tag === "puzzle" }))
     readonly property var actions: installed.filter(function (g) { return g.tag === "action" })
-    readonly property var recent: puzzles.concat(actions).filter(function (g) { return !!stats[g.name] })
+    readonly property var recent: puzzles.concat(actions).filter(function (g) { return !!stats[g.name] && !(g.packed && g.id === "puzzles" && daily.length) })
         .sort(function (a, b) { return stats[b.name].last - stats[a.name].last }).slice(0, 4)
     readonly property int solvedToday: Object.keys(S.puzzles || {}).length
     readonly property real totalSeconds: Object.keys(stats).reduce(function (n, k) { return n + stats[k].seconds }, 0)
@@ -62,6 +66,29 @@ Item {
         Muted { x: 4; y: 146; width: parent.width - 8; text: tile.open ? "Open now" : play.playedText(tile.game); size: 11.5; elide: Text.ElideRight }
     }
 
+    component Daily: Tap {   // one of today's three puzzles
+        id: day
+        property var part
+        readonly property string took: play.tookFor(part.id)
+        width: 236; height: 204; ringRadius: 22
+        enabled: play.gameSecs > 0 || took !== ""
+        opacity: enabled ? 1 : 0.5
+        Accessible.name: part.name + (took ? ", solved in " + took : "")
+        onClicked: sh.open("puzzles", part.id)
+        Image { width: parent.width; height: Math.round(width * 200 / 330); sourceSize: Qt.size(width, height); source: play.puzzleDir + "scene-" + day.part.id + ".png" }
+        Rectangle {
+            x: 12; y: 118; width: 44; height: 44; radius: 22; color: Theme.s1
+            Rectangle { anchors.centerIn: parent; width: 38; height: 38; radius: 19; color: "#ffffff" }
+            Image { anchors.centerIn: parent; width: 36; height: 36; sourceSize: Qt.size(36, 36); source: play.puzzleDir + "logo-" + day.part.id + ".png" }
+        }
+        Label { x: 64; y: 149; width: parent.width - 68; text: day.part.name; size: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+        Row {
+            x: 64; y: 170; spacing: 5
+            Gl { visible: day.took !== ""; anchors.verticalCenter: parent.verticalCenter; size: 14; name: "check"; color: Reward.done.bar }
+            Muted { anchors.verticalCenter: parent.verticalCenter; text: day.took !== "" ? "Solved in " + day.took : "Today's is waiting"; size: 12 }
+        }
+    }
+
     Flickable {
         anchors.fill: parent
         anchors.leftMargin: 20; anchors.rightMargin: 20
@@ -78,7 +105,7 @@ Item {
             Rectangle {
                 width: parent.width; height: 68; radius: 24; color: Theme.s2
                 Gl { x: 22; anchors.verticalCenter: parent.verticalCenter; size: 24; name: "clock"; color: Theme.accent }
-                Label { x: 60; y: 13; text: play.gameSecs > 0 ? Theme.hm(play.gameSecs) + " of game time" : "No game time left"; size: 17; font.weight: Font.DemiBold }
+                Label { x: 60; y: 13; text: (play.gameSecs > 0 ? Theme.hm(play.gameSecs) + " of game time" : "No game time left") + (!!S.maxima && S.maxima.game_week_left >= 0 ? " · " + Theme.hm(S.maxima.game_week_left) + " left this week" : ""); size: 17; font.weight: Font.DemiBold }
                 Muted { x: 60; y: 40; text: play.gameSecs > 0 ? "It counts only while a game is open." : "Get a game pass in the Feather app."; size: 12 }
                 Cta { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; label: "Get more"; onClicked: sh.open("rewards"); visible: Theme.allowed("rewards") }
             }
@@ -96,7 +123,26 @@ Item {
                 Label { x: 24; y: 66; width: parent.width - 220; text: hero.game.note; size: 14; color: Theme.tonalText; elide: Text.ElideRight }
                 Label { x: 24; y: 90; text: play.solvedToday + " of 3 solved today"; size: 13; color: Theme.tonalText; opacity: 0.8 }
                 Cta { x: 24; y: 120; icon: "play"; label: play.gameSecs > 0 ? "Play" : "No game time"; onClicked: play.start(hero.game) }
-                Art { anchors.right: parent.right; anchors.rightMargin: 34; anchors.verticalCenter: parent.verticalCenter; size: 128; source: hero.game.id ? Theme.img("app", hero.game.id) : "" }
+                Row {   // Puzzles: today's three, with a tick on the solved ones
+                    visible: hero.game.id === "puzzles" && play.daily.length > 0
+                    anchors.right: parent.right; anchors.rightMargin: 30; anchors.verticalCenter: parent.verticalCenter; spacing: 16
+                    Repeater {
+                        model: parent.visible ? play.daily : []
+                        Item {
+                            required property var modelData
+                            width: 96; height: 96
+                            Rectangle { anchors.fill: parent; radius: 48; color: "#ffffff" }
+                            Image { anchors.centerIn: parent; width: 90; height: 90; sourceSize: Qt.size(90, 90); source: play.puzzleDir + "logo-" + parent.modelData.id + ".png" }
+                            Rectangle {
+                                visible: play.tookFor(parent.modelData.id) !== ""
+                                anchors.right: parent.right; anchors.bottom: parent.bottom; width: 32; height: 32; radius: 16; color: Theme.tonal
+                                Rectangle { anchors.centerIn: parent; width: 26; height: 26; radius: 13; color: Reward.done.fill }
+                                Gl { anchors.centerIn: parent; size: 16; name: "check"; color: Reward.done.onFill }
+                            }
+                        }
+                    }
+                }
+                Art { visible: !(hero.game.id === "puzzles" && play.daily.length > 0); anchors.right: parent.right; anchors.rightMargin: 34; anchors.verticalCenter: parent.verticalCenter; size: 128; source: hero.game.id ? Theme.img("app", hero.game.id) : "" }
             }
 
             Heading { visible: play.recent.length > 0; text: "Continue playing" }
@@ -106,10 +152,19 @@ Item {
                 Repeater { model: play.recent; Tile { game: modelData } }
             }
 
-            Heading { visible: play.puzzles.length > 0; text: "Puzzle games" }
+            Heading { visible: play.daily.length > 0; text: "Today's puzzles" }
             Flow {
+                visible: play.daily.length > 0
+                width: parent.width; spacing: 18
+                Repeater { model: play.daily; Daily { required property var modelData; part: modelData } }
+            }
+
+            readonly property var others: play.puzzles.filter(function (g) { return !(g.packed && g.id === "puzzles" && play.daily.length) })
+            Heading { visible: page.others.length > 0; text: play.daily.length ? "More puzzle games" : "Puzzle games" }
+            Flow {
+                visible: page.others.length > 0
                 width: parent.width; spacing: 14
-                Repeater { model: play.puzzles; Tile { game: modelData } }
+                Repeater { model: page.others; Tile { game: modelData } }
             }
 
             Heading { visible: play.actions.length > 0; text: "Action games" }

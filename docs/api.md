@@ -23,7 +23,7 @@ root. The child cannot change it.
 | `id` | yes | small letters and numbers, at most 20, starting with a letter. Never change it: progress is kept under it. |
 | `name` | yes | at most 30 characters |
 | `note` | no | one line, at most 60 characters |
-| `type` | yes | `learning` (lessons, shown by Feather's lesson screens), `game` (brings its own screen) or `screens` (screens other apps use) |
+| `type` | yes | `learning` (lessons, shown by Feather's lesson screens), `game` (brings its own screen), `screens` (screens other apps use) or `tool` (an everyday app with its own screen, like My day) |
 | `group` | no | `study`, `build`, `play` or `tool`. Locks and study rules take a whole group at once. Default: `study` for learning, `play` for a game, `tool` otherwise. |
 | `api` | no | the API version it was written for (default 1). A Feather with an older API does not load it. |
 | `version` | yes | raise it to send an update ([updates.md](updates.md)) |
@@ -69,7 +69,10 @@ The screen is given an object called `host`:
 | `day` | today's date |
 | `gameLeft` | seconds of game time left |
 | `finished(item)` | "the child finished this". `item` is a short name (letters, numbers, dots, dashes) such as `level-3`. |
-| `done(puzzle, seconds)`, `solved` | used by the built-in Puzzles |
+| `done(puzzle, seconds, hints, then)`, `solved` | used by the built-in Puzzles. `then` is called with `{gained, coins, run}`, or `null` when it did not count |
+| `reports` | true when `done` answers through `then` (3.2.0 and later) |
+| `log` | for each puzzle: `best` (seconds, without hints), `run` (days in a row), `longest`, `last`, `count`, `days` (the last 14 it was solved on) |
+| `keep(puzzle, board)`, `boards` | one half done board for each puzzle, a short text of small letters, digits and dots (400 at most), kept until the end of the day |
 
 `finished` pays 5 XP (more while a boost runs), once a day for each item and at most five items a day from one
 app. It pays nothing while the app is blocked or switched off.
